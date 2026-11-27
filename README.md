@@ -221,6 +221,7 @@ Update alerts and ratings start on their own once Lockdown Mode is off.
 Planned, in no fixed order:
 
 - Discord channels in the Feed
+- A search that asks the sites themselves, for releases outside the Feed's ten-day window
 - A backup metadata service for when sources are down
 - A staging folder on a fast drive, so you can play a game right away while it moves to storage in the background
 - macOS and Linux versions, planned for the first release candidate
