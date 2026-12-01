@@ -98,16 +98,36 @@ final _feedImageFetchProvider = FutureProvider.family<String?, String>((ref, url
           WebViewHold.letGo(ref);
         }
       }
-      if (bytes == null || bytes.isEmpty) return null;
+      if (bytes == null || bytes.isEmpty) {
+        _retryLater(ref, url);
+        return null;
+      }
+      _failures.remove(url);
       await file.parent.create(recursive: true);
       await file.writeAsBytes(bytes, flush: true);
       return file.path;
     } catch (e) {
       debugPrint('Feed images: $e');
+      _retryLater(ref, url);
       return null;
     }
   });
 });
+
+/// Failed tries per image this session.
+final _failures = <String, int>{};
+
+/// A cover that didn't load is tried again later instead of staying blank
+/// until the app restarts (#59): after 1, 5 and 15 minutes, then left alone
+/// for the session (a site that deleted the file won't bring it back).
+void _retryLater(Ref ref, String url) {
+  const waits = [Duration(minutes: 1), Duration(minutes: 5), Duration(minutes: 15)];
+  final tries = _failures[url] ?? 0;
+  if (tries >= waits.length) return;
+  _failures[url] = tries + 1;
+  final timer = Timer(waits[tries], ref.invalidateSelf);
+  ref.onDispose(timer.cancel);
+}
 
 bool _needsLogin(String host) =>
     host.contains('lewdcorner') || host.contains('f95zone') || host.contains('azkosel');

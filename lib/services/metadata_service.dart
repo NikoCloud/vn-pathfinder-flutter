@@ -1967,20 +1967,27 @@ class MetadataService {
       // Evaluate on the image's own origin so the fetch is same-origin (no CORS).
       final base = _siteBaseUrl(url);
       debugPrint('WebView image fetch: base=$base url=$url');
-      await scraping.evalOnOrigin(base, startJs);
-      final deadline = DateTime.now().add(const Duration(seconds: 30));
-      while (DateTime.now().isBefore(deadline)) {
-        await Future.delayed(const Duration(milliseconds: 150));
-        final result = await scraping.evalOnOrigin(base, pollJs);
-        if (result is! String) continue; // still fetching
-        if (result.startsWith('ERR:')) {
-          debugPrint('WebView image fetch JS error ($url): $result');
-          return null;
+      // Started and collected in one turn on the browser: a Feed page queued
+      // in between used to navigate away mid-download and lose it (#59).
+      final result = await scraping.holdOnOrigin<String?>(base, (run) async {
+        await run(startJs);
+        final deadline = DateTime.now().add(const Duration(seconds: 30));
+        while (DateTime.now().isBefore(deadline)) {
+          await Future.delayed(const Duration(milliseconds: 150));
+          final r = await run(pollJs);
+          if (r is String) return r;
         }
-        if (result.isNotEmpty) return base64Decode(result);
-        break;
+        return null;
+      });
+      if (result == null) {
+        debugPrint('WebView image fetch timed out for $url');
+      } else if (result.startsWith('ERR:')) {
+        debugPrint('WebView image fetch JS error ($url): $result');
+      } else if (result.isNotEmpty) {
+        return base64Decode(result);
+      } else {
+        debugPrint('WebView image fetch returned no data for $url');
       }
-      debugPrint('WebView image fetch returned no data for $url');
     } catch (e) {
       debugPrint('WebView image fetch failed ($url): $e');
     }

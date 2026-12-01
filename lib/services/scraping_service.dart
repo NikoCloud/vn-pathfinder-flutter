@@ -16,7 +16,10 @@ class _ScrapingRequest {
   final Completer<dynamic> completer;
   final String? script;
   final bool reuseOrigin;
-  _ScrapingRequest(this.url, this.completer, {this.script, this.reuseOrigin = false});
+
+  /// Several steps in one page, with the browser held until they're done.
+  final Future<dynamic> Function(Future<dynamic> Function(String js) run)? job;
+  _ScrapingRequest(this.url, this.completer, {this.script, this.reuseOrigin = false, this.job});
 }
 
 /// Thrown when a queued request is cancelled before it executes.
@@ -139,6 +142,20 @@ class ScrapingService {
     return completer.future;
   }
 
+  /// Runs [job] in a page from [url]'s origin with the browser to itself:
+  /// nothing else in the queue can navigate it until [job] has finished. For
+  /// work that takes several steps in one page, like starting a download and
+  /// checking back for it, which a navigation in between would cut off (#59).
+  /// [job] gets a `run` that evaluates a script in that page.
+  Future<T> holdOnOrigin<T>(String url, Future<T> Function(Future<dynamic> Function(String js) run) job) async {
+    final completer = Completer<dynamic>();
+    _queue.add(_ScrapingRequest(url, completer, reuseOrigin: true, job: job));
+    _processQueue();
+    return (await completer.future) as T;
+  }
+
+  Future<dynamic> _run(String js) => _controller.executeScript(js);
+
   /// Returns cookies for the given URL using document.cookie.
   Future<Map<String, String>> getCookies(String url) async {
     if (!_isInitialized) return {};
@@ -175,9 +192,10 @@ class ScrapingService {
       }
 
       if (request.reuseOrigin &&
-          request.script != null &&
+          (request.script != null || request.job != null) &&
           _loadedOrigin == Uri.parse(request.url).origin) {
-        final result = await _controller.executeScript(request.script!);
+        final job = request.job;
+        final result = job != null ? await job(_run) : await _controller.executeScript(request.script!);
         if (!request.completer.isCompleted) request.completer.complete(result);
         return;
       }
@@ -236,7 +254,10 @@ class ScrapingService {
       _loadedOrigin = origin is String ? origin : null;
 
       // Extract results
-      if (request.script != null) {
+      if (request.job != null) {
+        final result = await request.job!(_run);
+        if (!request.completer.isCompleted) request.completer.complete(result);
+      } else if (request.script != null) {
         final result = await _controller.executeScript(request.script!);
         debugPrint('Scraped in ${stopwatch.elapsedMilliseconds} ms (loaded=$loaded): '
             '${result is String ? '${result.length} chars' : result.runtimeType}');
