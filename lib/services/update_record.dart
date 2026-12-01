@@ -28,7 +28,7 @@ Future<void> recordBeforeRemoval({
   try {
     if (!Directory(p.join(oldFolder, 'game')).existsSync()) return; // not Ren'Py
     await countVersion(ud, baseKey, oldVersion, oldFolder);
-    final before = await compute(_recordMedia, recordPath(baseKey, oldVersion));
+    final before = await compute(_recordMedia, readRecordPath(baseKey, oldVersion));
     if (before == null) return;
     final after = await compute(_mediaOf, newFolder);
     final afterStems = {for (final k in after.keys) p.withoutExtension(k)};

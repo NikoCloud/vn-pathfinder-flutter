@@ -28,7 +28,7 @@ class VersionRecord {
         media: {for (final e in (json['media'] as Map? ?? {}).entries) '${e.key}': (e.value as num?)?.toInt() ?? 0},
         lines: [
           for (final l in json['lines'] as List? ?? const [])
-            if (l is List && l.length >= 3) RecordLine('${l[0]}', '${l[1]}', '${l[2]}'),
+            if (l is List && l.length >= 3) RecordLine('${l[0]}', '${l[1]}', '${l[2]}', l.length > 3 ? '${l[3]}' : ''),
         ],
       );
     } catch (_) {
@@ -42,7 +42,12 @@ class RecordLine {
   final String scene;
   final String who;
   final String what;
-  const RecordLine(this.scene, this.who, this.what);
+
+  /// Ren'Py's ID for the statement (see `statementKey`), to match the lines
+  /// it records as seen. Empty in records made before 2.0.0-beta.3.2, and for
+  /// lines read from source scripts.
+  final String statement;
+  const RecordLine(this.scene, this.who, this.what, [this.statement = '']);
 
   bool get isChoice => who == menuChoice;
 
@@ -58,9 +63,24 @@ class RecordLine {
 /// Where a game's records live: one folder per game, one file per version.
 String recordFolder(String baseKey) => appDataPath('version_records', _short(baseKey));
 
-String recordPath(String baseKey, String version) {
+String recordPath(String baseKey, String version) => _recordFile(baseKey, version, 'r2.json.gz');
+
+/// The record to read for [version]: the current kind if it has one,
+/// otherwise one made before statement IDs were kept (2.0.0-beta.3.1), which
+/// still serves comparisons. A version that has since been removed can't be
+/// recounted, so its older record must stay readable.
+String readRecordPath(String baseKey, String version) {
+  final current = recordPath(baseKey, version);
+  if (File(current).existsSync()) return current;
+  final older = _recordFile(baseKey, version, 'json.gz');
+  return File(older).existsSync() ? older : current;
+}
+
+String _recordFile(String baseKey, String version, String ending) {
   final safe = version.replaceAll(RegExp(r'[^\w.\-]'), '_');
-  return p.join(recordFolder(baseKey), '${safe.isEmpty ? 'unversioned' : safe}-${_short(version).substring(0, 6)}.json.gz');
+  // "r2": records that keep each line's statement ID (#55). A version with
+  // only an older record is counted again the next time its page opens.
+  return p.join(recordFolder(baseKey), '${safe.isEmpty ? 'unversioned' : safe}-${_short(version).substring(0, 6)}.$ending');
 }
 
 /// Where thumbnails of a game's removed and changed pictures are kept.
@@ -71,7 +91,7 @@ String thumbPath(String baseKey, String version, String picture) =>
 
 String _short(String s) => sha1.convert(utf8.encode(s)).toString().substring(0, 16);
 
-bool hasRecord(String baseKey, String version) => File(recordPath(baseKey, version)).existsSync();
+bool hasRecord(String baseKey, String version) => File(readRecordPath(baseKey, version)).existsSync();
 
 // ── Comparing ────────────────────────────────────────────────────────────────
 

@@ -63,7 +63,7 @@ List<(String, VersionStats)> statsHistory(Map<String, VersionStats>? byVersion) 
 /// Compares two recorded versions in the background. Null when either has
 /// no record.
 Future<RecordDiff?> compareVersions(String baseKey, String before, String after) =>
-    compute(_diff, [recordPath(baseKey, before), recordPath(baseKey, after)]);
+    compute(_diff, [readRecordPath(baseKey, before), readRecordPath(baseKey, after)]);
 
 RecordDiff? _diff(List<String> paths) {
   final a = VersionRecord.read(paths[0]), b = VersionRecord.read(paths[1]);
@@ -73,7 +73,7 @@ RecordDiff? _diff(List<String> paths) {
 /// Everything earlier versions had that the newest one doesn't, in the
 /// background. [versions] oldest first; versions without a record are skipped.
 Future<({List<Gone<String>> media, List<Gone<RecordLine>> lines})> goneFromGame(String baseKey, List<String> versions) =>
-    compute(_gone, [for (final v in versions) recordPath(baseKey, v)]);
+    compute(_gone, [for (final v in versions) readRecordPath(baseKey, v)]);
 
 ({List<Gone<String>> media, List<Gone<RecordLine>> lines}) _gone(List<String> paths) =>
     goneSince([for (final path in paths) ?VersionRecord.read(path)]);

@@ -120,6 +120,12 @@ void main() {
     expect(diffRecords(a, a).empty, isTrue);
   });
 
+  test("a statement's ID is the same string whether it comes from a script or from persistent", () {
+    expect(statementKey(['game/script.rpy', 1772543344, 104]), 'game/script.rpy|1772543344|104');
+    expect(statementKey('_style_reset'), '_style_reset');
+    expect(statementKey(null), '');
+  });
+
   test('record paths are safe file names and differ by version', () {
     expect(p.basename(recordPath('lanternbay', '0.4 "Final"/b')), isNot(contains('/')));
     expect(recordPath('lanternbay', '0.4'), isNot(recordPath('lanternbay', '0.5')));

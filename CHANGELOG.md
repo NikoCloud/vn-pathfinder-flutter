@@ -12,6 +12,7 @@ Downloads are on the [Releases](https://github.com/NikoCloud/vn-pathfinder-flutt
 
 ### Changed
 
+- **Version records keep each line's Ren'Py statement ID,** the same ID Ren'Py uses to remember which lines you've seen. That's groundwork for showing how much of a version you've read. A version with an older record is counted again the next time its page opens; older records of versions you've removed stay readable for comparisons.
 - **The Feed's tag filter lists every tag.** Before, it showed only the 40 most common, and the same tag in another site's spelling ("big-ass", "big ass") was a separate chip that missed the other's releases. Now every tag on the Feed is listed A to Z with how many releases have it, spellings are merged, and picking one matches them all. A search box finds a tag; if it isn't on the Feed right now, **Add** keeps it in the list for good, so a count above 0 tells you a release with it has turned up. Right-click one of your tags to remove it. ([#61](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/61))
 
 ### Bug fixes

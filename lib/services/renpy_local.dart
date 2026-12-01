@@ -1492,7 +1492,10 @@ List<List<String>>? _compiledLines(Uint8List bytes) {
       switch (o.cls) {
         case 'renpy.ast.Say':
           final what = _str(a['what']);
-          if (what != null) out.add([label, _str(a['who']) ?? '', what]);
+          // The statement's own ID too: Ren'Py records seen lines by it in
+          // `persistent` (_seen_ever), which is what version progress and
+          // completion will count against (#55).
+          if (what != null) out.add([label, _str(a['who']) ?? '', what, statementKey(a['name'])]);
           stack.add((a['next'], label));
           continue;
         case 'renpy.ast.Label':
@@ -1509,6 +1512,17 @@ List<List<String>>? _compiledLines(Uint8List bytes) {
     }
   }
   return out;
+}
+
+/// A Ren'Py statement's ID as one string: its `name`, a tuple of the script
+/// file, a timestamp and a serial number, joined with "|". The same form for
+/// statements in a compiled script and for the seen-lines record in
+/// `persistent` (`_seen_ever`), so the two can be matched (#55). Empty when
+/// there's no usable name.
+String statementKey(Object? name) {
+  final parts = name is List ? name : name is PickledObject ? [...name.args, ...name.items] : const [];
+  if (parts.isEmpty) return name is String ? name : '';
+  return [for (final p in parts) p is Uint8List ? latin1.decode(p) : '$p'].join('|');
 }
 
 List<Object?> _listOfAny(Object? o) => o is List ? o : o is PickledObject ? [...o.args, ...o.items] : const [];
