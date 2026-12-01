@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/game_version.dart';
 import 'library_provider.dart';
+import '../services/folder_reach.dart';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 
@@ -51,8 +52,13 @@ class PlayTrackerNotifier extends StateNotifier<PlayTrackerState> {
       return 'No executable found for "${version.effectiveTitle}". '
           'Try setting one manually in Game Properties.';
     }
-    if (!version.exePath!.existsSync()) {
-      return 'Executable not found at:\n${version.exePath!.path}';
+    // Asked in the background with a time limit: a game on a network share
+    // that's off would otherwise freeze the window (#62).
+    if (!await FolderReach.exists(version.exePath!.path)) {
+      return FolderReach.known(version.exePath!.path) == false
+          ? "The game's folder isn't reachable (${FolderReach.rootOf(version.exePath!.path)}). "
+              "Connect that drive or turn on the computer it's on."
+          : 'Executable not found at:\n${version.exePath!.path}';
     }
 
     try {

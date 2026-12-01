@@ -41,6 +41,7 @@ import '../../services/old_versions.dart';
 import '../../services/disk_space.dart' show formatBytes;
 import '../../providers/downloads_provider.dart' show extractRequestsProvider;
 import '../../providers/notification_provider.dart';
+import '../../providers/kept_downloads_provider.dart';
 import 'version_stats_view.dart';
 
 /// The full-window game page, over whichever tab opened it.
@@ -204,7 +205,7 @@ class _GameViewState extends ConsumerState<GameView> {
         _Section(title: 'Tags', child: _Tags(group: g, fetched: fetchedTags)),
       if (g != null && showsVersionStats(g, ref.watch(userDataProvider.select((u) => u.versionStats[g.baseKey]))))
         _Section(title: "What's in it", child: VersionStatsView(group: g)),
-      if (g != null && keptDownloads(g.baseKey, ref.watch(libraryDirsProvider)).isNotEmpty)
+      if (g != null && (ref.watch(keptDownloadsProvider(g.baseKey)).valueOrNull?.isNotEmpty ?? false))
         _Section(title: 'Kept downloads', child: _KeptDownloads(group: g)),
       if (g != null)
         _Section(
@@ -1253,12 +1254,11 @@ class _KeptDownloads extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final kept = keptDownloads(group.baseKey, ref.watch(libraryDirsProvider))
-      ..sort((a, b) => compareVersionStrings(b.version, a.version));
+    final kept = ref.watch(keptDownloadsProvider(group.baseKey)).valueOrNull ?? const [];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final k in kept)
+        for (final (k, size) in kept)
           Padding(
             padding: const EdgeInsets.only(bottom: 6),
             child: Row(
@@ -1268,7 +1268,7 @@ class _KeptDownloads extends ConsumerWidget {
                     message: k.file,
                     child: Text(
                       '${k.version.isEmpty ? p.basename(k.file) : fmtVersion(k.version)} · '
-                      '${formatBytes(File(k.file).lengthSync())}',
+                      '${formatBytes(size)}',
                       style: AppText.ui(fontSize: 13, color: AppColors.textSecondary),
                     ),
                   ),

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,6 +16,7 @@ import '../../services/scanner_service.dart';
 import '../../utils/formatters.dart';
 import 'local_fetch_panel.dart';
 import '../../providers/update_provider.dart';
+import '../../services/folder_reach.dart';
 
 // ── Entry point ───────────────────────────────────────────────────────────────
 
@@ -561,8 +563,20 @@ class _MetadataFetchModalState extends ConsumerState<MetadataFetchModal> {
 
     setState(() { _applying = true; _applyError = null; });
 
+    // The game's folder may be on a network share that's off: ask in the
+    // background with a time limit rather than freeze the window (#62).
+    if (!await FolderReach.exists(v.folderPath.path)) {
+      if (!mounted) return;
+      setState(() {
+        _applying = false;
+        _applyError = "This game's folder isn't reachable right now (${FolderReach.rootOf(v.folderPath.path)}), so nothing was saved. "
+            "Connect that drive or turn on the computer it's on, then try again.";
+      });
+      return;
+    }
+
     try {
-      final meta = Map<String, dynamic>.from(loadGameMetadata(v.folderPath));
+      final meta = Map<String, dynamic>.from(await _loadMetaInBackground(v.folderPath.path));
 
       // Reads the picked result for [field]'s chosen source, applies [write] if data exists.
       void applyField(String field, void Function(MetadataResult r) write) {
@@ -2308,3 +2322,8 @@ class _SourceTabs extends StatelessWidget {
     );
   }
 }
+
+/// A game's saved info, read on a background isolate within a time limit
+/// (#62). Top-level, so only the path is sent to the isolate.
+Future<Map<String, dynamic>> _loadMetaInBackground(String folder) =>
+    FolderReach.run(folder, () => loadGameMetadata(Directory(folder)));

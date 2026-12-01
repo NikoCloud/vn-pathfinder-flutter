@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:webview_windows/webview_windows.dart';
@@ -22,6 +21,7 @@ import '../common/art.dart';
 import '../common/kit.dart';
 import '../game/game_actions.dart';
 import '../../services/old_versions.dart';
+import '../../services/folder_reach.dart';
 
 /// Getting a game: pick a site, a platform and a host, then the site's real
 /// page opens in the panel. It stays exactly as it is on the site, with any
@@ -45,13 +45,16 @@ Future<void> showGetSheet(
     notify.info('Choose a library folder in Settings first.');
     return;
   }
-  // Downloads go to the first folder. If its drive is unplugged, say so
-  // rather than quietly saving somewhere else.
-  if (!Directory(settings.libraryDir).existsSync()) {
+  // Downloads go to the first folder. If its drive is unplugged or its
+  // network share is off, say so rather than quietly saving somewhere else.
+  // Asked in the background with a time limit: an offline share would
+  // otherwise freeze the window while Windows waits on it (#62).
+  if (!await FolderReach.exists(settings.libraryDir)) {
     notify.info("Downloads go to ${settings.libraryDir}, which isn't reachable. "
-        'Connect that drive, or move another folder to the top in Settings → General.');
+        "Connect that drive or turn on the computer it's on, or move another folder to the top in Settings → General.");
     return;
   }
+  if (!context.mounted) return;
 
   final sources = threadSources(item, group, ref);
   if (sources.isEmpty) {

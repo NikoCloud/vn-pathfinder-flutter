@@ -4,6 +4,12 @@ What's in each version of VN Pathfinder 2.0, newest first.
 
 Downloads are on the [Releases](https://github.com/NikoCloud/vn-pathfinder-flutter/releases) page. `0.9.0` is a source snapshot with no download.
 
+## Unreleased
+
+### Bug fixes
+
+- **The app froze when a library folder was on a network share that was off.** Downloading, Fetch Metadata's Apply, Play and a game page's kept downloads checked the folder in a way that waited out Windows' network timeout, often tens of seconds, with the window stuck. They now ask in the background with a short time limit and say the folder isn't reachable. A drive or share that didn't answer is remembered for half a minute, so the next action says so at once. ([#62](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/62))
+
 ## 2.0.0-beta.3.1 - 2026-11-16
 
 ### Added
