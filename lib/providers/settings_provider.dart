@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import '../theme.dart';
 import '../utils/app_paths.dart';
+import '../services/fetch_merge.dart' show tagKey;
 
 // ── Settings Model ────────────────────────────────────────────────────────────
 
@@ -44,6 +45,7 @@ class AppSettings {
   final bool discreet;           // blur all art
   final bool tutorialDone;       // first-run tour finished or skipped
   final String? feedSeenAt;      // ISO time of the last "Mark all seen"
+  final List<String> feedAddedTags; // tags kept in the Feed's tag list even when no release has them (#61)
   final double cardWidth;        // Library card width
   final double archiveCardWidth; // Archive card width
   final bool archiveDetails;     // Archive shows every archive as a list row
@@ -78,6 +80,7 @@ class AppSettings {
     this.discreet = false,
     this.tutorialDone = false,
     this.feedSeenAt,
+    this.feedAddedTags = const [],
     this.cardWidth = 272,
     this.archiveCardWidth = 272,
     this.archiveDetails = false,
@@ -115,6 +118,7 @@ class AppSettings {
     discreet: json['discreet'] as bool? ?? false,
     tutorialDone: json['tutorial_done'] as bool? ?? false,
     feedSeenAt: json['feed_seen_at'] as String?,
+    feedAddedTags: [for (final t in json['feed_added_tags'] as List? ?? const []) '$t'],
     cardWidth: (json['card_width'] as num?)?.toDouble() ?? 272,
     archiveCardWidth: (json['archive_card_width'] as num?)?.toDouble() ?? 272,
     archiveDetails: json['archive_details'] as bool? ?? false,
@@ -163,6 +167,7 @@ class AppSettings {
     'discreet': discreet,
     'tutorial_done': tutorialDone,
     'feed_seen_at': feedSeenAt,
+    'feed_added_tags': feedAddedTags,
     'card_width': cardWidth,
     'archive_card_width': archiveCardWidth,
     'archive_details': archiveDetails,
@@ -198,6 +203,7 @@ class AppSettings {
     bool? discreet,
     bool? tutorialDone,
     String? feedSeenAt,
+    List<String>? feedAddedTags,
     double? cardWidth,
     double? archiveCardWidth,
     bool? archiveDetails,
@@ -231,6 +237,7 @@ class AppSettings {
     discreet: discreet ?? this.discreet,
     tutorialDone: tutorialDone ?? this.tutorialDone,
     feedSeenAt: feedSeenAt ?? this.feedSeenAt,
+    feedAddedTags: feedAddedTags ?? this.feedAddedTags,
     cardWidth: cardWidth ?? this.cardWidth,
     archiveCardWidth: archiveCardWidth ?? this.archiveCardWidth,
     archiveDetails: archiveDetails ?? this.archiveDetails,
@@ -341,6 +348,15 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
   void setFeedSourceLC(bool v) => update((s) => s.copyWith(feedSourceLC: v));
   void setDiscreet(bool v) => update((s) => s.copyWith(discreet: v));
   void markFeedSeen() => update((s) => s.copyWith(feedSeenAt: DateTime.now().toIso8601String()));
+
+  /// Keeps [tag] in the Feed's tag list even while no release has it (#61).
+  void addFeedTag(String tag) => update((s) => s.copyWith(feedAddedTags: [
+        ...s.feedAddedTags.where((t) => tagKey(t) != tagKey(tag)),
+        tag.trim(),
+      ]));
+
+  void removeFeedTag(String tag) =>
+      update((s) => s.copyWith(feedAddedTags: [for (final t in s.feedAddedTags) if (tagKey(t) != tagKey(tag)) t]));
 
   /// The size sliders call these on every step of a drag, so they only change
   /// what's on screen; the slider calls [save] once when it's let go.

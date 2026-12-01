@@ -8,6 +8,7 @@ import 'feed_provider.dart';
 import 'library_provider.dart';
 import 'settings_provider.dart';
 import 'update_provider.dart';
+import '../services/fetch_merge.dart' show tagKey;
 
 enum FeedShelf {
   all('All releases'),
@@ -175,7 +176,9 @@ bool matchesFeedFilter(FeedRow row, FeedFilter filter) {
       !item.developer.toLowerCase().contains(query)) {
     return false;
   }
-  final tags = item.tags.map((t) => t.toLowerCase()).toSet();
+  // Compared by merged key, so "big-ass", "big ass" and "Big_Ass" are one
+  // tag; the filter's tags are kept as keys too (#61).
+  final tags = item.tags.map(tagKey).toSet();
   if (filter.unwanted.any(tags.contains)) return false;
   if (filter.wanted.isNotEmpty && tags.isNotEmpty && !filter.wanted.every(tags.contains)) return false;
   return true;
@@ -227,3 +230,41 @@ List<FeedRow> pickSpotlight(List<FeedRow> rows) {
 final feedForGameProvider = Provider.family<List<RawFeedItem>, String>((ref, titleKey) {
   return ref.watch(feedProvider).items.where((i) => feedTitleKey(i.title) == titleKey).toList();
 });
+
+/// One tag in the Feed's filter list (#61).
+typedef FeedTag = ({String key, String label, int count, bool added});
+
+/// Every tag on [items], merged by spelling (see [tagKey]) and listed A to Z:
+/// shown in its most common spelling, with how many releases have it. Tags
+/// in [added] (the user's own) and in [picked] (keys chosen in the filter)
+/// are always listed, with a count of 0 while no release has them.
+List<FeedTag> feedTagList(Iterable<RawFeedItem> items, {List<String> added = const [], Set<String> picked = const {}}) {
+  final counts = <String, int>{};
+  final spellings = <String, Map<String, int>>{};
+  for (final item in items) {
+    final seen = <String>{};
+    for (final raw in item.tags) {
+      final tag = raw.trim();
+      final key = tagKey(tag);
+      if (key.isEmpty) continue;
+      final spelled = spellings.putIfAbsent(key, () => {});
+      spelled[tag.toLowerCase()] = (spelled[tag.toLowerCase()] ?? 0) + 1;
+      if (seen.add(key)) counts[key] = (counts[key] ?? 0) + 1;
+    }
+  }
+  String label(String key) {
+    final s = spellings[key];
+    if (s == null || s.isEmpty) return key;
+    final best = s.entries.toList()..sort((a, b) => b.value != a.value ? b.value.compareTo(a.value) : a.key.compareTo(b.key));
+    return best.first.key;
+  }
+
+  final addedKeys = {for (final t in added) tagKey(t): t.trim()};
+  final keys = {...counts.keys, ...addedKeys.keys, ...picked}..removeWhere((k) => k.isEmpty);
+  final list = [
+    for (final k in keys)
+      (key: k, label: counts.containsKey(k) ? label(k) : (addedKeys[k] ?? k).toLowerCase(), count: counts[k] ?? 0, added: addedKeys.containsKey(k)),
+  ];
+  list.sort((a, b) => a.label.compareTo(b.label));
+  return list;
+}

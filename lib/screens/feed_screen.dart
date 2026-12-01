@@ -717,14 +717,8 @@ class _FilterPanel extends ConsumerWidget {
     final muted = ref.watch(userDataProvider.select((u) => u.muted));
     void set(FeedFilter Function(FeedFilter) change) => ref.read(feedFilterProvider.notifier).update(change);
 
-    final counts = <String, int>{};
-    for (final item in feed.items) {
-      for (final tag in item.tags) {
-        final key = tag.toLowerCase();
-        counts[key] = (counts[key] ?? 0) + 1;
-      }
-    }
-    final tags = (counts.keys.toList()..sort((a, b) => counts[b]!.compareTo(counts[a]!))).take(40).toList()..sort();
+    // Every tag, merged by spelling, A to Z with counts (#61).
+    final tags = feedTagList(feed.items, added: settings.feedAddedTags, picked: {...filter.wanted, ...filter.unwanted});
     final sites = [
       if (settings.feedSourceF95) 'f95zone',
       if (settings.feedSourceLC) 'lewdcorner',
@@ -761,12 +755,14 @@ class _FilterPanel extends ConsumerWidget {
                 Text('Tags: click to include, again to exclude', style: AppText.body(fontWeight: FontWeight.w600)),
                 const SizedBox(height: 9),
                 Wrap(spacing: 6, runSpacing: 6, children: [
-                  for (final tag in tags)
+                  for (final t in tags)
                     VpChip(
-                      label: tag,
-                      selected: filter.wanted.contains(tag),
-                      excluded: filter.unwanted.contains(tag),
+                      label: t.label,
+                      count: '${t.count}',
+                      selected: filter.wanted.contains(t.key),
+                      excluded: filter.unwanted.contains(t.key),
                       onTap: () => set((f) {
+                        final tag = t.key;
                         if (f.wanted.contains(tag)) {
                           return f.copyWith(wanted: f.wanted.difference({tag}), unwanted: {...f.unwanted, tag});
                         }
