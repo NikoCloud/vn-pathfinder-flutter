@@ -6,6 +6,10 @@ Downloads are on the [Releases](https://github.com/NikoCloud/vn-pathfinder-flutt
 
 ## Unreleased
 
+### Changed
+
+- **The Feed's tag filter lists every tag.** Before, it showed only the 40 most common, and the same tag in another site's spelling ("big-ass", "big ass") was a separate chip that missed the other's releases. Now every tag on the Feed is listed A to Z with how many releases have it, spellings are merged, and picking one matches them all. A search box finds a tag; if it isn't on the Feed right now, **Add** keeps it in the list for good, so a count above 0 tells you a release with it has turned up. Right-click one of your tags to remove it. ([#61](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/61))
+
 ### Bug fixes
 
 - **LewdCorner and Azkosel's Corner covers stayed blank in the Feed.** Their covers download through the app's signed-in browser in several steps, and a Feed refresh using the same browser could navigate away in between and lose the download. Each cover download now has the browser to itself until it's done. A cover that still fails is tried again after 1, 5 and 15 minutes, instead of staying blank until the app restarts. ([#59](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/59))

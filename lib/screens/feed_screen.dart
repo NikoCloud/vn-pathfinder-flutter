@@ -8,6 +8,7 @@ import '../providers/feed_view_provider.dart';
 import '../providers/library_provider.dart';
 import '../providers/notification_provider.dart';
 import '../providers/settings_provider.dart';
+import '../services/fetch_merge.dart' show tagKey;
 import '../providers/shell_provider.dart';
 import '../theme.dart';
 import '../utils/formatters.dart';
@@ -705,12 +706,37 @@ class _FeedListRow extends ConsumerWidget {
 
 // ── Filters ───────────────────────────────────────────────────────────────────
 
-class _FilterPanel extends ConsumerWidget {
+class _FilterPanel extends ConsumerStatefulWidget {
   final VoidCallback onClose;
   const _FilterPanel({required this.onClose});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_FilterPanel> createState() => _FilterPanelState();
+}
+
+class _FilterPanelState extends ConsumerState<_FilterPanel> {
+  final _tagSearch = TextEditingController();
+  String _tagQuery = '';
+
+  @override
+  void dispose() {
+    _tagSearch.dispose();
+    super.dispose();
+  }
+
+  VoidCallback get onClose => widget.onClose;
+
+  /// Keeps the typed tag in the list for good (#61), and clears the box.
+  void _addTag() {
+    final tag = _tagQuery.trim();
+    if (tagKey(tag).isEmpty) return;
+    ref.read(settingsProvider.notifier).addFeedTag(tag);
+    _tagSearch.clear();
+    setState(() => _tagQuery = '');
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final filter = ref.watch(feedFilterProvider);
     final settings = ref.watch(settingsProvider);
     final feed = ref.watch(feedProvider);
@@ -718,7 +744,10 @@ class _FilterPanel extends ConsumerWidget {
     void set(FeedFilter Function(FeedFilter) change) => ref.read(feedFilterProvider.notifier).update(change);
 
     // Every tag, merged by spelling, A to Z with counts (#61).
-    final tags = feedTagList(feed.items, added: settings.feedAddedTags, picked: {...filter.wanted, ...filter.unwanted});
+    final allTags = feedTagList(feed.items, added: settings.feedAddedTags, picked: {...filter.wanted, ...filter.unwanted});
+    final queryKey = tagKey(_tagQuery);
+    final tags = queryKey.isEmpty ? allTags : [for (final t in allTags) if (t.key.contains(queryKey)) t];
+    final canAdd = queryKey.isNotEmpty && !allTags.any((t) => t.key == queryKey);
     final sites = [
       if (settings.feedSourceF95) 'f95zone',
       if (settings.feedSourceLC) 'lewdcorner',
@@ -753,22 +782,50 @@ class _FilterPanel extends ConsumerWidget {
                 ]),
                 const SizedBox(height: 18),
                 Text('Tags: click to include, again to exclude', style: AppText.body(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 4),
+                Text('Every tag on the Feed, with how many releases have it. Add your own to keep watching for one.',
+                    style: AppText.meta(color: AppColors.textMuted)),
                 const SizedBox(height: 9),
+                Row(children: [
+                  Expanded(
+                    child: VpField(
+                      hint: 'Find or add a tag',
+                      icon: Icons.search,
+                      controller: _tagSearch,
+                      onChanged: (v) => setState(() => _tagQuery = v),
+                      onSubmitted: (_) => canAdd ? _addTag() : null,
+                    ),
+                  ),
+                  if (canAdd) ...[
+                    const SizedBox(width: 8),
+                    VpButton(label: 'Add', icon: Icons.add, small: true, onTap: _addTag),
+                  ],
+                ]),
+                const SizedBox(height: 10),
+                if (tags.isEmpty)
+                  Text(canAdd ? 'No release has "${_tagQuery.trim()}" right now. Add it to keep it listed.' : 'No tags yet.',
+                      style: AppText.meta(color: AppColors.textMuted)),
                 Wrap(spacing: 6, runSpacing: 6, children: [
                   for (final t in tags)
-                    VpChip(
-                      label: t.label,
-                      count: '${t.count}',
-                      selected: filter.wanted.contains(t.key),
-                      excluded: filter.unwanted.contains(t.key),
-                      onTap: () => set((f) {
-                        final tag = t.key;
-                        if (f.wanted.contains(tag)) {
-                          return f.copyWith(wanted: f.wanted.difference({tag}), unwanted: {...f.unwanted, tag});
-                        }
-                        if (f.unwanted.contains(tag)) return f.copyWith(unwanted: f.unwanted.difference({tag}));
-                        return f.copyWith(wanted: {...f.wanted, tag});
-                      }),
+                    Tooltip(
+                      message: t.added ? 'Your tag, kept even when no release has it. Right-click to remove.' : '',
+                      child: GestureDetector(
+                        onSecondaryTap: t.added ? () => ref.read(settingsProvider.notifier).removeFeedTag(t.label) : null,
+                        child: VpChip(
+                          label: t.added ? '★ ${t.label}' : t.label,
+                          count: '${t.count}',
+                          selected: filter.wanted.contains(t.key),
+                          excluded: filter.unwanted.contains(t.key),
+                          onTap: () => set((f) {
+                            final tag = t.key;
+                            if (f.wanted.contains(tag)) {
+                              return f.copyWith(wanted: f.wanted.difference({tag}), unwanted: {...f.unwanted, tag});
+                            }
+                            if (f.unwanted.contains(tag)) return f.copyWith(unwanted: f.unwanted.difference({tag}));
+                            return f.copyWith(wanted: {...f.wanted, tag});
+                          }),
+                        ),
+                      ),
                     ),
                 ]),
                 const SizedBox(height: 18),
