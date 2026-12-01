@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:html/dom.dart';
 import 'package:html/parser.dart' as html_parser;
+import '../models/feed_item.dart';
 import 'package:path/path.dart' as p;
 import '../utils/formatters.dart';
 import 'scraping_service.dart';
@@ -341,6 +342,49 @@ class MetadataService {
       throw ScrapingException('Not logged in to $siteName — log in from Settings → Network.');
     }
     return results;
+  }
+
+  /// Game threads matching [query] on LewdCorner or Azkosel's Corner, as Feed
+  /// rows (#58): title, the version and developer from the thread title's
+  /// tags, and the link. Forum search results carry no release date, so the
+  /// Feed dates them the way it does any undated row, by reading the thread.
+  static Future<List<RawFeedItem>> searchForumForFeed(String site, String query, ScrapingService scraping) async {
+    final (baseUrl, nodes, label) = switch (site) {
+      'lewdcorner' => ('https://lewdcorner.com', const [6], 'LewdCorner'),
+      'azc' => ('https://azkoselscorner.com', const [13, 32], "Azkosel's Corner"),
+      _ => throw ArgumentError(site),
+    };
+    final nodeParams = [for (var i = 0; i < nodes.length; i++) '&c[nodes][$i]=${nodes[i]}'].join();
+    final url = '$baseUrl/search/search?keywords=${Uri.encodeQueryComponent(query)}&t=post&o=relevance'
+        '$nodeParams&c[child_nodes]=1&c[title_only]=1';
+    final html = await scraping.getString(url);
+    final doc = html_parser.parse(html);
+    final out = <RawFeedItem>[];
+    for (final el in doc.querySelectorAll('li.block-row')) {
+      final a = el.querySelector('h3.contentRow-title a');
+      if (a == null) continue;
+      final raw = _threadTitleText(a);
+      final tags = [for (final m in RegExp(r'\[([^\]]+)\]').allMatches(raw)) m.group(1)!.trim()];
+      // Only game threads: they carry [version] [developer] in the title.
+      final version = tags.firstWhere((t) => RegExp(r'^(v|ver\.?|version|ch\.?|ep\.?|\d)', caseSensitive: false).hasMatch(t) || t.toLowerCase() == 'final',
+          orElse: () => '');
+      if (version.isEmpty) continue;
+      final developer = tags.length > 1 && tags.last != version ? tags.last : '';
+      final href = a.attributes['href'] ?? '';
+      if (href.isEmpty) continue;
+      final link = href.startsWith('http') ? href : '$baseUrl$href';
+      out.add(RawFeedItem(
+        id: '$site::$link',
+        source: site,
+        sourceLabel: label,
+        title: _cleanXenforoTitle(raw),
+        rawBody: ['Version: $version', if (developer.isNotEmpty) 'Developer: $developer'].join('\n'),
+        url: link,
+        author: developer,
+        channelName: 'Search - $label',
+      ));
+    }
+    return out;
   }
 
   static List<MetadataResult> _parseXenforoSearchHtml(

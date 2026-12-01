@@ -268,3 +268,41 @@ List<FeedTag> feedTagList(Iterable<RawFeedItem> items, {List<String> added = con
   list.sort((a, b) => a.label.compareTo(b.label));
   return list;
 }
+
+/// The sites a Feed search asks (#58): the enabled ones the filter hasn't
+/// left out.
+final siteSearchSitesProvider = Provider<Set<String>>((ref) {
+  final s = ref.watch(settingsProvider);
+  final hidden = ref.watch(feedFilterProvider.select((f) => f.hiddenSites));
+  return {
+    if (s.feedSourceF95) 'f95zone',
+    if (s.feedSourceLC) 'lewdcorner',
+    if (s.feedSourceAzc) 'azc',
+  }.difference(hidden);
+});
+
+/// What a Feed search found, as rows: one per release (the Feed's rule),
+/// leaving out releases the Feed's own rows already show, and passed through
+/// the shelf and tag filters like the Feed's rows. The search text itself
+/// isn't re-applied: a site may match words a title doesn't spell out.
+final siteSearchRowsProvider = Provider<List<FeedRow>>((ref) {
+  final search = ref.watch(siteSearchProvider);
+  if (search.items.isEmpty) return const [];
+  final check = ref.watch(updateCheckProvider);
+  final ud = ref.watch(userDataProvider);
+  final filter = ref.watch(feedFilterProvider);
+  final seen = ref.watch(settingsProvider.select((s) => s.feedSeenAt));
+  final shown = {for (final r in ref.watch(feedRowsProvider)) FeedService.releaseKey(r.item)};
+  final rows = buildFeedRows(
+    items: search.items,
+    matcher: FeedMatcher(ref.watch(libraryGroupsProvider), check.titleLinks),
+    hiddenSites: filter.hiddenSites,
+    watching: ud.watching,
+    muted: ud.muted,
+    seenAt: DateTime.tryParse(seen ?? ''),
+  );
+  final unfiltered = filter.copyWith(query: '');
+  return shelfRows(rows, filter.shelf)
+      .where((r) => !shown.contains(FeedService.releaseKey(r.item)) && matchesFeedFilter(r, unfiltered))
+      .toList();
+});

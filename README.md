@@ -143,7 +143,8 @@ Updates come from the Feed, which reads all three sites, and from F95Zone's vers
 - A Spotlight leads with new versions of your games, then new games
 - Shelves for new games, updates, complete games, your games and the games you're watching
 - Every card shows how long ago the release went out, with the exact date and time on hover
-- Search, and filter by site or by tags
+- Search, and filter by site or by tags. Every tag on the Feed is listed with how many releases have it, spellings merged across sites, and you can add your own to keep watching for one
+- **Search sources**, at the end of a search's results, asks the sites themselves (the ones ticked in the filters), so it finds games older than the Feed's ten days or ones it never saw. What it finds is kept: recent releases join the Feed, and all of them go into the release history
 - Watch a game to follow it before you install it, or mute it
 - LewdCorner gives the most detail when you're logged in, and labels its Plus games, which need a forum role. Logged out, you get its public Games and AI Games feeds
 - When several sites post the same version, the first one published gets the row. A different version keeps its own
@@ -221,7 +222,6 @@ Update alerts and ratings start on their own once Lockdown Mode is off.
 Planned, in no fixed order:
 
 - Discord channels in the Feed
-- A search that asks the sites themselves, for releases outside the Feed's ten-day window
 - A backup metadata service for when sources are down
 - A staging folder on a fast drive, so you can play a game right away while it moves to storage in the background
 - macOS and Linux versions, planned for the first release candidate

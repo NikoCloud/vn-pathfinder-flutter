@@ -333,6 +333,41 @@ class FeedNotifier extends StateNotifier<FeedState> {
     }
   }
 
+  /// Searches the sites for [query] (#58) and keeps what's found: rows go
+  /// through the same path as a refresh, so a release from the last ten days
+  /// becomes a Feed card at its real date, and every one goes into the
+  /// release history. Forum results without a date are dated in the
+  /// background by reading their threads, as during a refresh.
+  Future<({List<RawFeedItem> items, Set<String> failed})> searchSites(String query, Set<String> sites) async {
+    if (_real != null || _ref.read(settingsProvider).lockdown || sites.isEmpty) {
+      return (items: <RawFeedItem>[], failed: <String>{});
+    }
+    final session = _ref.read(scrapingSessionProvider.notifier);
+    session.update((s) => s + 1);
+    try {
+      final scraping = _ref.read(scrapingServiceProvider);
+      final found = await FeedService.searchSites(scraping, query, sites);
+      if (!mounted) return found;
+      final undated = <RawFeedItem>[];
+      _land(found.items, undated);
+      await _save();
+      if (undated.isNotEmpty) unawaited(_dateFound(scraping, undated));
+      return found;
+    } finally {
+      session.update((s) => (s - 1).clamp(0, 999));
+    }
+  }
+
+  Future<void> _dateFound(ScrapingService scraping, List<RawFeedItem> rows) async {
+    final session = _ref.read(scrapingSessionProvider.notifier);
+    session.update((s) => s + 1);
+    try {
+      await _dateFromThreads(scraping, rows);
+    } finally {
+      session.update((s) => (s - 1).clamp(0, 999));
+    }
+  }
+
   /// Puts rows into the Feed as they arrive. Rows that can't be dated yet go
   /// to [undated] instead, and show up once their thread has been read.
   void _land(List<RawFeedItem> rows, List<RawFeedItem> undated) {
@@ -447,3 +482,56 @@ final feedVersionMapProvider = Provider<Map<String, FeedVersionHint>>((ref) {
   }
   return map;
 });
+
+// ── Searching the sites (#58) ─────────────────────────────────────────────────
+
+/// A search of the sites from the Feed: what was asked, and what came back.
+class SiteSearchState {
+  final String query;
+  final Set<String> sites;
+  final bool busy;
+  final List<RawFeedItem> items;
+  final Set<String> failed;
+  final bool done;
+
+  const SiteSearchState({
+    this.query = '',
+    this.sites = const {},
+    this.busy = false,
+    this.items = const [],
+    this.failed = const {},
+    this.done = false,
+  });
+
+  /// Whether this is the answer for [query] on [sites].
+  bool isFor(String q, Set<String> s) => query == q.trim().toLowerCase() && sites.length == s.length && sites.containsAll(s);
+}
+
+/// Runs searches and keeps each answer for the session, so going back to a
+/// search doesn't ask the sites again.
+class SiteSearchNotifier extends StateNotifier<SiteSearchState> {
+  final Ref _ref;
+  final _answers = <String, SiteSearchState>{};
+  SiteSearchNotifier(this._ref) : super(const SiteSearchState());
+
+  static String _key(String q, Set<String> s) => '${q.trim().toLowerCase()}|${(s.toList()..sort()).join(',')}';
+
+  /// Shows a kept answer for [query] on [sites], if there is one.
+  void recall(String query, Set<String> sites) {
+    final kept = _answers[_key(query, sites)];
+    if (kept != null && !state.isFor(query, sites)) state = kept;
+  }
+
+  Future<void> search(String query, Set<String> sites) async {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty || state.busy) return;
+    state = SiteSearchState(query: q, sites: sites, busy: true);
+    final found = await _ref.read(feedProvider.notifier).searchSites(q, sites);
+    if (!mounted) return;
+    final answer = SiteSearchState(query: q, sites: sites, items: found.items, failed: found.failed, done: true);
+    _answers[_key(q, sites)] = answer;
+    state = answer;
+  }
+}
+
+final siteSearchProvider = StateNotifierProvider<SiteSearchNotifier, SiteSearchState>((ref) => SiteSearchNotifier(ref));

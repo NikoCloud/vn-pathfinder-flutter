@@ -102,6 +102,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                         }),
                 ),
               ],
+            // Below the Feed's own results: ask the sites themselves (#58).
+            if (filter.query.trim().isNotEmpty)
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(AppLayout.gutter, 8, pad, 110),
+                sliver: const SliverToBoxAdapter(child: _SiteSearch()),
+              ),
           ],
         ),
         if (_panelOpen)
@@ -920,4 +926,63 @@ String _span(Duration d) {
   final h = d.inHours, m = d.inMinutes % 60;
   if (h == 0) return '${d.inMinutes.clamp(1, 59)} min';
   return m == 0 ? '$h hr' : '$h hr $m min';
+}
+
+/// "Search sources", at the end of the Feed's results while something is
+/// typed in its search box (#58). Asks the sites the filter has ticked, and
+/// shows what they found that the Feed doesn't already show.
+class _SiteSearch extends ConsumerWidget {
+  const _SiteSearch();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final query = ref.watch(feedFilterProvider.select((f) => f.query)).trim();
+    final sites = ref.watch(siteSearchSitesProvider);
+    final locked = ref.watch(lockdownProvider);
+    final search = ref.watch(siteSearchProvider);
+    final notifier = ref.read(siteSearchProvider.notifier);
+    WidgetsBinding.instance.addPostFrameCallback((_) => notifier.recall(query, sites));
+    final current = search.isFor(query, sites);
+    final rows = current ? ref.watch(siteSearchRowsProvider) : const <FeedRow>[];
+    final names = [for (final s in sites) siteName(s)];
+    final asked = names.isEmpty
+        ? 'No site is ticked in the filters.'
+        : 'Searches ${names.length == 1 ? names.first : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}'} for "$query".';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(height: 1, color: AppColors.border, margin: const EdgeInsets.only(bottom: 16)),
+        Row(children: [
+          VpButton(
+            label: current && search.done ? 'Search sources again' : 'Search sources',
+            icon: Icons.travel_explore,
+            small: true,
+            busy: current && search.busy,
+            tooltip: locked ? 'Searching the sites needs you to go online' : null,
+            onTap: locked || sites.isEmpty || (current && search.busy) ? null : () => notifier.search(query, sites),
+          ),
+          const SizedBox(width: 12),
+          Expanded(child: Text(asked, style: AppText.meta(color: AppColors.textMuted))),
+        ]),
+        if (current && search.done) ...[
+          const SizedBox(height: 12),
+          if (search.failed.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text("${[for (final s in search.failed) siteName(s)].join(' and ')} didn't answer.",
+                  style: AppText.meta(color: AppColors.warning)),
+            ),
+          Text(
+            rows.isEmpty
+                ? 'Nothing more on the sites beyond what the Feed shows.'
+                : 'From the sites: ${rows.length} more. Releases from the last ten days join the Feed, and every one is kept in the release history.',
+            style: AppText.meta(color: AppColors.textMuted),
+          ),
+          const SizedBox(height: 8),
+          for (final row in rows) _FeedListRow(row: row),
+        ],
+      ],
+    );
+  }
 }

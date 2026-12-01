@@ -7,6 +7,7 @@ import '../utils/formatters.dart';
 import '../providers/settings_provider.dart';
 import 'feed_history.dart';
 import 'scraping_service.dart';
+import 'metadata_service.dart';
 
 /// How a refresh went. The rows themselves arrive as each page is read.
 /// [problems] says which sites need a look, by source key: 'public' means only
@@ -206,6 +207,40 @@ class FeedService {
     final items = forums.expand((i) => i).toList();
     if (items.isEmpty) fetch.problems['azc'] = 'failed';
     onRows(items);
+  }
+
+  // ── Searching the sites (#58) ─────────────────────────────────────────────
+
+  /// Asks each of [sites] for releases matching [query]: F95Zone through its
+  /// Latest Updates data (dated rows, like a refresh), LewdCorner and
+  /// Azkosel's Corner through their forum search (undated rows). One request
+  /// per site. Sites that fail are named in the result's problems.
+  static Future<({List<RawFeedItem> items, Set<String> failed})> searchSites(
+      ScrapingService scraping, String query, Set<String> sites) async {
+    final items = <RawFeedItem>[];
+    final failed = <String>{};
+    final q = query.trim();
+    if (q.isEmpty) return (items: items, failed: failed);
+    await Future.wait([
+      for (final site in sites)
+        () async {
+          try {
+            if (site == 'f95zone') {
+              final raw = await scraping.evalOnPage(
+                  'https://f95zone.to/sam/latest_alpha/latest_data.php?cmd=list&cat=games&page=1&sort=date&rows=60'
+                  '&search=${Uri.encodeQueryComponent(q)}',
+                  'document.body.innerText');
+              items.addAll(parseF95List(raw is String ? raw.trim() : ''));
+            } else {
+              items.addAll(await MetadataService.searchForumForFeed(site, q, scraping));
+            }
+          } catch (e) {
+            debugPrint('Feed search on $site failed: $e');
+            failed.add(site);
+          }
+        }(),
+    ]);
+    return (items: items, failed: failed);
   }
 
   // ── F95Zone JSON API ─────────────────────────────────────────────────────

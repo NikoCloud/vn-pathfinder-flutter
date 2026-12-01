@@ -6,6 +6,10 @@ Downloads are on the [Releases](https://github.com/NikoCloud/vn-pathfinder-flutt
 
 ## Unreleased
 
+### Added
+
+- **Search sources.** At the end of the Feed's search results, **Search sources** asks the sites themselves for the same words: only the sites ticked in the Feed's filters, once each. It finds games older than the Feed's ten days, or ones it never saw. What comes back shows below the Feed's own results, filtered by the same shelf and tags, and is kept: a release from the last ten days joins the Feed at its real date, and every one goes into the release history, so it counts for update alerts too. LewdCorner and Azkosel's Corner results are dated by reading their threads, as during a refresh. Answers are remembered for the session. ([#58](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/58))
+
 ### Changed
 
 - **The Feed's tag filter lists every tag.** Before, it showed only the 40 most common, and the same tag in another site's spelling ("big-ass", "big ass") was a separate chip that missed the other's releases. Now every tag on the Feed is listed A to Z with how many releases have it, spellings are merged, and picking one matches them all. A search box finds a tag; if it isn't on the Feed right now, **Add** keeps it in the list for good, so a count above 0 tells you a release with it has turned up. Right-click one of your tags to remove it. ([#61](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/61))
