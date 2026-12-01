@@ -345,15 +345,58 @@ class _GameViewState extends ConsumerState<GameView> {
 
     final running = ref.watch(isGameRunningProvider(g.baseKey));
     final version = g.versions.where((v) => sameVersion(v.versionStr, selected)).firstOrNull ?? g.latestVersion;
+    if (running) {
+      // While it runs: how it's doing, and Stop (#57).
+      final tracker = ref.watch(playTrackerProvider);
+      final (label, icon) = switch (tracker.phase) {
+        GamePhase.starting => ('Starting…', Icons.hourglass_top_rounded),
+        GamePhase.running => ('Running', Icons.sports_esports_outlined),
+        GamePhase.noWindow => ('No window yet', Icons.help_outline),
+        GamePhase.error => ('Error', Icons.error_outline),
+      };
+      actions.add(Tooltip(
+        message: switch (tracker.phase) {
+          GamePhase.noWindow => "The game hasn't opened a window after ${noWindowAfter.inSeconds} seconds. It may have failed to start; Stop ends it.",
+          GamePhase.error => '${tracker.problem ?? 'The game is showing an error.'} Click to see it.',
+          _ => 'Play time counts while the game is open.',
+        },
+        child: VpButton(
+          label: label,
+          icon: icon,
+          tone: VpTone.glass,
+          onTap: tracker.phase != GamePhase.error
+              ? null
+              : () {
+                  final report = tracker.reportFile;
+                  if (report != null) {
+                    launchUrl(Uri.file(report));
+                  } else {
+                    ref.read(playTrackerProvider.notifier).showProblem();
+                  }
+                },
+        ),
+      ));
+      actions.add(VpButton(
+        label: 'Stop',
+        icon: Icons.stop_rounded,
+        tone: VpTone.glass,
+        onTap: () => _confirmStop(context),
+      ));
+      actions.add(_MoreButton(
+        onTap: (position) => showGameContextMenu(
+          context: context,
+          ref: ref,
+          globalPosition: position,
+          group: g,
+          onDownload: () => showGetSheet(context, ref, title: title, item: item, group: g, version: latest),
+        ),
+      ));
+      return actions;
+    }
     final play = VpButton(
-      label: running
-          ? 'Running'
-          : version == null || version.versionStr.isEmpty
-              ? 'Play'
-              : 'Play ${fmtVersion(version.versionStr)}',
+      label: version == null || version.versionStr.isEmpty ? 'Play' : 'Play ${fmtVersion(version.versionStr)}',
       icon: Icons.play_arrow_rounded,
       tone: update ? VpTone.glass : VpTone.primary,
-      busy: running,
       onTap: () => playGame(context, ref, g, version),
     );
     if (update) {
@@ -375,6 +418,25 @@ class _GameViewState extends ConsumerState<GameView> {
       ),
     ));
     return actions;
+  }
+
+  /// Stop asks first: whatever the game hasn't saved is lost.
+  Future<void> _confirmStop(BuildContext context) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Stop the game?', style: AppText.heading()),
+        content: Text(
+          "The game and anything it started are closed at once. Progress the game hasn't saved is lost.",
+          style: AppText.body(color: AppColors.textSecondary),
+        ),
+        actions: [
+          VpButton(label: 'Cancel', tone: VpTone.quiet, small: true, onTap: () => Navigator.of(ctx).pop(false)),
+          VpButton(label: 'Stop', tone: VpTone.primary, small: true, onTap: () => Navigator.of(ctx).pop(true)),
+        ],
+      ),
+    );
+    if (ok == true) ref.read(playTrackerProvider.notifier).stop();
   }
 
   Future<void> _moreForFeed(BuildContext context, RawFeedItem? item, Offset position) async {
