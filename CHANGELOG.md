@@ -8,6 +8,7 @@ Downloads are on the [Releases](https://github.com/NikoCloud/vn-pathfinder-flutt
 
 ### Bug fixes
 
+- **The app froze when maximized during a download, in Discreet mode.** Discreet blurred every cover with a live filter that was redrawn on every frame, and an animating download page made frames non-stop; maximized, with more covers and a bigger page, the window stopped responding. Covers are now shrunk once to a few pixels and stretched, which looks the same and costs almost nothing. The background's colour wash is made the same way. ([#60](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/60))
 - **The app froze when a library folder was on a network share that was off.** Downloading, Fetch Metadata's Apply, Play and a game page's kept downloads checked the folder in a way that waited out Windows' network timeout, often tens of seconds, with the window stuck. They now ask in the background with a short time limit and say the folder isn't reachable. A drive or share that didn't answer is remembered for half a minute, so the next action says so at once. ([#62](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/62))
 
 ## 2.0.0-beta.3.1 - 2026-11-16

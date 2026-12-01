@@ -1,5 +1,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/feed_images_provider.dart';
@@ -37,26 +39,81 @@ class GameArt extends ConsumerWidget {
     if (path != null && path.startsWith('http')) {
       path = ref.watch<String?>(feedImageProvider(path));
     }
-    final Widget art = path == null || path.isEmpty
-        ? const ArtPlaceholder()
-        : Image.file(
-            File(path),
-            key: ValueKey('$path@$epoch'),
-            fit: fit,
-            alignment: alignment,
-            cacheWidth: (decodeWidth * MediaQuery.devicePixelRatioOf(context)).round(),
-            gaplessPlayback: true,
-            filterQuality: FilterQuality.medium,
-            errorBuilder: (context, error, stack) => const ArtPlaceholder(),
-          );
-    if (!discreet) return art;
-    return ClipRect(
-      child: ImageFiltered(
-        imageFilter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22, tileMode: TileMode.decal),
-        child: art,
-      ),
+    if (path == null || path.isEmpty) return const ArtPlaceholder();
+    // Discreet blurs by shrinking the picture to a few pixels and letting it
+    // stretch smoothly, not with a live blur filter: a filter is recomputed
+    // on every frame for every card, which froze the app on a maximized
+    // window while anything animated (#60). Same soft blur, almost no cost.
+    if (discreet) {
+      return Image(
+        image: TinyFileImage(path, width: TinyFileImage.discreetWidth, epoch: epoch),
+        fit: fit,
+        alignment: alignment,
+        gaplessPlayback: true,
+        filterQuality: FilterQuality.high,
+        errorBuilder: (context, error, stack) => const ArtPlaceholder(),
+      );
+    }
+    return Image.file(
+      File(path),
+      key: ValueKey('$path@$epoch'),
+      fit: fit,
+      alignment: alignment,
+      cacheWidth: (decodeWidth * MediaQuery.devicePixelRatioOf(context)).round(),
+      gaplessPlayback: true,
+      filterQuality: FilterQuality.medium,
+      errorBuilder: (context, error, stack) => const ArtPlaceholder(),
     );
   }
+}
+
+/// A picture file shrunk to exactly [width] pixels across, whatever its
+/// format. Asking the decoder for a small size isn't enough: some formats
+/// (WebP among them) can ignore it and come back sharp, which for Discreet
+/// would show what it's meant to hide. So the decoded picture is drawn into
+/// a canvas [width] pixels wide, once, and that tiny copy is what's shown.
+class TinyFileImage extends ImageProvider<TinyFileImage> {
+  final String path;
+  final int width;
+  final int epoch;
+  const TinyFileImage(this.path, {required this.width, this.epoch = 0});
+
+  /// Small enough that nothing in a cover can be made out once stretched.
+  static const discreetWidth = 12;
+
+  @override
+  Future<TinyFileImage> obtainKey(ImageConfiguration configuration) => SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(TinyFileImage key, ImageDecoderCallback decode) =>
+      OneFrameImageStreamCompleter(_load());
+
+  Future<ImageInfo> _load() async {
+    final bytes = await File(path).readAsBytes();
+    // A hint for the decoder; the canvas below is what guarantees the size.
+    final codec = await ui.instantiateImageCodec(bytes, targetWidth: width * 4);
+    final frame = await codec.getNextFrame();
+    final src = frame.image;
+    final h = (width * src.height / src.width).round().clamp(1, 4096);
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder).drawImageRect(
+      src,
+      Rect.fromLTWH(0, 0, src.width.toDouble(), src.height.toDouble()),
+      Rect.fromLTWH(0, 0, width.toDouble(), h.toDouble()),
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+    final tiny = await recorder.endRecording().toImage(width, h);
+    src.dispose();
+    codec.dispose();
+    return ImageInfo(image: tiny);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is TinyFileImage && other.path == path && other.width == width && other.epoch == epoch;
+
+  @override
+  int get hashCode => Object.hash(path, width, epoch);
 }
 
 class ArtPlaceholder extends StatelessWidget {
@@ -97,24 +154,23 @@ class AmbientLayer extends ConsumerWidget {
         children: [
           AnimatedSwitcher(
             duration: AppMotion.of(context, const Duration(milliseconds: 800)),
+            // A colour wash from the art, made by decoding it a dozen pixels
+            // wide and stretching it smoothly, with its opacity set on the
+            // picture itself. No live blur and no opacity layer: both are
+            // redrawn across the whole window on every frame (#60).
             child: !show
                 ? const SizedBox.expand(key: ValueKey('none'))
-                : Opacity(
+                : ColorFiltered(
                     key: ValueKey(path),
-                    opacity: strength,
-                    child: ImageFiltered(
-                      imageFilter: ui.ImageFilter.blur(sigmaX: 60, sigmaY: 60, tileMode: TileMode.clamp),
-                      child: ColorFiltered(
-                        colorFilter: const ColorFilter.matrix(_saturate),
-                        child: Image.file(
-                          File(path),
-                          fit: BoxFit.cover,
-                          width: double.infinity,
-                          height: double.infinity,
-                          cacheWidth: 96,
-                          errorBuilder: (context, error, stack) => const SizedBox.expand(),
-                        ),
-                      ),
+                    colorFilter: const ColorFilter.matrix(_saturate),
+                    child: Image(
+                      image: TinyFileImage(path, width: 12),
+                      fit: BoxFit.cover,
+                      width: double.infinity,
+                      height: double.infinity,
+                      filterQuality: FilterQuality.high,
+                      opacity: AlwaysStoppedAnimation(strength),
+                      errorBuilder: (context, error, stack) => const SizedBox.expand(),
                     ),
                   ),
           ),
