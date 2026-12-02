@@ -113,21 +113,22 @@ void main() {
   });
 
   group('LewdCorner labels', () {
-    String list(String fields) => '{"data":{"items":[{"title":"Some Game","link":"/threads/1/",$fields}]}}';
+    String list(String fields) => '{"status":"ok","result":{"items":[{"t":"Some Game","u":"/threads/1/",$fields}]}}';
     RawFeedItem one(String fields) => FeedService.parseLewdCornerList(list(fields)).single;
 
     test('what the site marks as new is a new game', () {
-      expect(one('"is_new":true,"is_new_game":false').isNewGame, isTrue);
-      expect(one('"is_new":false,"is_new_game":false').isNewGame, isFalse);
+      expect(one('"a":"new"').isNewGame, isTrue);
+      expect(one('"a":"new_game"').isNewGame, isTrue);
+      expect(one('"a":"upd"').isNewGame, isFalse);
     });
 
     test('a Completed badge means complete', () {
-      expect(one('"badges":[{"id":1,"name":"Completed"}]').isComplete, isTrue);
-      expect(one('"badges":[{"id":2,"name":"Ren\'Py"}]').isComplete, isFalse);
+      expect(one('"b":[["Completed","status","completed","completed"]]').isComplete, isTrue);
+      expect(one('"b":[["Ren\'Py","engine","renpy","renpy"]]').isComplete, isFalse);
     });
 
     test('a new, finished game says Complete and sits on both shelves', () {
-      final item = one('"is_new":true,"badges":[{"name":"Completed"}]');
+      final item = one('"a":"new","b":[["Completed","status","completed","completed"]]');
       expect(item.kind, FeedKind.complete);
       expect(item.isNewGame, isTrue);
     });
@@ -318,13 +319,13 @@ void main() {
 
   group('LewdCorner Latest Updates data', () {
     const list = '''
-{"status":"ok","data":{"items":[
-  {"id":21714,"title":"Standard Game","link":"https://lewdcorner.com/threads/standard-game.21714/","timestamp":1793364660,
-   "is_premium":false,"version":"0.6.1","developer":"Studio","platforms":["Windows","Linux"],"tags":["2dcg","rpg"],"rating":0},
-  {"id":7,"title":"Plus Game","link":"/threads/plus-game.7/","timestamp":1792800000,
-   "is_premium":true,"version":"","developer":"","platforms":[],"tags":[],"rating":4.25},
-  {"id":8,"title":"","link":"/threads/no-title.8/","timestamp":1792800000}
-]}}''';
+{"status":"ok","html":{"content":""},"result":{"items":[
+  {"id":21714,"t":"Standard Game","u":"https://lewdcorner.com/threads/standard-game.21714/","ts":1793364660,
+   "p":false,"v":"0.6.1","d":"Studio","pl":["Windows","Linux"],"tg":["2dcg","rpg"],"r":0,"a":"upd","b":[]},
+  {"id":7,"t":"Plus Game","u":"/threads/plus-game.7/","ts":1792800000,
+   "p":true,"v":"","d":"","pl":[],"tg":[],"r":4.25,"g":[]},
+  {"id":8,"t":"","u":"/threads/no-title.8/","ts":1792800000}
+],"total":3,"page":1,"perPage":60,"hasMore":false}}''';
 
     test('becomes the same plain lines as F95Zone, with the version readable', () {
       final items = FeedService.parseLewdCornerList(list);

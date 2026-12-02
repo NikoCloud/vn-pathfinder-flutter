@@ -346,12 +346,13 @@ class FeedService {
   // ── RSS ───────────────────────────────────────────────────────────────────
 
   /// LewdCorner's Latest Updates data is the best source (version, developer,
-  /// tags, tier) but needs a login: logged out it answers 403 "Invalid API
-  /// key".
+  /// tags, tier) but needs a login. Since 2026-12 it's the data behind the
+  /// rebuilt /latest-updates/ page (#63); the Games section includes Plus
+  /// games, marked as such.
   static Future<List<RawFeedItem>> _fetchLewdCornerPage(ScrapingService scraping, int page) async {
     try {
       final raw = await scraping.evalOnPage(
-        'https://lewdcorner.com/latest-updates.php?api=1&action=list&perPage=60&page=$page',
+        'https://lewdcorner.com/latest-updates/api?page=$page&per_page=60&cat=Games',
         _documentSourceJs,
       );
       return parseLewdCornerList(raw is String ? raw : '');
@@ -388,31 +389,36 @@ class FeedService {
     } catch (_) {
       return [];
     }
-    final payload = json is Map ? (json['data'] ?? json) : null;
+    // {"status":"ok","result":{"items":[{"t":title,"u":link,...}],"total":...}}
+    final payload = json is Map ? json['result'] : null;
     final rows = payload is Map ? payload['items'] : null;
     if (rows is! List) return [];
 
+    String text(Object? v) => v == null ? '' : '$v'.trim();
+    String absolute(String url) => url.startsWith('/') ? 'https://lewdcorner.com$url' : url;
+
     final items = <RawFeedItem>[];
     for (final r in rows.whereType<Map>()) {
-      final title = _cleanFeedTitle('${r['title'] ?? ''}');
-      var link = '${r['link'] ?? ''}'.trim();
-      if (link.startsWith('/')) link = 'https://lewdcorner.com$link';
+      final title = _cleanFeedTitle(text(r['t']));
+      final link = absolute(text(r['u']));
       if (title.isEmpty || !link.startsWith('http')) continue;
 
-      final version = '${r['version'] ?? ''}'.trim();
-      final developer = '${r['developer'] ?? ''}'.trim();
-      final platforms = (r['platforms'] as List?)?.join(', ') ?? '';
-      final tags = (r['tags'] as List?)?.join(', ') ?? '';
-      final rating = r['rating'];
-      final timestamp = r['timestamp'];
-      final posted = r['posted_ts'];
-      var cover = '${r['image'] ?? ''}'.trim();
-      if (cover.startsWith('/')) cover = 'https://lewdcorner.com$cover';
-      final completed = (r['badges'] as List?)?.any((b) => b is Map && '${b['name']}'.toLowerCase() == 'completed') ?? false;
+      final version = text(r['v']);
+      final developer = text(r['d']);
+      final platforms = (r['pl'] as List?)?.join(', ') ?? '';
+      final tags = (r['tg'] as List?)?.join(', ') ?? '';
+      final rating = r['r'];
+      final timestamp = r['ts'];
+      final posted = r['pts'];
+      final gallery = r['g'];
+      final cover = gallery is List && gallery.isNotEmpty ? absolute(text(gallery.first)) : '';
+      // Badges are [label, kind, key, colour], e.g. ["Completed","status","completed","completed"].
+      final completed = (r['b'] as List?)?.any((b) => b is List && b.length > 1 && b[1] == 'status' && '${b[0]}'.toLowerCase() == 'completed') ?? false;
+      final activity = text(r['a']);
       items.add(RawFeedItem(
         id: 'lewdcorner::$link',
         source: 'lewdcorner',
-        sourceLabel: r['is_premium'] == true ? 'LewdCorner Plus' : 'LewdCorner',
+        sourceLabel: r['p'] == true ? 'LewdCorner Plus' : 'LewdCorner',
         title: title,
         rawBody: [
           if (version.isNotEmpty) 'Version: $version',
@@ -420,9 +426,8 @@ class FeedService {
           if (platforms.isNotEmpty) 'Platforms: $platforms',
           if (tags.isNotEmpty) 'Tags: $tags',
           if (rating is num && rating > 0) 'Rating: ${rating.toStringAsFixed(2)} / 5',
-          // is_new_game was false on all 60 rows sampled; is_new is what the
-          // site itself shows as NEW.
-          if (r['is_new'] == true || r['is_new_game'] == true) 'Kind: new',
+          // What the site itself shows as NEW.
+          if (activity == 'new' || activity == 'new_game') 'Kind: new',
           if (completed) 'Kind: complete',
           if (posted is int && posted > 0) 'Posted: $posted',
           if (cover.startsWith('http')) '[cover] $cover',

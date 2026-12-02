@@ -599,10 +599,17 @@ spinner no longer nests `Expanded`, `_camelSplit` splits "AFamily" → "A Family
   ATF Games & Mods 284. Search reaches them through `c[child_nodes]=1`. The `+` forums need a forum
   role: their threads open, but images are replaced by `.messageHide--attach`, which sets
   `MetadataResult.imagesLocked`.
-- **Data:** `latest-updates.php?api=1&action=list` (`tier`, `perPage`, also `sort`, `platform`…)
-  returns JSON with `version`, `developer`, `tags`, `platforms`, `node_id`, `is_premium`, `rating`.
-  It needs a logged-in session; otherwise 403 "Invalid API key". `tier` takes Plus, Standard, AI or
-  AI+; left out, it returns every tier. `is_premium` is true for Plus and AI+.
+- **Data (since 2026-12, #63):** `/latest-updates/api?page=&per_page=&cat=Games` is the data behind
+  the rebuilt page (its `lu6Boot` JSON lists `links.api`, categories, tiers and views). Answer:
+  `{"status":"ok","result":{"items":[…],"total","page","perPage","hasMore"}}`. Item keys are short:
+  `t` title, `u` link, `v` version, `d` developer, `pl` platforms, `tg` tags, `r` rating (`rn` count),
+  `ts` activity time, `pts` thread posted, `rts`/`lts` release / on-LewdCorner time (`cu` true when
+  it reached LewdCorner 3+ days after release), `a` new|new_game|upd, `p` Plus, `g` gallery (first =
+  cover), `b` badges `[label, kind, key, colour]` with kind status|engine|render, `ov` overview.
+  `cat` takes All, Games (includes Games+ rows, `p` true), Games+, AI, AI+, Comics, Animations,
+  Assets, Mods; `tier` takes Standard or Plus. Logged out: 403 HTML page.
+- **Old data (before 2026-12):** `latest-updates.php?api=1&action=list` now 301-redirects to the new
+  page. It returned `version`, `developer`, `tags`, `platforms`, `node_id`, `is_premium`, `rating`.
 - **Roles can't be read:** `action=user_info` only reports `is_logged_in`, so Plus games are labelled
   rather than filtered. A logged-in account without a role hasn't been tested.
 - **Feed:** `_fetchLewdCorner` reads 60 items through the WebView. Logged out, it reads the public

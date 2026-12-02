@@ -395,7 +395,7 @@ void main() {
 
     test('LewdCorner rows carry when the thread went up, without showing it', () {
       final row = FeedService.parseLewdCornerList(
-        '{"data":{"items":[{"title":"Some Game","link":"/threads/1/","timestamp":1761900000,"posted_ts":1761800000}]}}',
+        '{"result":{"items":[{"t":"Some Game","u":"/threads/1/","ts":1761900000,"pts":1761800000}]}}',
       ).single;
       expect(row.postedAt, DateTime.fromMillisecondsSinceEpoch(1761800000 * 1000, isUtc: true));
       expect(row.overview, isEmpty);
