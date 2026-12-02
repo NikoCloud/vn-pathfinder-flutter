@@ -147,6 +147,11 @@ class MetadataResult {
 // ── MetadataService ───────────────────────────────────────────────────────────
 
 class MetadataService {
+  /// Screenshots kept per game, besides the cover (#65). 1.0 kept 9, from
+  /// before screenshots could be told apart from banners and other post
+  /// images. This only guards against a thread with hundreds of pictures.
+  static const screenshotLimit = 40;
+
   static const _ua =
       'VN-Pathfinder/2.0 (https://github.com/NikoCloud/vn-pathfinder-flutter)';
   static const _baseHeaders = {'User-Agent': _ua};
@@ -207,7 +212,7 @@ class MetadataService {
     final screenshotUrls = ((r['screenshots'] as List?) ?? [])
         .map((s) => ((s as Map)['url'] as String?) ?? '')
         .where((u) => u.isNotEmpty)
-        .take(9)
+        .take(screenshotLimit)
         .toList();
 
     final tags = ((r['tags'] as List?) ?? [])
@@ -1060,7 +1065,7 @@ class MetadataService {
       developer: developer,
       synopsis: synopsis,
       coverUrl: coverUrl,
-      screenshotUrls: screenshots.take(9).toList(),
+      screenshotUrls: screenshots.take(screenshotLimit).toList(),
       sourceUrl: seed.sourceUrl,
       tags: tags.take(20).toList(),
       releaseDate: releaseDate,
@@ -1484,7 +1489,7 @@ class MetadataService {
 
     final cover = imageUrls.isNotEmpty ? imageUrls.first : result.coverUrl;
     final screenshots = imageUrls.length > 1
-        ? imageUrls.sublist(1).take(9).toList()
+        ? imageUrls.sublist(1).take(screenshotLimit).toList()
         : result.screenshotUrls;
 
     // ── Re-extract clean title from H1 ───────────────────────────────────
@@ -1747,7 +1752,7 @@ class MetadataService {
   // ── Image Download ─────────────────────────────────────────────────────────
 
   /// Download and save cover image and screenshots to [gameFolder]/.vnpf/.
-  /// Respects [maxScreenshots] limit (default 9 = 3×3 grid).
+  /// Saves at most [maxScreenshots] screenshots.
   /// [scrapingService] is optional — when provided, images from authenticated
   /// domains (F95Zone, LewdCorner) are fetched via the WebView cookie store.
   /// Returns how many images were saved, and how many of those are thumbnails.
@@ -1755,7 +1760,7 @@ class MetadataService {
     required Directory gameFolder,
     required String coverUrl,
     required List<String> screenshotUrls,
-    int maxScreenshots = 9,
+    int maxScreenshots = screenshotLimit,
     Map<String, String> previewUrls = const {},
     bool useThumbnails = true,
     ScrapingService? scrapingService,

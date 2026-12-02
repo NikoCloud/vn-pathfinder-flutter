@@ -649,13 +649,24 @@ class _Section extends StatelessWidget {
   }
 }
 
-class _Shots extends StatelessWidget {
+/// The game's screenshots: three rows, and the rest behind Show all (#65).
+class _Shots extends StatefulWidget {
   final List<String> shots;
   const _Shots({required this.shots});
 
+  /// Shown before Show all: three rows of three.
+  static const folded = 9;
+
+  @override
+  State<_Shots> createState() => _ShotsState();
+}
+
+class _ShotsState extends State<_Shots> {
+  bool _all = false;
+
   void _open(BuildContext context, int index) {
     final paths = [
-      for (final s in shots)
+      for (final s in widget.shots)
         if (s.startsWith('http')) FeedImageCache.fileFor(s).path else s,
     ].where((p) => File(p).existsSync()).toList();
     if (paths.isEmpty) return;
@@ -671,30 +682,47 @@ class _Shots extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (context, constraints) {
-      const gap = 10.0;
-      final width = (constraints.maxWidth - gap * 2) / 3;
-      return Wrap(
-        spacing: gap,
-        runSpacing: gap,
-        children: [
-          for (final (i, shot) in shots.take(9).indexed)
-            Pressable(
-              onTap: () => _open(context, i),
-              label: 'Screenshot ${i + 1}',
-              radius: const BorderRadius.all(Radius.circular(6)),
-              builder: (context, states) => SizedBox(
-                width: width,
-                height: width * 9 / 16,
-                child: ClipRRect(
-                  borderRadius: const BorderRadius.all(Radius.circular(6)),
-                  child: GameArt(source: shot, decodeWidth: 400),
+    final shots = widget.shots;
+    final more = shots.length - _Shots.folded;
+    final shown = _all || more <= 0 ? shots : shots.take(_Shots.folded).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        LayoutBuilder(builder: (context, constraints) {
+          const gap = 10.0;
+          final width = (constraints.maxWidth - gap * 2) / 3;
+          return Wrap(
+            spacing: gap,
+            runSpacing: gap,
+            children: [
+              for (final (i, shot) in shown.indexed)
+                Pressable(
+                  onTap: () => _open(context, i),
+                  label: 'Screenshot ${i + 1}',
+                  radius: const BorderRadius.all(Radius.circular(6)),
+                  builder: (context, states) => SizedBox(
+                    width: width,
+                    height: width * 9 / 16,
+                    child: ClipRRect(
+                      borderRadius: const BorderRadius.all(Radius.circular(6)),
+                      child: GameArt(source: shot, decodeWidth: 400),
+                    ),
+                  ),
                 ),
-              ),
-            ),
+            ],
+          );
+        }),
+        if (more > 0) ...[
+          const SizedBox(height: 10),
+          VpButton(
+            label: _all ? 'Show fewer' : 'Show all ${shots.length}',
+            icon: _all ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+            small: true,
+            onTap: () => setState(() => _all = !_all),
+          ),
         ],
-      );
-    });
+      ],
+    );
   }
 }
 
