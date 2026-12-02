@@ -193,8 +193,15 @@ class DownloadsNotifier extends StateNotifier<List<DownloadJob>> {
   /// Cards saved for downloads in progress, by download.
   final _cards = <int, ArchiveCard>{};
 
-  DownloadsNotifier(this._ref) : super(const []) {
-    _sub = _ref.read(siteBrowserProvider).downloads.listen(_onDownload);
+  /// The browser numbers its downloads from 1 again every time it's
+  /// recreated, so a new download can share a number with a finished one.
+  /// Each download gets its own number for the session instead, and the
+  /// browser's numbers are translated to it while the download runs.
+  int _nextJobId = 1;
+  final _jobOf = <int, int>{};
+
+  DownloadsNotifier(this._ref, {Stream<WebviewDownload>? downloads}) : super(const []) {
+    _sub = (downloads ?? _ref.read(siteBrowserProvider).downloads).listen(_onDownload);
     _ref.listen(extractionStatusProvider, (_, next) => _onExtraction(next));
   }
 
@@ -209,13 +216,21 @@ class DownloadsNotifier extends StateNotifier<List<DownloadJob>> {
   }
 
   void _onDownload(WebviewDownload d) {
+    if (d.state == WebviewDownloadState.started) {
+      _jobOf[d.id] = _nextJobId++;
+    }
+    final id = _jobOf[d.id];
+    if (id == null) return; // not one this dock saw start
+    if (d.state == WebviewDownloadState.completed || d.state == WebviewDownloadState.interrupted) {
+      _jobOf.remove(d.id);
+    }
     switch (d.state) {
       case WebviewDownloadState.started:
         final i = intent;
         state = [
           ...state,
           DownloadJob(
-            id: d.id,
+            id: id,
             title: i?.title ?? p.basename(d.path),
             cover: i?.cover ?? '',
             version: i?.version ?? '',
@@ -228,19 +243,19 @@ class DownloadsNotifier extends StateNotifier<List<DownloadJob>> {
           ),
         ];
         final draft = i?.card;
-        if (draft != null) _saveCard(d, draft);
+        if (draft != null) _saveCard(id, d, draft);
       case WebviewDownloadState.progress:
-        _update(d.id, (j) => j.copyWith(received: d.received, total: d.total));
+        _update(id, (j) => j.copyWith(received: d.received, total: d.total));
       case WebviewDownloadState.restarted:
-        _update(d.id, (j) => j.copyWith(tries: j.tries + 1, received: d.received));
+        _update(id, (j) => j.copyWith(tries: j.tries + 1, received: d.received));
       case WebviewDownloadState.interrupted:
-        _update(d.id, (j) => j.copyWith(stage: JobStage.failed, message: downloadStopMessage(d.reason, tries: j.tries)));
-        _cards.remove(d.id)?.delete();
+        _update(id, (j) => j.copyWith(stage: JobStage.failed, message: downloadStopMessage(d.reason, tries: j.tries)));
+        _cards.remove(id)?.delete();
         _ref.read(archiveCardsEpochProvider.notifier).update((n) => n + 1);
         _discardPartial(d.path);
         _releaseBrowser();
       case WebviewDownloadState.completed:
-        _finished(d);
+        _finished(id, d);
         _releaseBrowser();
     }
   }
@@ -259,13 +274,13 @@ class DownloadsNotifier extends StateNotifier<List<DownloadJob>> {
 
   /// Saves the game's data beside the file. It never gets in the way of the
   /// download: without it, the archive is just a plain row.
-  Future<void> _saveCard(WebviewDownload d, ArchiveCardDraft draft) async {
+  Future<void> _saveCard(int id, WebviewDownload d, ArchiveCardDraft draft) async {
     final library = _ref.read(settingsProvider).libraryDir;
     if (library.isEmpty) return;
     void refresh() => _ref.read(archiveCardsEpochProvider.notifier).update((n) => n + 1);
     try {
       final card = await ArchiveCards.create(library, p.basename(d.path), draft);
-      _cards[d.id] = card;
+      _cards[id] = card;
       refresh();
       if (draft.coverUrl.isEmpty && draft.screenshotUrls.isEmpty) return;
       await WebViewHold.take(_ref);
@@ -286,11 +301,11 @@ class DownloadsNotifier extends StateNotifier<List<DownloadJob>> {
     }
   }
 
-  void _finished(WebviewDownload d) {
-    _cards.remove(d.id);
+  void _finished(int id, WebviewDownload d) {
+    _cards.remove(id);
     final ext = p.extension(d.path).toLowerCase();
     if (ext != '.zip' && ext != '.rar' && ext != '.7z') {
-      _update(d.id, (j) => j.copyWith(
+      _update(id, (j) => j.copyWith(
             stage: JobStage.saved,
             received: d.received,
             total: d.total,
@@ -300,7 +315,7 @@ class DownloadsNotifier extends StateNotifier<List<DownloadJob>> {
       _ref.read(libraryProvider.notifier).scan();
       return;
     }
-    _update(d.id, (j) => j.copyWith(stage: JobStage.waiting, received: d.received, total: d.total, path: d.path));
+    _update(id, (j) => j.copyWith(stage: JobStage.waiting, received: d.received, total: d.total, path: d.path));
     _ref.read(extractRequestsProvider.notifier).update((paths) => [...paths, d.path]);
     _ref.read(libraryProvider.notifier).scan();
   }
@@ -396,7 +411,11 @@ class DownloadsNotifier extends StateNotifier<List<DownloadJob>> {
     _releaseBrowser();
   }
 
-  void cancel(DownloadJob job) => _ref.read(siteBrowserProvider).cancelDownload(job.id);
+  void cancel(DownloadJob job) {
+    for (final e in _jobOf.entries) {
+      if (e.value == job.id) return _ref.read(siteBrowserProvider).cancelDownload(e.key);
+    }
+  }
 
   /// Takes it out of the dock. It stays in Archive's Downloads list.
   void dismiss(DownloadJob job) => _update(job.id, (j) => j.copyWith(docked: false));
