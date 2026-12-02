@@ -4,7 +4,17 @@ What's in each version of VN Pathfinder 2.0, newest first.
 
 Downloads are on the [Releases](https://github.com/NikoCloud/vn-pathfinder-flutter/releases) page. `0.9.0` is a source snapshot with no download.
 
-## Unreleased
+## 2.0.0-beta.3.2 - 2026-12-02
+
+The LewdCorner Feed works again, the Feed can search the sites themselves, and two freezes and a stuck "Running" game are fixed.
+
+### Highlights
+
+- **LewdCorner is back in the Feed.** At the start of December LewdCorner rebuilt its Latest Updates page, and since then the Feed couldn't read its full list: every refresh said it didn't answer, and LewdCorner releases came only from its public forum feeds, with less detail, no Plus labels and screenshots in place of banners. This version reads the new page's data, with everything the old list gave. LewdCorner says the new page is still being worked on, so if it changes again the Feed falls back to the public feeds until an update follows. ([#63](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/63))
+- **Search sources.** When a Feed search finds nothing, or not enough, **Search sources** asks the sites themselves (F95Zone, LewdCorner, Azkosel's Corner: the ones ticked in the Feed's filters) for the same words, so it finds games older than the Feed's ten days, and keeps what they find. ([#58](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/58))
+- **No more freezes, no more stuck games.** The app no longer freezes when maximized during a download in Discreet mode, or when a library folder is on a network share that's off. A game that fails to start no longer stays "Running" forever: the game page shows how it's doing, and **Stop** ends it. ([#60](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/60), [#62](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/62), [#57](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/57))
+
+The details of every change follow.
 
 ### Added
 
