@@ -158,9 +158,38 @@ class FeedService {
   if (!first) return '';
   const posted = first.querySelector('.message-attribution time, header time');
   const edited = first.querySelector('.message-lastEdit time');
+  // The banner: the post's first image, full size, the way Fetch Metadata
+  // picks a cover. Lightbox wrappers and attachment links hold the full file.
+  let banner = '';
+  // The post text, not the notices or signature beside it.
+  const body = first.querySelector('.message-body') || first.querySelector('.bbWrapper');
+  if (body) {
+    for (const el of body.querySelectorAll('.bbImageWrapper, a[href], img')) {
+      let src = '';
+      if (el.matches('.bbImageWrapper')) {
+        const img = el.querySelector('img');
+        src = el.getAttribute('data-lb-src') || el.getAttribute('data-src') || (img && (img.getAttribute('data-url') || img.getAttribute('src'))) || '';
+      } else if (el.tagName === 'A') {
+        const href = el.getAttribute('href') || '';
+        if (!el.querySelector('img')) continue;
+        if (!/\\.(jpe?g|png|webp|gif|avif)(\\?|\$)/i.test(href) && !/\\/attachments\\//.test(href)) continue;
+        src = href;
+      } else {
+        if (el.closest('.bbImageWrapper') || el.closest('a[href]')) continue;
+        if (/smilie|emoji/i.test(el.className + ' ' + (el.getAttribute('src') || ''))) continue;
+        const w = parseInt(el.getAttribute('width') || '0'), h = parseInt(el.getAttribute('height') || '0');
+        if ((w > 0 && w < 100) || (h > 0 && h < 100)) continue;
+        src = el.getAttribute('data-url') || el.getAttribute('data-src') || el.getAttribute('src') || '';
+      }
+      if (!src || src.startsWith('data:')) continue;
+      banner = new URL(src, location.href).href;
+      break;
+    }
+  }
   return JSON.stringify({
     posted: posted ? posted.getAttribute('datetime') : null,
     edited: edited ? edited.getAttribute('datetime') : null,
+    banner: banner,
   });
 })()''';
 
@@ -186,7 +215,9 @@ class FeedService {
     if (json is! Map) return null;
     final posted = DateTime.tryParse('${json['posted']}');
     if (posted == null) return null;
-    return ThreadDates(posted, DateTime.tryParse('${json['edited']}'));
+    final banner = '${json['banner'] ?? ''}'.trim();
+    return ThreadDates(posted, DateTime.tryParse('${json['edited']}'),
+        banner: banner.startsWith('http') ? banner : '');
   }
 
   static Future<void> _fetchAzc(

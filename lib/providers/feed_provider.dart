@@ -62,12 +62,17 @@ class SavedFeed {
   final ReleaseRecord releases;
   final Map<String, SiteCatchUp> sites;
 
+  /// Banners read from threads, by thread, for rows from a forum's public
+  /// feed, which leaves the banner out (#66).
+  final Map<String, String> banners;
+
   SavedFeed({
     this.items = const [],
     this.lastRefreshed,
     this.outdated = false,
     ReleaseRecord? releases,
     this.sites = const {},
+    this.banners = const {},
   }) : releases = releases ?? ReleaseRecord();
 
   /// Rows from an older format are dropped where they can't be trusted: before
@@ -82,6 +87,7 @@ class SavedFeed {
         .where((i) => !redone.contains(i.source))
         .toList());
     final sites = raw['sites'];
+    final banners = raw['banners'];
     return SavedFeed(
       items: items,
       lastRefreshed: DateTime.tryParse('${raw['last_refreshed']}'),
@@ -90,6 +96,11 @@ class SavedFeed {
       sites: {
         if (sites is Map)
           for (final e in sites.entries) '${e.key}': SiteCatchUp.fromJson(e.value),
+      },
+      banners: {
+        if (banners is Map)
+          for (final e in banners.entries)
+            if (e.value is String) '${e.key}': e.value as String,
       },
     );
   }
@@ -115,6 +126,7 @@ Future<void> _saveCache(
   DateTime? lastRefreshed,
   ReleaseRecord releases,
   Map<String, SiteCatchUp> sites,
+  Map<String, String> banners,
 ) async {
   try {
     final f = _cacheFile();
@@ -125,6 +137,7 @@ Future<void> _saveCache(
       'items': items.map((i) => i.toJson()).toList(),
       'releases': releases.toJson(),
       'sites': sites.map((site, read) => MapEntry(site, read.toJson())),
+      'banners': banners,
     }));
   } catch (e) {
     debugPrint('FeedProvider: cache save failed: $e');
@@ -206,6 +219,10 @@ class FeedNotifier extends StateNotifier<FeedState> {
   Timer? _timer;
   ReleaseRecord _releases = ReleaseRecord();
   Map<String, SiteCatchUp> _sites = const {};
+  Map<String, String> _banners = {};
+
+  /// Threads read for their banner per refresh, at most.
+  static const _bannerReads = 20;
 
   Future<void> _ready = Future.value();
   Future<void>? _running;
@@ -246,6 +263,7 @@ class FeedNotifier extends StateNotifier<FeedState> {
     final cache = await _loadCache();
     _releases = cache.releases;
     _sites = cache.sites;
+    _banners = {...cache.banners};
     if (cache.items.isNotEmpty) {
       state = state.copyWith(
         items: cache.items,
@@ -309,11 +327,12 @@ class FeedNotifier extends StateNotifier<FeedState> {
       final scraping = _ref.read(scrapingServiceProvider);
       final settings = _ref.read(settingsProvider);
       final undated = <RawFeedItem>[];
+      final bannerless = <RawFeedItem>[];
       final fetch = await FeedService.fetchAll(
         scraping,
         settings,
         sites: _sites,
-        onRows: (rows) => _land(rows, undated),
+        onRows: (rows) => _land(rows, undated, bannerless),
       );
       _sites = {..._sites, ...fetch.sites};
       state = state.copyWith(lastRefreshed: DateTime.now(), problems: fetch.problems);
@@ -321,6 +340,7 @@ class FeedNotifier extends StateNotifier<FeedState> {
       await _save();
 
       await _dateFromThreads(scraping, undated);
+      await _bannersFromThreads(scraping, bannerless);
       state = state.copyWith(isLoading: false);
     } catch (e) {
       state = state.copyWith(
@@ -370,11 +390,20 @@ class FeedNotifier extends StateNotifier<FeedState> {
 
   /// Puts rows into the Feed as they arrive. Rows that can't be dated yet go
   /// to [undated] instead, and show up once their thread has been read.
-  void _land(List<RawFeedItem> rows, List<RawFeedItem> undated) {
+  void _land(List<RawFeedItem> rows, List<RawFeedItem> undated, [List<RawFeedItem>? bannerless]) {
     if (_real != null) return;
     final now = DateTime.now();
     final settled = <RawFeedItem>[];
-    for (final row in rows) {
+    for (var row in rows) {
+      // A public feed has no banner; use the one read from the thread before.
+      if (!row.fromSiteList) {
+        final banner = _banners[threadKey(row)];
+        if (banner != null) {
+          row = row.withCover(banner);
+        } else if (!_releases.needsThread(row)) {
+          bannerless?.add(row);
+        }
+      }
       if (_releases.needsThread(row)) {
         undated.add(row);
       } else {
@@ -403,7 +432,8 @@ class FeedNotifier extends StateNotifier<FeedState> {
       }
       missed = 0;
       final now = DateTime.now();
-      final item = _releases.settle(row, now, thread: thread);
+      final withBanner = _keepBanner(row, thread);
+      final item = _releases.settle(withBanner, now, thread: thread);
       state = state.copyWith(items: mergeFeedItems(state.items, [item], now));
       _ref.read(releaseHistoryProvider).record([item]);
       if (i % 5 == 4) await _save();
@@ -411,9 +441,48 @@ class FeedNotifier extends StateNotifier<FeedState> {
     await _save();
   }
 
+  /// [row] with the banner [thread] gave, which is kept for the thread's
+  /// next rows. A row from a site's list has its own art.
+  RawFeedItem _keepBanner(RawFeedItem row, ThreadDates thread) {
+    if (row.fromSiteList || thread.banner.isEmpty) return row;
+    _banners[threadKey(row)] = thread.banner;
+    return row.withCover(thread.banner);
+  }
+
+  /// Reads the banner of public feed rows that are already dated, a few
+  /// threads per refresh, one at a time (#66).
+  Future<void> _bannersFromThreads(ScrapingService scraping, List<RawFeedItem> rows) async {
+    var missed = 0;
+    final todo = rows.take(_bannerReads).toList();
+    for (var i = 0; i < todo.length; i++) {
+      if (i > 0) await Future.delayed(FeedService.threadGap);
+      if (!mounted || _ref.read(settingsProvider).lockdown || _real != null) return;
+      final row = todo[i];
+      final thread = await FeedService.readThreadDates(scraping, row.url);
+      if (!mounted) return;
+      if (thread == null) {
+        if (++missed == _threadMisses) break;
+        continue;
+      }
+      missed = 0;
+      if (thread.banner.isEmpty) continue;
+      final key = threadKey(row);
+      _banners[key] = thread.banner;
+      state = state.copyWith(items: [
+        for (final item in state.items)
+          threadKey(item) == key && !item.fromSiteList ? item.withCover(thread.banner) : item,
+      ]);
+      if (i % 5 == 4) await _save();
+    }
+    if (todo.isNotEmpty) await _save();
+  }
+
   Future<void> _save() async {
     if (_real != null) return;
-    await _saveCache(state.items, state.lastRefreshed, _releases, _sites);
+    // Banners of threads no longer on the Feed are let go.
+    final onFeed = {for (final i in state.items) threadKey(i)};
+    _banners.removeWhere((key, _) => !onFeed.contains(key));
+    await _saveCache(state.items, state.lastRefreshed, _releases, _sites, _banners);
   }
 
   /// Call when the user changes feed settings: a refresh that's now due

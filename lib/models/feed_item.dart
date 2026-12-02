@@ -108,6 +108,22 @@ class RawFeedItem {
     channelName: channelName,
   );
 
+  /// This row with [cover] as its art, in place of any [cover] line it had.
+  RawFeedItem withCover(String cover) {
+    final lines = rawBody.split('\n').where((l) => !l.startsWith('[cover] ')).toList();
+    return RawFeedItem(
+      id: id,
+      source: source,
+      sourceLabel: sourceLabel,
+      title: title,
+      rawBody: ['[cover] $cover', ...lines].join('\n'),
+      url: url,
+      publishedAt: publishedAt,
+      author: author,
+      channelName: channelName,
+    );
+  }
+
   /// [rawBody] as text.
   late final String plainBody = feedPlainText(rawBody);
 

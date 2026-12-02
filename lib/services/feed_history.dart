@@ -25,7 +25,11 @@ String threadKey(RawFeedItem row) {
 class ThreadDates {
   final DateTime posted;
   final DateTime? edited;
-  const ThreadDates(this.posted, this.edited);
+
+  /// The first image in the first post, full size: the game's banner. Empty
+  /// when the post has none. A forum's public feed leaves it out (#66).
+  final String banner;
+  const ThreadDates(this.posted, this.edited, {this.banner = ''});
 }
 
 /// The version of a thread the Feed last saw.
