@@ -723,15 +723,66 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
     final sevenZip = _findSevenZip();
     if (sevenZip == null) throw '7-Zip not found. Install 7-Zip to extract RAR and 7z archives.';
 
-    final staging = _stagingDir(item);
-    try {
-      await job.extractWith7Zip(sevenZip, item.archivePath.path, staging.path, onProgress);
-    } catch (_) {
-      await compute(_deleteDir, staging.path);
-      rethrow;
+    // An encrypted archive asks for its password, again after a wrong one,
+    // until it opens or the user gives up (#67).
+    var password = '';
+    while (true) {
+      final staging = _stagingDir(item);
+      try {
+        await job.extractWith7Zip(sevenZip, item.archivePath.path, staging.path, onProgress, password: password);
+      } on ExtractionNeedsPassword catch (e) {
+        await compute(_deleteDir, staging.path);
+        final typed = mounted ? await _askPassword(item, wrong: e.wrong) : null;
+        if (typed == null) throw 'Needs a password. Extract it again to enter one.';
+        password = typed;
+        continue;
+      } catch (_) {
+        await compute(_deleteDir, staging.path);
+        rethrow;
+      }
+      await _placeExtracted(item, staging);
+      break;
     }
-    await _placeExtracted(item, staging);
     if (ref.read(settingsProvider).deleteAfterExtract) await item.archivePath.delete();
+  }
+
+  /// Asks for an archive's password. Null if the user cancels.
+  Future<String?> _askPassword(ArchiveItem item, {required bool wrong}) {
+    final controller = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) {
+        void submit() {
+          final text = controller.text;
+          if (text.isNotEmpty) Navigator.of(ctx).pop(text);
+        }
+
+        return AlertDialog(
+          title: Text(wrong ? 'Wrong password' : 'This archive has a password', style: AppText.heading()),
+          content: SizedBox(
+            width: 380,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  wrong
+                      ? "That password didn't open ${item.name}. Try again."
+                      : '${item.name} is locked. Uploaders usually give the password in the thread, next to the download link.',
+                  style: AppText.body(color: AppColors.textSecondary),
+                ),
+                const SizedBox(height: 12),
+                VpField(hint: 'Password', icon: Icons.key_rounded, controller: controller, autofocus: true, onSubmitted: (_) => submit()),
+              ],
+            ),
+          ),
+          actions: [
+            VpButton(label: 'Cancel', tone: VpTone.quiet, small: true, onTap: () => Navigator.of(ctx).pop()),
+            VpButton(label: 'Extract', tone: VpTone.primary, small: true, onTap: submit),
+          ],
+        );
+      },
+    );
   }
 
   /// A fresh hidden folder next to the archive (same drive, so the result can

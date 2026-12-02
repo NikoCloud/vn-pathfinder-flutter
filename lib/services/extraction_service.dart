@@ -106,16 +106,23 @@ class ExtractionJob {
     }
   }
 
-  /// Unpacks an archive with 7-Zip, following its progress output.
+  /// Unpacks an archive with 7-Zip, following its progress output. An
+  /// encrypted archive throws [ExtractionNeedsPassword] unless [password]
+  /// opens it.
   Future<void> extractWith7Zip(
     String sevenZip,
     String archive,
     String destDir,
-    void Function(ExtractionProgress) onProgress,
-  ) async {
+    void Function(ExtractionProgress) onProgress, {
+    String password = '',
+  }) async {
     final size = File(archive).lengthSync();
-    final process = await Process.start(sevenZip, ['x', archive, '-o$destDir', '-y', '-bsp1', '-bb0']);
+    // -p always: with no password given, 7-Zip would ask for one on its
+    // input and wait there forever, at 0% (#67). Nothing is ever typed into
+    // it, so its input is closed as well.
+    final process = await Process.start(sevenZip, ['x', archive, '-o$destDir', '-y', '-p$password', '-bsp1', '-bb0']);
     _process = process;
+    unawaited(process.stdin.close().catchError((_) {}));
     if (_cancelled) process.kill();
 
     final errors = StringBuffer();
@@ -135,8 +142,25 @@ class ExtractionJob {
     await stdout.cancel();
     await stderr.cancel();
     if (_cancelled) throw const ExtractionCancelled();
+    if (code != 0 && sevenZipWantsPassword('$errors')) throw ExtractionNeedsPassword(wrong: password.isNotEmpty);
     if (code != 0) throw '7-Zip extraction failed:\n$errors';
   }
+}
+
+/// 7-Zip's errors say the archive is encrypted: "Cannot open encrypted
+/// archive. Wrong password?" when even the file list is locked, "Wrong
+/// password : file" for each locked file otherwise.
+bool sevenZipWantsPassword(String errors) =>
+    errors.contains('Wrong password') || errors.contains('encrypted archive');
+
+/// The archive is protected by a password, and none was given ([wrong]
+/// false) or the one given didn't open it.
+class ExtractionNeedsPassword implements Exception {
+  final bool wrong;
+  const ExtractionNeedsPassword({this.wrong = false});
+
+  @override
+  String toString() => wrong ? 'Wrong password.' : 'This archive needs a password.';
 }
 
 /// The latest progress line in a chunk of 7-Zip output, like " 42% 12 - a.rpa".

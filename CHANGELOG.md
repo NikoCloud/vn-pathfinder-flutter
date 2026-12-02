@@ -4,6 +4,12 @@ What's in each version of VN Pathfinder 2.0, newest first.
 
 Downloads are on the [Releases](https://github.com/NikoCloud/vn-pathfinder-flutter/releases) page. `0.9.0` is a source snapshot with no download.
 
+## Unreleased
+
+### Bug fixes
+
+- **Password-protected RAR files stayed at 0% forever.** 7-Zip stopped to ask for the password, but the question never reached you, so the extraction neither finished nor failed. Archive now asks for the password itself (uploaders usually post it in the thread, next to the download link), asks again after a wrong one, and marks the archive "Needs a password" if you cancel. ([#67](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/67))
+
 ## 2.0.0-beta.3.2 - 2026-12-02
 
 The LewdCorner Feed works again, the Feed can search the sites themselves, and two freezes and a stuck "Running" game are fixed.
