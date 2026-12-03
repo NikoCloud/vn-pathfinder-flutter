@@ -9,32 +9,51 @@
   :root { color-scheme: dark; }
   html, body { margin: 0; height: 100%; background: #000; color: #ddd; font: 14px system-ui, sans-serif; overflow: hidden; }
   #wrap { position: fixed; inset: 0; display: flex; flex-direction: column; }
-  #stage { flex: 1; position: relative; touch-action: none; }
+  #main { flex: 1; display: flex; min-height: 0; }
+  #stage { flex: 1; position: relative; touch-action: none; min-width: 0; }
+  /* Buttons go where the letterboxing leaves room: under the picture, or in a
+     rail on each side (wide phones in landscape), within thumb reach. */
+  .rail { display: none; flex-direction: column; justify-content: center; gap: 6px; padding: 6px; background: #111; overflow-y: auto; width: 76px; flex: 0 0 auto; }
+  #railL { padding-left: max(6px, env(safe-area-inset-left)); }
+  #railR { padding-right: max(6px, env(safe-area-inset-right)); }
+  body.sides .rail { display: flex; }
+  body.sides #bar { display: none; }
+  .group { display: contents; }
+  .rail button { background: #222; color: #eee; border: 1px solid #333; border-radius: 8px; padding: 10px 4px; font: inherit; }
+  .rail button.on { background: #3a5; border-color: #3a5; color: #000; }
   video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
-  #bar { display: flex; gap: 6px; padding: 6px; padding-bottom: max(6px, env(safe-area-inset-bottom)); background: #111; overflow-x: auto; }
+  #bar { display: flex; gap: 6px; padding: 6px; padding-left: max(6px, env(safe-area-inset-left)); padding-right: max(6px, env(safe-area-inset-right)); padding-bottom: max(6px, env(safe-area-inset-bottom)); background: #111; overflow-x: auto; }
   #bar button { flex: 0 0 auto; background: #222; color: #eee; border: 1px solid #333; border-radius: 8px; padding: 10px 12px; font: inherit; }
   #bar button.on { background: #3a5; border-color: #3a5; color: #000; }
-  #stats { position: absolute; top: 6px; left: 6px; background: #000a; padding: 4px 8px; border-radius: 6px; font: 12px ui-monospace, monospace; white-space: pre; pointer-events: none; }
+  #stats { position: absolute; top: max(6px, env(safe-area-inset-top)); left: max(6px, env(safe-area-inset-left)); background: #000a; padding: 4px 8px; border-radius: 6px; font: 12px ui-monospace, monospace; white-space: pre; pointer-events: none; }
   #status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; pointer-events: none; }
 </style>
 </head>
 <body>
 <div id="wrap">
-  <div id="stage">
-    <video id="v" autoplay playsinline muted></video>
-    <div id="status">Connecting…</div>
-    <div id="stats"></div>
+  <div id="main">
+    <div class="rail" id="railL"></div>
+    <div id="stage">
+      <video id="v" autoplay playsinline muted></video>
+      <div id="status">Connecting…</div>
+      <div id="stats"></div>
+    </div>
+    <div class="rail" id="railR"></div>
   </div>
   <div id="bar">
+    <div class="group" id="groupL">
     <button data-key="back" title="Roll back (wheel up)">◀ Back</button>
     <button data-hold="17" title="Hold Ctrl to skip">Skip</button>
     <button data-tap="65" title="A key: auto-forward">Auto</button>
     <button data-tap="72" title="H key: hide the text box">Hide</button>
+    </div>
+    <div class="group" id="groupR">
     <button data-key="menu" title="Right click: game menu">Menu</button>
     <button data-key="type" title="Type text">Type</button>
     <button data-tap="13" title="Enter">Enter</button>
     <button data-key="stats">Stats</button>
     <button data-key="full">Full screen</button>
+    </div>
   </div>
 </div>
 <script>
@@ -125,6 +144,47 @@ document.querySelector('[data-key=full]').onclick = () => {
   (el.requestFullscreen || el.webkitRequestFullscreen || (() => {})).call(el);
 };
 
+// Layout: whichever placement leaves the bigger picture. A bar under it costs
+// height, side rails cost width; the letterboxing decides which is free.
+const BAR_H = 56, RAIL_W = 76;
+let layout = 'bottom';
+function chooseLayout() {
+  const W = innerWidth, H = innerHeight;
+  const a = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9;
+  const bottomH = Math.min(H - BAR_H, W / a);
+  const sidesH = Math.min(H, (W - 2 * RAIL_W) / a);
+  const next = sidesH > bottomH + 1 ? 'sides' : 'bottom';
+  if (next === layout) return;
+  layout = next;
+  document.body.classList.toggle('sides', layout === 'sides');
+  const bar = document.getElementById('bar');
+  const gl = document.getElementById('groupL'), gr = document.getElementById('groupR');
+  if (layout === 'sides') {
+    document.getElementById('railL').append(...gl.children);
+    document.getElementById('railR').append(...gr.children);
+  } else {
+    gl.append(...document.getElementById('railL').children);
+    gr.append(...document.getElementById('railR').children);
+  }
+  sendHello();
+}
+
+// Tell the host what this screen is (logged for now; later it picks the
+// stream size from it).
+function sendHello() {
+  const ua = navigator.userAgent, touch = navigator.maxTouchPoints || 0;
+  send({ t: 'hello', screen: {
+    view: innerWidth + 'x' + innerHeight, dpr: devicePixelRatio,
+    screen: screen.width + 'x' + screen.height, touch,
+    // iPad Safari and Chrome present themselves as a Mac; touch gives them away.
+    ipad: /Macintosh/.test(ua) && touch > 1, layout, ua,
+  } });
+}
+let resizeTimer = 0;
+addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { chooseLayout(); sendHello(); }, 300); });
+video.addEventListener('resize', chooseLayout);
+chooseLayout();
+
 function waitForGathering(pc, ms) {
   if (pc.iceGatheringState === 'complete') return Promise.resolve();
   return new Promise(resolve => {
@@ -147,6 +207,7 @@ async function connect() {
     try { transceiver.setCodecPreferences(codecs); } catch (e) { console.warn('codec preference', e); }
   }
   dc = pc.createDataChannel('input', { ordered: true });
+  dc.onopen = sendHello;
   pc.ontrack = e => {
     video.srcObject = e.streams[0] || new MediaStream([e.track]);
     video.play().catch(() => {});
