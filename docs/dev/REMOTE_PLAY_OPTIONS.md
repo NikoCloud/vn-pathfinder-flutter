@@ -1,0 +1,159 @@
+# Remote play: options and prior art
+
+Reference list for remote play ([#49](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/49)): every tool, library and project looked at so far, so the choice can be revisited. Researched 2026-12-03 from project pages, changelogs and docs. Nothing here has been tried in code yet; claims marked *to check* came from secondary sources or weren't confirmed.
+
+## Ground rules that filter the list
+
+- **No outside server** in the picture, sound or input path; peer to peer and encrypted on every route (from #49).
+- **Open source and cross-platform wherever possible**, because RC1 brings Linux and macOS (NikoCloud, 2026-12-03).
+- **Licence.** VN Pathfinder is Apache 2.0.
+  - MIT, BSD, Apache: use freely.
+  - MPL-2.0 and LGPL: fine to use as a library. Changes to *their* files stay open.
+  - GPL and AGPL: **ideas only.** Copying their code would make the whole app GPL. They're still worth reading for how they solved things.
+- **The phone needs nothing installed.** A page in its browser.
+
+## Recommendation (for discussion)
+
+Keep the plan in #49: the app captures the game window, encodes it, and sends it over WebRTC to a page it serves itself. Nothing found beats that for "nothing to install on the phone, always encrypted, no outside server".
+
+The open question is *which layer carries it*. Candidates, in the order worth testing:
+
+| Route | What it is | For | Against |
+|---|---|---|---|
+| **A. Flutter WebRTC package** (`flutter_webrtc` or `medea_flutter_webrtc`) | Google's WebRTC through a Flutter plugin: capture, encode and send in one | Least code; stays in Dart; WebRTC's own window capture uses Windows Graphics Capture | Less control over encoder and latency settings; package desktop maturity *to check* |
+| **B. Rust core through `flutter_rust_bridge`** | `scap` capture + an encoder + `str0m` or `webrtc-rs` + `enigo` | Full control, permissive licences, one codebase for all three systems | Most work; we own the encoder and pacing |
+| **C. GStreamer** | `d3d11screencapturesrc` (window capture) → hardware encoder → `webrtcsink` | Mature hardware encoding on every system; LGPL | Large runtime to bundle (*size to check*); a second framework to learn |
+| **D. libdatachannel + our own capture/encode** | The small C++ WebRTC library OBS uses for WHIP | Small, MPL-2.0, proven in OBS | We write capture and encoding per system |
+
+Suggested first step: a Windows test build on **route A**, measured against the questions under "What the test build must answer". If A falls short, B is the fallback with the most control.
+
+## Hosts and full streaming projects (prior art)
+
+| Project | What it is | Licence | Use for us |
+|---|---|---|---|
+| **Sunshine** (LizardByte) | The standard open-source game-streaming host for Moonlight | GPL-3.0 | Ideas only: capture, encoders, input, pacing. Set aside as a dependency in #49 |
+| **Apollo** | Sunshine fork with a virtual display sized per client | GPL | Ideas only: per-device virtual display |
+| **Vibepollo** | Sunshine fork that adds browser WebRTC streaming | GPL (Sunshine-based) | Ideas only; closest to what we're building on the host side |
+| **Rubylight** | New Windows host (AMD/NVIDIA), Moonlight protocol plus WebRTC to a browser or TV. Its standalone browser client doesn't send input | *to check* | Read `docs/webrtc.md` for its browser path |
+| **Moonlight-Web** (linckosz) | Browser client for Sunshine/Apollo/Wolf, or its own host. C++/Qt engine, WebRTC to the browser with a WebSocket fallback. Claims under 20 ms on Wi-Fi | GPL-3.0 | Ideas only: browser player, input over DataChannels, fallback transport. Several mirrors exist; check which is upstream |
+| **moonlight-web-stream** (MrCreativ3001) | Web server that forwards Sunshine to a browser over WebRTC | *to check* | Ideas: signalling over WebSocket, self-signed HTTPS setup |
+| **Wolf** (Games on Whales) | Moonlight host for Linux and containers | *to check* | Linux capture ideas |
+| **Selkies / selkies-gstreamer** | Linux desktop to browser over WebRTC, GStreamer-based, started at Google | MPL-2.0 | Usable as reference and possibly code; Linux X11 only today |
+| **Neko** (m1k1o) | Self-hosted desktop or browser streamed over WebRTC, Go backend (Pion) | Apache-2.0 (per listings) | Reference for a Go/Pion stack and its web player |
+| **webrtc-streamer** (mpromonet) | C++ server that streams `window://` or `screen://` captures to a browser over WebRTC, with WHEP | *to check* (believed permissive) | Very close to what we need on Windows; good reference for libwebrtc window capture |
+| **RustDesk** | Remote desktop in Rust and Flutter. `libs/scrap` captures (DXGI, X11, PipeWire, CoreGraphics), libvpx and hardware encoders, `libs/enigo` for input | AGPL-3.0 | Ideas only, but the most relevant: Flutter UI over a Rust capture/encode/input core on all three systems |
+| **OBS Studio** | Capture and encoding; WHIP (WebRTC) output since 30.0, built on libdatachannel | GPL-2.0+ | Ideas only: window capture per system, encoder setup. Its WHIP plugin shows libdatachannel in production |
+| **ALVR** | VR streaming from PC to headset, in Rust | MIT | Ideas: latency and pacing in a Rust pipeline |
+| **noVNC / Guacamole** | Remote desktop in the browser (VNC, RDP) | MPL / Apache | A simple fallback model: still images over WebSocket, no video encoding |
+
+## Building blocks
+
+### WebRTC
+
+| Library | Language | Licence | Notes |
+|---|---|---|---|
+| `flutter_webrtc` | Dart/C++ plugin | MIT | Google's libwebrtc. Desktop window capture through `desktopCapturer` *to check* |
+| `medea_flutter_webrtc` | Dart/Rust plugin | MPL-2.0 | `getDisplayMedia` on Windows, macOS and Linux, system audio (Win/mac 0.17.1, Linux PipeWire 0.19.0). Docs say Windows 10 build 20348+ (*to check*: may mean Windows 11 only) and X11 for screen sharing on Linux |
+| `stream_webrtc_flutter` | Dart plugin | *to check* | Fork of flutter_webrtc with Windows/Linux work |
+| libwebrtc (Google) | C++ | BSD | The engine under most of the above; huge to build ourselves |
+| LiveKit `libwebrtc` crate | Rust | Apache-2.0 | Safe Rust bindings with `peer_connection` and `desktop_capturer`; usable without a LiveKit server *to check* |
+| libdatachannel | C++17, C API | MPL-2.0 (since 0.18) | Small; media tracks optional. Used by OBS (WHIP) and FFmpeg's WebRTC work |
+| `str0m` | Rust | MIT | Sans-I/O: we drive sockets and threads. Used by BitWHIP |
+| `webrtc-rs` | Rust | MIT/Apache-2.0 | Port of Pion; says it's early-stage |
+| `rustrtc` | Rust | *to check* | Newer; claims less memory than webrtc-rs and Pion (its own benchmarks) |
+| Pion | Go | MIT | Mature; would need a Go library alongside the app |
+| GStreamer `webrtcbin` / `webrtcsink` | C / Rust | LGPL / MPL | Full pipelines; `webrtcsink` has d3d11 and QSV encoder work |
+
+### Window capture
+
+| Option | Systems | Licence | Notes |
+|---|---|---|---|
+| Windows Graphics Capture | Windows 10 1903+ | System API | Captures one window even when covered; minimized windows give no frames (*to check*) |
+| DXGI Desktop Duplication | Windows | System API | Whole screen, not one window |
+| ScreenCaptureKit | macOS 12.3+ | System API | Per window |
+| PipeWire via xdg-desktop-portal ScreenCast | Linux (Wayland and X11) | System API | The user picks the window in the system's own dialog |
+| `scap` (CapSoftware) | All three | MIT (*to check*) | WGC, ScreenCaptureKit and PipeWire behind one API |
+| `xcap` | All three | Apache-2.0 (*to check*) | Screenshots mature, video recording still in progress |
+| CrabGrab | Windows, macOS | *to check* | Continuous frame capture for video |
+| GStreamer `d3d11screencapturesrc` / `d3d12screencapturesrc` | Windows | LGPL | Window handle plus WGC since 1.24; reports of low frame rates on Windows 11 and wrong HDR colours |
+| libwebrtc `desktop_capture` | All three | BSD | What the Flutter WebRTC packages use; WGC on Windows |
+
+### Video encoding
+
+| Option | Notes |
+|---|---|
+| Hardware: NVENC, AMD AMF, Intel QSV, Media Foundation (Windows), VideoToolbox (macOS), VA-API (Linux) | Lowest latency and CPU; one code path per vendor or system, or through FFmpeg or GStreamer |
+| FFmpeg (`libavcodec`) | One API over all hardware encoders. LGPL if built without GPL parts |
+| libvpx (VP8/VP9) | BSD, royalty-free. VP8 plays in every browser. RustDesk uses it |
+| OpenH264 (Cisco) | BSD. Cisco pays the H.264 royalties **only if** the app downloads Cisco's own binary and shows "OpenH264 Video Codec provided by Cisco Systems, Inc." Building it ourselves moves the royalty to us. Terms dated 2013; *check the current FAQ* |
+| AV1 (SVT-AV1, hardware AV1) | Best quality per bit; newer phones decode it; encoding cost high without hardware |
+
+Visual novels are mostly still images with text, so a modest bitrate goes a long way. VP8 or VP9 avoids the H.264 patent question entirely.
+
+### Input (taps back to the game)
+
+| Option | Systems | Licence | Notes |
+|---|---|---|---|
+| `enigo` | Windows, macOS, Linux | MIT | Solid on Windows, macOS (needs Accessibility permission) and X11. Wayland and libei experimental. RustDesk ships its own copy |
+| Windows `SendInput` | Windows | System API | Needs the game window in front |
+| macOS `CGEvent` | macOS | System API | Accessibility permission |
+| xdg-desktop-portal RemoteDesktop + libei | Linux Wayland | System API | The proper Wayland route: the portal asks the user, libei carries the events. GNOME 46+ and KDE Plasma 6 have it; Hyprland didn't as of the source checked |
+| uinput / ydotool | Linux | System / AGPL (ydotool) | Works anywhere but needs device permissions |
+
+Ren'Py games are SDL windows; whether they accept input while not focused is *to check* in the test build.
+
+### Reaching the phone
+
+| Option | Notes |
+|---|---|
+| Our own web server in the app | Serves the phone page and does the WebRTC handshake; no STUN or TURN needed on the LAN or Tailscale |
+| mDNS / DNS-SD | Lets the phone find the PC at home |
+| Tailscale | Already in #49. Can also issue a real HTTPS certificate for the PC's `*.ts.net` name, which would solve the HTTPS question below away from home |
+| UPnP / NAT-PMP | The guided router option in #49 |
+| WHIP / WHEP | Standard HTTP handshakes for WebRTC; worth following so the page stays simple |
+
+### Alternatives to WebRTC in the browser
+
+| Option | For | Against |
+|---|---|---|
+| WebCodecs + WebTransport | Full control of decode and timing | Client-server, needs HTTPS with a trusted certificate, we own loss handling and sync; Safari support *to check* |
+| WebCodecs or Media Source Extensions over a WebSocket | Simple; works where WebRTC is blocked | TCP, so latency climbs on bad Wi-Fi |
+| Still images (JPEG/WebP) over a WebSocket | Very simple, suits mostly still visual novels; works over plain HTTP | Poor for animations and video scenes |
+
+Moonlight-Web keeps a WebSocket fallback beside WebRTC for this reason.
+
+## What the test build must answer
+
+1. **iPhone Safari over plain HTTP on the home network.** Reports say Safari won't gather ICE candidates on an insecure page, and that receive-only pages can fail unless the page asked for the camera or microphone. Try: the PC offers its real local addresses, plus a dummy DataChannel. If that fails, the page needs HTTPS: a Tailscale certificate away from home, and a self-signed certificate or another approach on the LAN. Android Chrome is expected to be easier.
+2. Capturing one game window when it's covered by other windows, and what happens when it's minimized.
+3. Latency from tap to picture on Wi-Fi, and CPU/GPU cost on the PC with software and hardware encoding.
+4. Whether a Ren'Py game takes clicks and scrolls without being the front window.
+5. Package maturity on Windows: window list, frame rate control, bitrate settings, and the Windows version the package really needs.
+6. The size the chosen route adds to the release.
+
+## Sources
+
+- Moonlight-Web: https://github.com/linckosz/moonlight-web
+- Rubylight: https://github.com/RamazanKara/Rubylight
+- Vibepollo: https://github.com/Nonary/Vibepollo
+- moonlight-web-stream: https://github.com/MrCreativ3001/moonlight-web-stream
+- Sunshine: https://github.com/LizardByte/Sunshine
+- Selkies: https://github.com/selkies-project/selkies-gstreamer
+- Neko: https://github.com/m1k1o/neko
+- webrtc-streamer: https://github.com/mpromonet/webrtc-streamer
+- RustDesk: https://github.com/rustdesk/rustdesk
+- OBS WHIP: https://obsproject.com/kb/whip-streaming-guide, https://github.com/obsproject/obs-studio/pull/7926
+- medea_flutter_webrtc: https://pub.dev/packages/medea_flutter_webrtc
+- libdatachannel: https://libdatachannel.org/
+- str0m: https://docs.rs/str0m
+- rustrtc: https://docs.rs/crate/rustrtc/latest
+- LiveKit Rust SDKs: https://github.com/livekit/rust-sdks
+- scap: https://docs.rs/scap, xcap: https://docs.rs/crate/xcap/latest, CrabGrab: https://docs.rs/crate/crabgrab/latest
+- GStreamer d3d11screencapturesrc: https://gstreamer.freedesktop.org/documentation/d3d11/d3d11screencapturesrc.html
+- webrtcsink d3d11/QSV: https://gitlab.freedesktop.org/gstreamer/gst-plugins-rs/-/merge_requests/1322
+- enigo: https://docs.rs/crate/enigo/latest
+- libei portal support: https://gitlab.freedesktop.org/libinput/libei/-/issues/1
+- OpenH264 terms: https://en.wikipedia.org/wiki/OpenH264
+- WebTransport: https://developer.chrome.com/docs/capabilities/web-apis/webtransport
+- WebCodecs, WebTransport and WebRTC: https://webrtchacks.com/webcodecs-webtransport-and-webrtc/
+- Safari WebRTC: https://webkit.org/blog/7763/a-closer-look-into-webrtc, https://developer.apple.com/forums/thread/803537
