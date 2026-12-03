@@ -6,74 +6,101 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>VN Pathfinder Remote Play (test)</title>
 <style>
-  :root { color-scheme: dark; }
+  :root { color-scheme: dark; --btn: #222; --line: #333; --accent: #3a5; --main: #2b3a55; }
   html, body { margin: 0; height: 100%; background: #000; color: #ddd; font: 14px system-ui, sans-serif; overflow: hidden; }
+  button { background: var(--btn); color: #eee; border: 1px solid var(--line); border-radius: 10px; padding: 10px 8px; font: inherit; }
+  button.on { background: var(--accent); border-color: var(--accent); color: #000; }
   #wrap { position: fixed; inset: 0; display: flex; flex-direction: column; }
   #main { flex: 1; display: flex; min-height: 0; }
   #stage { flex: 1; position: relative; touch-action: none; min-width: 0; }
-  /* Buttons go where the letterboxing leaves room: under the picture, or in a
-     rail on each side (wide phones in landscape), within thumb reach. */
-  .rail { display: none; flex-direction: column; justify-content: center; gap: 6px; padding: 6px; background: #111; overflow-y: auto; width: 76px; flex: 0 0 auto; }
-  #railL { padding-left: max(6px, env(safe-area-inset-left)); }
-  #railR { padding-right: max(6px, env(safe-area-inset-right)); }
-  body.sides .rail { display: flex; }
-  body.sides #bar { display: none; }
+  video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+
+  /* Game buttons only, where the letterboxing leaves room: under the picture,
+     or a rail on each side (wide phones in landscape). Back and Enter, the
+     ones pressed most, are bigger and sit on opposite sides. */
+  .rail { display: none; flex-direction: column; justify-content: center; gap: 8px; padding: 8px; background: #111; width: 84px; flex: 0 0 auto; }
+  #railL { padding-left: max(8px, env(safe-area-inset-left)); }
+  #railR { padding-right: max(8px, env(safe-area-inset-right)); }
+  .rail button.big { min-height: 104px; }
+  #bar { display: flex; gap: 8px; padding: 8px; padding-left: max(8px, env(safe-area-inset-left)); padding-right: max(8px, env(safe-area-inset-right)); padding-bottom: max(8px, env(safe-area-inset-bottom)); background: #111; }
+  #bar button { flex: 1 1 0; min-width: 0; }
+  #bar button.big { flex-grow: 1.7; }
+  #bar #backBtn { order: -1; }
+  button.big { background: var(--main); border-color: #456; font-weight: 600; font-size: 16px; }
   .group { display: contents; }
-  .rail button { background: #222; color: #eee; border: 1px solid #333; border-radius: 8px; padding: 10px 4px; font: inherit; }
+  body.sides .rail { display: flex; }
+  body.sides #bar, body.nocontrols #bar, body.nocontrols .rail { display: none !important; }
+
+  /* Everything else lives in a drawer behind a small tab at the top. */
+  #tab { position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 72px; height: 22px; padding: 0; border-radius: 0 0 14px 14px; border: 0; background: #fff3; color: #fff; font-size: 16px; line-height: 18px; z-index: 3; }
+  #scrim { position: fixed; inset: 0; background: #0006; display: none; z-index: 4; }
+  #drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 230px; max-width: 80vw; background: #151515; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; padding: 12px; padding-top: max(12px, env(safe-area-inset-top)); padding-right: max(12px, env(safe-area-inset-right)); overflow-y: auto; transform: translateX(105%); transition: transform .18s ease-out; z-index: 5; box-sizing: border-box; }
+  body.drawer #drawer { transform: none; }
+  body.drawer #scrim { display: block; }
+  #drawer .head { display: flex; justify-content: space-between; align-items: center; color: #999; margin-bottom: 4px; }
+  #drawer .head button { padding: 4px 10px; }
+  #drawer button { text-align: left; padding: 12px; }
+  #closeGame { color: #f88; }
+  /* Short screens (phones in landscape): two columns, so it all fits. */
+  @media (max-height: 520px) {
+    #drawer { width: 360px; display: grid; grid-template-columns: 1fr 1fr; align-content: start; }
+    #drawer .head { grid-column: 1 / -1; }
+  }
+
   /* Game keys (Ren'Py's) mean nothing in the app; hidden while it's on screen. */
-  body.home [data-game], body.none [data-game], body:not(.hasgame) [data-needgame] { display: none !important; }
+  body:not(.game) [data-game], body:not(.hasgame) [data-needgame] { display: none !important; }
   /* Nothing streaming: the browser keeps the last picture, so dim it. */
   body.none video { opacity: 0.15; }
-  #closeGame { color: #f88; }
   /* Disconnected: a still page with one button, nothing streaming. */
   #offline { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: #000; z-index: 2; }
-  #offline button { background: #3a5; color: #000; border: 0; border-radius: 12px; padding: 16px 36px; font: 600 18px system-ui, sans-serif; }
+  #offline button { background: var(--accent); color: #000; border: 0; border-radius: 12px; padding: 16px 36px; font: 600 18px system-ui, sans-serif; }
   body.offline #offline { display: flex; }
-  body.offline #bar, body.offline .rail { display: none !important; }
-  .rail button.on { background: #3a5; border-color: #3a5; color: #000; }
-  video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
-  #bar { display: flex; gap: 6px; padding: 6px; padding-left: max(6px, env(safe-area-inset-left)); padding-right: max(6px, env(safe-area-inset-right)); padding-bottom: max(6px, env(safe-area-inset-bottom)); background: #111; overflow-x: auto; }
-  #bar button { flex: 0 0 auto; background: #222; color: #eee; border: 1px solid #333; border-radius: 8px; padding: 10px 12px; font: inherit; }
-  #bar button.on { background: #3a5; border-color: #3a5; color: #000; }
+  body.offline #bar, body.offline .rail, body.offline #tab { display: none !important; }
   /* The pass-through keyboard: an input the phone's keyboard types into,
      kept out of sight. */
   #kb { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; }
-  #stats { position: absolute; top: max(6px, env(safe-area-inset-top)); left: max(6px, env(safe-area-inset-left)); background: #000a; padding: 4px 8px; border-radius: 6px; font: 12px ui-monospace, monospace; white-space: pre; pointer-events: none; }
+  #stats { position: absolute; top: max(6px, env(safe-area-inset-top)); left: max(6px, env(safe-area-inset-left)); background: #000a; padding: 4px 8px; border-radius: 6px; font: 12px ui-monospace, monospace; white-space: pre; pointer-events: none; display: none; }
+  body.showstats #stats { display: block; }
   #status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; pointer-events: none; }
 </style>
 </head>
-<body>
+<body class="nocontrols">
 <div id="wrap">
   <div id="main">
     <div class="rail" id="railL"></div>
     <div id="stage">
       <video id="v" autoplay playsinline muted></video>
-    <audio id="a" autoplay></audio>
-    <input id="kb" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="enter" aria-label="Keyboard to the PC">
+      <audio id="a" autoplay></audio>
+      <input id="kb" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="enter" aria-label="Keyboard to the PC">
       <div id="status">Connecting…</div>
       <div id="stats"></div>
+      <button id="tab" aria-label="More controls">⋯</button>
       <div id="offline"><div>Not connected</div><button id="connectBtn">Connect</button></div>
     </div>
     <div class="rail" id="railR"></div>
   </div>
   <div id="bar">
     <div class="group" id="groupL">
-    <button id="switch" data-needgame title="Switch between VN Pathfinder and the game">App</button>
-    <button data-game data-key="back" title="Roll back (wheel up)">◀ Back</button>
-    <button data-game data-hold="17" id="skip" title="Hold Ctrl to skip">Skip</button>
-    <button data-game data-tap="65" title="A key: auto-forward">Auto</button>
-    <button data-game data-tap="72" title="H key: hide the text box">Hide</button>
+      <button data-game data-hold="17" id="skip" title="Hold Ctrl to skip">Skip</button>
+      <button data-game class="big" id="backBtn" title="Roll back (wheel up)">◀ Back</button>
+      <button data-game data-tap="72" title="H key: hide the text box">Hide</button>
     </div>
     <div class="group" id="groupR">
-    <button data-key="menu" title="Right click: game menu">Menu</button>
-    <button id="kbBtn" title="Keyboard: every key goes straight to the PC">Keyboard</button>
-    <button data-tap="13" title="Enter">Enter</button>
-    <button data-key="stats">Stats</button>
-    <button data-key="full">Full screen</button>
-    <button id="disconnectBtn" title="Stop streaming; the page stays open">Disconnect</button>
-    <button id="closeGame" data-needgame title="Force-close the game">Close game</button>
+      <button data-game id="menuBtn" title="Right click: game menu">Menu</button>
+      <button data-game class="big" data-tap="13" title="Enter">Enter ▶</button>
     </div>
   </div>
+</div>
+<div id="scrim"></div>
+<div id="drawer" aria-label="Controls">
+  <div class="head"><span>Remote play</span><button id="drawerClose" aria-label="Close">✕</button></div>
+  <button id="switch" data-needgame title="Switch between VN Pathfinder and the game">Show the app</button>
+  <button id="kbBtn" title="Keyboard: every key goes straight to the PC">Keyboard</button>
+  <button data-game data-tap="65" title="A key: auto-forward">Auto-forward</button>
+  <button id="statsBtn">Stats</button>
+  <button id="fullBtn">Full screen</button>
+  <button id="disconnectBtn" title="Stop streaming; the page stays open">Disconnect</button>
+  <button id="closeGame" data-needgame title="Force-close the game">Close game</button>
 </div>
 <script>
 const video = document.getElementById('v');
@@ -109,6 +136,7 @@ addEventListener('pointerdown', () => { if (sound.paused && sound.srcObject) sou
 // Gestures: tap = click, long press = right click (menu), vertical drag = wheel.
 let press = null;
 stage.addEventListener('pointerdown', e => {
+  if (e.target.closest('#tab, #offline')) return;
   press = { x: e.clientX, y: e.clientY, lastY: e.clientY, t: performance.now(), moved: false, long: false };
   press.timer = setTimeout(() => {
     if (press && !press.moved) {
@@ -141,8 +169,8 @@ stage.addEventListener('pointerup', e => {
 stage.addEventListener('pointercancel', () => { if (press) clearTimeout(press.timer); press = null; });
 stage.addEventListener('contextmenu', e => e.preventDefault());
 
-// Toolbar.
-for (const b of document.querySelectorAll('#bar button')) {
+// Buttons.
+for (const b of document.querySelectorAll('button[data-hold], button[data-tap]')) {
   if (b.dataset.hold) {
     const vk = +b.dataset.hold;
     b.addEventListener('click', () => {
@@ -155,8 +183,17 @@ for (const b of document.querySelectorAll('#bar button')) {
     b.addEventListener('click', () => { send({ t: 'key', vk, down: true }); send({ t: 'key', vk, down: false }); });
   }
 }
-document.querySelector('[data-key=back]').onclick = () => send({ t: 'wheel', x: 0.5, y: 0.5, dy: 1 });
-document.querySelector('[data-key=menu]').onclick = () => send({ t: 'right', x: 0.5, y: 0.5 });
+document.getElementById('backBtn').onclick = () => send({ t: 'wheel', x: 0.5, y: 0.5, dy: 1 });
+document.getElementById('menuBtn').onclick = () => send({ t: 'right', x: 0.5, y: 0.5 });
+
+// The drawer.
+const openDrawer = () => document.body.classList.add('drawer');
+const closeDrawer = () => document.body.classList.remove('drawer');
+document.getElementById('tab').onclick = openDrawer;
+document.getElementById('scrim').onclick = closeDrawer;
+document.getElementById('drawerClose').onclick = closeDrawer;
+// Most drawer buttons close it once used.
+for (const b of document.querySelectorAll('#drawer button:not(#drawerClose)')) b.addEventListener('click', closeDrawer);
 // Pass-through keyboard. Phone keyboards rarely report single keys (Android
 // sends "unidentified" while it composes words), so the page watches what the
 // hidden input holds and sends the difference: new text as typed, removed
@@ -179,23 +216,39 @@ kb.addEventListener('input', () => {
   if (now.length < PAD.length || now.length > 200) kbReset();
 });
 // Keys that change nothing in the input still go through.
+// What the PC is showing, sent by the host whenever it changes.
+let showing = 'none';
 const KEYS = { Enter: 13, Escape: 27, Tab: 9, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Delete: 46, Home: 36, End: 35, PageUp: 33, PageDown: 34 };
 kb.addEventListener('keydown', e => {
   if (KEYS[e.key]) { e.preventDefault(); tapKey(KEYS[e.key]); }
 });
-kb.addEventListener('focus', () => kbBtn.classList.add('on'));
-kb.addEventListener('blur', () => kbBtn.classList.remove('on'));
+// The phone's own "hide keyboard" key closes the keyboard but leaves the
+// input focused, so watch the visible height: once the keyboard has opened
+// and then gone, let go of the input (and the Keyboard button turns off).
+const vv = window.visualViewport;
+let fullH = 0, kbWasOpen = false;
+function kbCheck() {
+  if (!vv) return;
+  fullH = Math.max(fullH, vv.height);
+  const open = vv.height < fullH * 0.8;
+  if (document.activeElement !== kb) return;
+  if (open) kbWasOpen = true;
+  else if (kbWasOpen) { kbWasOpen = false; kb.blur(); }
+}
+if (vv) vv.addEventListener('resize', kbCheck);
+addEventListener('orientationchange', () => { fullH = 0; });
+kb.addEventListener('focus', () => { kbWasOpen = false; kbBtn.classList.add('on'); });
+kb.addEventListener('blur', () => { kbBtn.classList.remove('on'); chooseLayout(); });
 kbBtn.addEventListener('pointerdown', e => e.preventDefault()); // keep focus where it is
 kbBtn.onclick = () => {
   if (document.activeElement === kb) kb.blur();
   else { kbReset(); kb.focus(); }
 };
-document.querySelector('[data-key=stats]').onclick = () => {
-  statsEl.style.display = statsEl.style.display === 'none' ? '' : 'none';
-};
+const statsBtn = document.getElementById('statsBtn');
+statsBtn.onclick = () => statsBtn.classList.toggle('on', document.body.classList.toggle('showstats'));
 // Full screen stays on once asked for: the phone drops it for the keyboard,
 // a dialog or a turn of the screen, and the next touch puts it back.
-const fullBtn = document.querySelector('[data-key=full]');
+const fullBtn = document.getElementById('fullBtn');
 let wantFull = false;
 const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
 function enterFull() {
@@ -215,10 +268,14 @@ document.addEventListener('fullscreenchange', showFull);
 document.addEventListener('webkitfullscreenchange', showFull);
 
 // Layout: whichever placement leaves the bigger picture. A bar under it costs
-// height, side rails cost width; the letterboxing decides which is free.
-const BAR_H = 56, RAIL_W = 76;
+// height, side rails cost width; the letterboxing decides which is free. No
+// game on screen: no buttons at all. Held still while the keyboard is open,
+// since it changes the height.
+const BAR_H = 60, RAIL_W = 84;
 let layout = 'bottom';
 function chooseLayout() {
+  document.body.classList.toggle('nocontrols', showing !== 'game');
+  if (document.activeElement === kb) return;
   const W = innerWidth, H = innerHeight;
   const a = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9;
   const bottomH = Math.min(H - BAR_H, W / a);
@@ -255,8 +312,7 @@ addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setT
 video.addEventListener('resize', chooseLayout);
 chooseLayout();
 
-// What the PC is showing, sent by the host whenever it changes.
-let showing = 'none';
+
 function releaseSkip() {
   const skip = document.getElementById('skip');
   if (skip.classList.contains('on')) { skip.classList.remove('on'); send({ t: 'key', vk: 17, down: false }); }
@@ -264,10 +320,11 @@ function releaseSkip() {
 function onState(st) {
   if (st.showing !== showing) releaseSkip();
   showing = st.showing;
-  document.body.classList.toggle('home', showing === 'home');
+  document.body.classList.toggle('game', showing === 'game');
   document.body.classList.toggle('none', showing === 'none');
   document.body.classList.toggle('hasgame', !!st.game);
-  document.getElementById('switch').textContent = showing === 'game' ? 'App' : 'Game';
+  document.getElementById('switch').textContent = showing === 'game' ? 'Show the app' : 'Back to the game';
+  chooseLayout();
   if (showing === 'none') statusEl.textContent = 'Waiting for VN Pathfinder to open on the PC…';
   else if (statusEl.textContent.startsWith('Waiting for VN')) statusEl.textContent = '';
 }
@@ -367,7 +424,7 @@ async function connect() {
 // Once a second: picture size, frame rate, bitrate, codec, round trip.
 let lastBytes = 0, lastTime = 0;
 setInterval(async () => {
-  if (!pc || statsEl.style.display === 'none') return;
+  if (!pc || !document.body.classList.contains('showstats')) return;
   const report = await pc.getStats();
   let inbound, pair, codecs = {};
   report.forEach(s => {

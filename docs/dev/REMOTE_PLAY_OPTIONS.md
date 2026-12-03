@@ -278,3 +278,11 @@ The host now streams VN Pathfinder (the window titled "VN Pathfinder" or "VN Pat
 - Not yet tried on a phone: the keyboard with Gboard's word suggestions, and full screen coming back.
 - **Disconnect and Connect.** Disconnect closes the call and stops the page retrying; the tab stays open on a still "Not connected" screen, and Connect starts a new call. The host forgets a viewer's input channel once it closes.
 - **No work while nobody watches.** With no viewer connected, the host skips frames before reading them back (VN Pathfinder's own animation was costing about a quarter of a CPU core for nothing), and captures afresh when someone connects.
+
+### Controls layout (2026-12-03, after the first phone session)
+
+- **Only the game's own buttons stay on screen:** Back and Enter (bigger, highlighted, on opposite sides: Back on the left, Enter on the right), plus Skip, Hide and Menu. In landscape they sit in a rail on each side (Skip, Back, Hide on the left; Menu, Enter on the right); in portrait in one bar, Back first and Enter last. While the app is on screen there are no buttons at all and the picture gets the whole screen.
+- **Everything else is in a drawer** behind a small tab at the top of the picture, like Chrome Remote Desktop's: switching between the app and the game, Keyboard, Auto-forward, Stats (now off by default), Full screen, Disconnect and Close game. Two columns on short screens so it all fits in landscape.
+- **The Keyboard button follows the phone's keyboard.** Android's own "hide keyboard" key closes the keyboard but leaves the hidden input focused, so the button stayed lit. The page now watches the visible height: once the keyboard has opened and then gone, it lets go of the input.
+- **The layout holds still while the keyboard is open.** The keyboard changes the page's height, which could flip the buttons between rails and bar; that's the likeliest reason the keyboard flashed and closed the first time it was opened in full screen. Not confirmed on the phone yet.
+- Seen on the phone: with the keyboard open in full screen, Android scrolls the picture up so the line being typed stays visible.
