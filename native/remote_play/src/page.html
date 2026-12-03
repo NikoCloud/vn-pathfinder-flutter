@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>VN Pathfinder Remote Play (test)</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: #000; color: #ddd; font: 14px system-ui, sans-serif; overflow: hidden; }
+  #wrap { position: fixed; inset: 0; display: flex; flex-direction: column; }
+  #stage { flex: 1; position: relative; touch-action: none; }
+  video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+  #bar { display: flex; gap: 6px; padding: 6px; padding-bottom: max(6px, env(safe-area-inset-bottom)); background: #111; overflow-x: auto; }
+  #bar button { flex: 0 0 auto; background: #222; color: #eee; border: 1px solid #333; border-radius: 8px; padding: 10px 12px; font: inherit; }
+  #bar button.on { background: #3a5; border-color: #3a5; color: #000; }
+  #stats { position: absolute; top: 6px; left: 6px; background: #000a; padding: 4px 8px; border-radius: 6px; font: 12px ui-monospace, monospace; white-space: pre; pointer-events: none; }
+  #status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <video id="v" autoplay playsinline muted></video>
+    <div id="status">Connecting…</div>
+    <div id="stats"></div>
+  </div>
+  <div id="bar">
+    <button data-key="back" title="Roll back (wheel up)">◀ Back</button>
+    <button data-hold="17" title="Hold Ctrl to skip">Skip</button>
+    <button data-tap="65" title="A key: auto-forward">Auto</button>
+    <button data-tap="72" title="H key: hide the text box">Hide</button>
+    <button data-key="menu" title="Right click: game menu">Menu</button>
+    <button data-key="type" title="Type text">Type</button>
+    <button data-tap="13" title="Enter">Enter</button>
+    <button data-key="stats">Stats</button>
+    <button data-key="full">Full screen</button>
+  </div>
+</div>
+<script>
+const video = document.getElementById('v');
+const stage = document.getElementById('stage');
+const statusEl = document.getElementById('status');
+const statsEl = document.getElementById('stats');
+let dc = null;
+let pc = null;
+
+function send(msg) {
+  if (dc && dc.readyState === 'open') dc.send(JSON.stringify(msg));
+}
+
+// Where the picture sits inside the video element (object-fit: contain), as fractions.
+function toFraction(clientX, clientY) {
+  const r = video.getBoundingClientRect();
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (!vw || !vh) return null;
+  const scale = Math.min(r.width / vw, r.height / vh);
+  const w = vw * scale, h = vh * scale;
+  const left = r.left + (r.width - w) / 2, top = r.top + (r.height - h) / 2;
+  const x = (clientX - left) / w, y = (clientY - top) / h;
+  if (x < 0 || x > 1 || y < 0 || y > 1) return null;
+  return { x, y };
+}
+
+// Gestures: tap = click, long press = right click (menu), vertical drag = wheel.
+let press = null;
+stage.addEventListener('pointerdown', e => {
+  press = { x: e.clientX, y: e.clientY, lastY: e.clientY, t: performance.now(), moved: false, long: false };
+  press.timer = setTimeout(() => {
+    if (press && !press.moved) {
+      press.long = true;
+      const f = toFraction(press.x, press.y);
+      if (f) send({ t: 'right', ...f });
+    }
+  }, 550);
+});
+stage.addEventListener('pointermove', e => {
+  if (!press) return;
+  if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > 12) press.moved = true;
+  const step = 40;
+  while (Math.abs(e.clientY - press.lastY) >= step) {
+    const dir = e.clientY > press.lastY ? 1 : -1; // drag down = wheel up = roll back
+    const f = toFraction(press.x, press.y);
+    if (f) send({ t: 'wheel', ...f, dy: dir });
+    press.lastY += dir * step;
+  }
+});
+stage.addEventListener('pointerup', e => {
+  if (!press) return;
+  clearTimeout(press.timer);
+  if (!press.moved && !press.long) {
+    const f = toFraction(e.clientX, e.clientY);
+    if (f) send({ t: 'tap', ...f });
+  }
+  press = null;
+});
+stage.addEventListener('pointercancel', () => { if (press) clearTimeout(press.timer); press = null; });
+stage.addEventListener('contextmenu', e => e.preventDefault());
+
+// Toolbar.
+for (const b of document.querySelectorAll('#bar button')) {
+  if (b.dataset.hold) {
+    const vk = +b.dataset.hold;
+    b.addEventListener('click', () => {
+      const on = !b.classList.contains('on');
+      b.classList.toggle('on', on);
+      send({ t: 'key', vk, down: on });
+    });
+  } else if (b.dataset.tap) {
+    const vk = +b.dataset.tap;
+    b.addEventListener('click', () => { send({ t: 'key', vk, down: true }); send({ t: 'key', vk, down: false }); });
+  }
+}
+document.querySelector('[data-key=back]').onclick = () => send({ t: 'wheel', x: 0.5, y: 0.5, dy: 1 });
+document.querySelector('[data-key=menu]').onclick = () => send({ t: 'right', x: 0.5, y: 0.5 });
+document.querySelector('[data-key=type]').onclick = () => {
+  const s = prompt('Text to type into the game');
+  if (s) send({ t: 'text', s });
+};
+document.querySelector('[data-key=stats]').onclick = () => {
+  statsEl.style.display = statsEl.style.display === 'none' ? '' : 'none';
+};
+document.querySelector('[data-key=full]').onclick = () => {
+  const el = document.documentElement;
+  (el.requestFullscreen || el.webkitRequestFullscreen || (() => {})).call(el);
+};
+
+function waitForGathering(pc, ms) {
+  if (pc.iceGatheringState === 'complete') return Promise.resolve();
+  return new Promise(resolve => {
+    const done = () => { if (pc.iceGatheringState === 'complete') resolve(); };
+    pc.addEventListener('icegatheringstatechange', done);
+    setTimeout(resolve, ms);
+  });
+}
+
+async function connect() {
+  statusEl.textContent = 'Connecting…';
+  pc = new RTCPeerConnection();
+  pc.addTransceiver('video', { direction: 'recvonly' });
+  dc = pc.createDataChannel('input', { ordered: true });
+  pc.ontrack = e => {
+    video.srcObject = e.streams[0] || new MediaStream([e.track]);
+    video.play().catch(() => {});
+  };
+  pc.onconnectionstatechange = () => {
+    const s = pc.connectionState;
+    if (s === 'connected') statusEl.textContent = '';
+    else if (s === 'failed' || s === 'disconnected') {
+      statusEl.textContent = 'Connection ' + s + '. Retrying…';
+      pc.close();
+      setTimeout(connect, 2000);
+    } else statusEl.textContent = s + '…';
+  };
+  try {
+    await pc.setLocalDescription(await pc.createOffer());
+    await waitForGathering(pc, 1500);
+    const res = await fetch('/offer', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sdp: pc.localDescription.sdp }),
+    });
+    if (!res.ok) throw new Error(await res.text());
+    const { sdp } = await res.json();
+    await pc.setRemoteDescription({ type: 'answer', sdp });
+  } catch (err) {
+    statusEl.textContent = 'Could not connect: ' + err.message + '\nRetrying…';
+    setTimeout(connect, 3000);
+  }
+}
+
+// Once a second: picture size, frame rate, bitrate, codec, round trip.
+let lastBytes = 0, lastTime = 0;
+setInterval(async () => {
+  if (!pc || statsEl.style.display === 'none') return;
+  const report = await pc.getStats();
+  let inbound, pair, codecs = {};
+  report.forEach(s => {
+    if (s.type === 'inbound-rtp' && s.kind === 'video') inbound = s;
+    if (s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded') pair = s;
+    if (s.type === 'codec') codecs[s.id] = s.mimeType;
+  });
+  if (!inbound) { statsEl.textContent = 'waiting for video'; return; }
+  const now = inbound.timestamp;
+  const kbps = lastTime ? ((inbound.bytesReceived - lastBytes) * 8 / (now - lastTime)).toFixed(0) : '…';
+  lastBytes = inbound.bytesReceived; lastTime = now;
+  const jitter = inbound.jitterBufferEmittedCount ? (inbound.jitterBufferDelay / inbound.jitterBufferEmittedCount * 1000).toFixed(0) : '?';
+  statsEl.textContent =
+    `${inbound.frameWidth || '?'}x${inbound.frameHeight || '?'}  ${inbound.framesPerSecond || 0} fps\n` +
+    `${kbps} kbps  ${(codecs[inbound.codecId] || '').replace('video/', '')}\n` +
+    `rtt ${pair && pair.currentRoundTripTime != null ? (pair.currentRoundTripTime * 1000).toFixed(0) : '?'} ms  buffer ${jitter} ms\n` +
+    `lost ${inbound.packetsLost || 0}`;
+}, 1000);
+
+connect();
+</script>
+</body>
+</html>

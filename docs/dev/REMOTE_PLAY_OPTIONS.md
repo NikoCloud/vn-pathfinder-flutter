@@ -211,3 +211,15 @@ The Windows test build is on route B2 and answers these:
 - WebTransport: https://developer.chrome.com/docs/capabilities/web-apis/webtransport
 - WebCodecs, WebTransport and WebRTC: https://webrtchacks.com/webcodecs-webtransport-and-webrtc/
 - Safari WebRTC: https://webkit.org/blog/7763/a-closer-look-into-webrtc, https://developer.apple.com/forums/thread/803537
+
+## Test build notes (2026-12-03)
+
+The first Windows test build is in `native/remote_play` (Rust): Windows Graphics Capture → LiveKit `libwebrtc` → a page the PC serves on port 8777, with taps, wheel, keys and text sent back over a data channel. Checked on this PC in a browser: a window streams at full resolution (VP8, 1 ms round trip locally), and a tap plus Enter reached the window.
+
+What it took:
+
+- **Windows path length.** Google's prebuilt headers sit so deep that the default `target` folder in the repo pushes one past 260 characters, and the compiler can't open it. Build with a short `CARGO_TARGET_DIR` (the test build uses `%LOCALAPPDATA%\vnp-rp`). The packaging script will need the same.
+- **Static C++ runtime.** The prebuilt library uses `/MT`, so the crate builds with `+crt-static` (`native/remote_play/.cargo/config.toml`).
+- **Build times on the laptop:** about 16 minutes for a clean build (download plus the C++ bridge), 15–30 seconds after a change. The debug executable is 29 MB.
+- **Still windows send no frames.** Windows Graphics Capture only delivers a frame when the picture changes, so a viewer joining a still scene saw nothing. The host now repeats the last frame twice a second while nothing changes.
+- **Input is only sent to the game.** Windows won't let a background program bring a window to the front, so the host taps Alt first (the usual workaround), and drops the input if the game still isn't in front or another window covers the spot. Without that, taps landed on whatever window was on top.

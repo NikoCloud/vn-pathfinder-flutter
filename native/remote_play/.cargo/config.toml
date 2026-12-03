@@ -1,0 +1,4 @@
+# Google's prebuilt WebRTC library uses the static C++ runtime (/MT), so
+# everything linked with it has to as well.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
