@@ -40,6 +40,7 @@
     <div class="rail" id="railL"></div>
     <div id="stage">
       <video id="v" autoplay playsinline muted></video>
+    <audio id="a" autoplay></audio>
       <div id="status">Connecting…</div>
       <div id="stats"></div>
     </div>
@@ -65,6 +66,7 @@
 </div>
 <script>
 const video = document.getElementById('v');
+const sound = document.getElementById('a');
 const stage = document.getElementById('stage');
 const statusEl = document.getElementById('status');
 const statsEl = document.getElementById('stats');
@@ -88,9 +90,10 @@ function toFraction(clientX, clientY) {
   return { x, y };
 }
 
-// Browsers only allow sound after the viewer touches the page, so the video
-// starts muted and the first touch turns the sound on.
-addEventListener('pointerdown', () => { if (video.muted) { video.muted = false; video.play().catch(() => {}); } }, { capture: true });
+// Browsers only allow sound after the viewer touches the page, so the first
+// touch starts it. Sound has its own player and stream: the picture never
+// waits for it.
+addEventListener('pointerdown', () => { if (sound.paused && sound.srcObject) sound.play().catch(() => {}); }, { capture: true });
 
 // Gestures: tap = click, long press = right click (menu), vertical drag = wheel.
 let press = null;
@@ -243,9 +246,13 @@ async function connect() {
   dc.onopen = sendHello;
   dc.onmessage = e => { try { const m = JSON.parse(e.data); if (m.t === 'state') onState(m); } catch (_) {} };
   pc.ontrack = e => {
-    if (!video.srcObject) video.srcObject = e.streams[0] || new MediaStream();
-    if (!e.streams[0]) video.srcObject.addTrack(e.track);
-    video.play().catch(() => {});
+    if (e.track.kind === 'audio') {
+      sound.srcObject = new MediaStream([e.track]);
+      sound.play().catch(() => {});
+    } else {
+      video.srcObject = new MediaStream([e.track]);
+      video.play().catch(() => {});
+    }
   };
   pc.onconnectionstatechange = () => {
     const s = pc.connectionState;

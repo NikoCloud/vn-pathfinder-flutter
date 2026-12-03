@@ -257,7 +257,9 @@ async fn answer(app: &App, offer: Offer) -> anyhow::Result<String> {
     pc.set_remote_description(SessionDescription::parse(&offer.sdp, SdpType::Offer)?).await?;
 
     let sender = pc.add_track(MediaStreamTrack::Video(app.track.clone()), &["game"])?;
-    pc.add_track(MediaStreamTrack::Audio(app.audio.clone()), &["game"])?;
+    // Its own stream, so the browser doesn't hold the picture to sync it with
+    // the sound (Android Chrome froze on the first frame when they shared one).
+    pc.add_track(MediaStreamTrack::Audio(app.audio.clone()), &["sound"])?;
     prefer_codec(app, &pc);
     // Keep text sharp: drop frame rate before resolution when the network dips,
     // and cap the frame rate so spare capacity goes to picture quality.

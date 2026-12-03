@@ -23,7 +23,8 @@ use windows::Win32::System::Diagnostics::ToolHelp::{
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GW_OWNER, GWL_EXSTYLE, GetWindow, GetWindowLongPtrW, GetWindowRect,
-    GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, WS_EX_TOOLWINDOW,
+    GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SW_RESTORE, SW_SHOW, ShowWindow,
+    WS_EX_TOOLWINDOW,
 };
 use windows::core::BOOL;
 use windows_capture::window::Window;
@@ -130,8 +131,9 @@ impl Director {
     }
 
     fn tick(&self, inner: &mut Inner, force_send: bool) {
-        let windows = top_windows();
-        let home = windows.iter().find(|w| self.is_home(&w.title)).cloned();
+        let windows = top_windows(false);
+        // The app may be minimised or hidden in the tray, so look at every window.
+        let home = top_windows(true).into_iter().find(|w| self.is_home(&w.title));
 
         // Follow the app's processes.
         let procs = processes();
@@ -185,6 +187,27 @@ impl Director {
             (_, Some(h)) => (h.hwnd, "home"),
             _ => (0, "none"),
         };
+        // Windows can't capture a minimised or hidden window, so bring it back
+        // while someone is watching.
+        if target != 0 && self.viewers() > 0 {
+            let hwnd = HWND(target as *mut _);
+            unsafe {
+                // Minimised: restore (back to maximised if it was). Hidden in the
+                // tray: just show it, which keeps its size.
+                let how = if IsIconic(hwnd).as_bool() {
+                    Some(SW_RESTORE)
+                } else if !IsWindowVisible(hwnd).as_bool() {
+                    Some(SW_SHOW)
+                } else {
+                    None
+                };
+                if let Some(how) = how {
+                    log::info!("bringing the streamed window back for the viewer");
+                    let _ = ShowWindow(hwnd, how);
+                    inner.showing = 0; // capture again from the shown window
+                }
+            }
+        }
         if target != inner.showing || (target != 0 && inner.capture.as_ref().is_some_and(|c| c.is_finished())) {
             self.switch(inner, target);
         }
@@ -227,6 +250,14 @@ impl Director {
         }
     }
 
+    fn viewers(&self) -> usize {
+        self.channels
+            .lock()
+            .iter()
+            .filter(|c| c.lock().as_ref().is_some_and(|dc| dc.state() == DataChannelState::Open))
+            .count()
+    }
+
     fn broadcast(&self, state: &State) {
         let Ok(json) = serde_json::to_vec(state) else { return };
         for channel in self.channels.lock().iter() {
@@ -247,12 +278,17 @@ struct TopWindow {
     area: i64,
 }
 
-/// Visible, titled, top-level windows big enough to be a game or the app.
-fn top_windows() -> Vec<TopWindow> {
+/// Titled top-level windows. Normally only visible ones big enough to be a
+/// game; with `all`, hidden and minimised ones too (for finding the app).
+fn top_windows(all: bool) -> Vec<TopWindow> {
+    struct Out {
+        all: bool,
+        list: Vec<TopWindow>,
+    }
     unsafe extern "system" fn each(hwnd: HWND, lparam: LPARAM) -> BOOL {
-        let out = unsafe { &mut *(lparam.0 as *mut Vec<TopWindow>) };
+        let out = unsafe { &mut *(lparam.0 as *mut Out) };
         unsafe {
-            if !IsWindowVisible(hwnd).as_bool()
+            if (!out.all && (!IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool()))
                 || GetWindow(hwnd, GW_OWNER).is_ok_and(|o| !o.is_invalid())
                 || (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0) != 0
             {
@@ -266,20 +302,20 @@ fn top_windows() -> Vec<TopWindow> {
             let mut rect = RECT::default();
             let _ = GetWindowRect(hwnd, &mut rect);
             let (w, h) = ((rect.right - rect.left) as i64, (rect.bottom - rect.top) as i64);
-            if w < 200 || h < 150 {
+            if !out.all && (w < 200 || h < 150) {
                 return true.into();
             }
             let mut pid = 0u32;
             GetWindowThreadProcessId(hwnd, Some(&mut pid));
-            out.push(TopWindow { hwnd: hwnd.0 as isize, pid, title: String::from_utf16_lossy(&buf[..n as usize]), area: w * h });
+            out.list.push(TopWindow { hwnd: hwnd.0 as isize, pid, title: String::from_utf16_lossy(&buf[..n as usize]), area: w * h });
         }
         true.into()
     }
-    let mut out = Vec::new();
+    let mut out = Out { all, list: Vec::new() };
     unsafe {
         let _ = EnumWindows(Some(each), LPARAM(&mut out as *mut _ as isize));
     }
-    out
+    out.list
 }
 
 /// Every running process and its parent.
