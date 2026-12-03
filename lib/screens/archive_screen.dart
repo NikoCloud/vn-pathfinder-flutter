@@ -95,17 +95,6 @@ GameGroup? gameForArchive(ArchiveItem item, List<GameGroup> groups, String? extr
 bool archiveIsInstalled(ArchiveItem item, GameGroup? game) =>
     game != null && item.versionStr.isNotEmpty && game.versions.any((v) => v.versionStr == item.versionStr);
 
-/// 7-Zip's usual place, or null.
-String? _findSevenZip() {
-  for (final path in const [
-    r'C:\Program Files\7-Zip\7z.exe',
-    r'C:\Program Files (x86)\7-Zip\7z.exe',
-  ]) {
-    if (File(path).existsSync()) return path;
-  }
-  return null;
-}
-
 class ArchiveScreen extends ConsumerStatefulWidget {
   const ArchiveScreen({super.key});
   @override
@@ -734,7 +723,7 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
     } else if (!type.needs7Zip) {
       throw 'Extraction not supported for ${type.label} files.';
     }
-    final sevenZip = _findSevenZip();
+    final sevenZip = findSevenZip();
     if (sevenZip == null) {
       throw type == ArchiveType.zip
           ? 'This ZIP has a password. Install 7-Zip to extract it.'
@@ -2892,7 +2881,7 @@ class _AssignPatchDialogState extends ConsumerState<_AssignPatchDialog> {
     tmp.createSync(recursive: true);
     try {
       if (widget.item.type.needs7Zip) {
-        final sevenZip = _findSevenZip();
+        final sevenZip = findSevenZip();
         if (sevenZip == null) throw '7-Zip not found. Install 7-Zip to assign RAR and 7z patches.';
         final result = await Process.run(sevenZip, ['x', archive, '-o${tmp.path}', '-y']);
         if (result.exitCode != 0) throw '7-Zip extraction failed:\n${result.stderr}';

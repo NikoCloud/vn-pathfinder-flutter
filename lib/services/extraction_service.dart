@@ -7,6 +7,18 @@ import 'package:archive/archive_io.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+/// 7-Zip's usual place, or null when it isn't installed. RAR and 7z
+/// archives, and ZIPs with a password, need it.
+String? findSevenZip() {
+  for (final path in const [
+    r'C:\Program Files\7-Zip\7z.exe',
+    r'C:\Program Files (x86)\7-Zip\7z.exe',
+  ]) {
+    if (File(path).existsSync()) return path;
+  }
+  return null;
+}
+
 /// How far an extraction has got. For RAR, 7-Zip only reports a percentage, so
 /// the byte counts are that share of the archive's size.
 class ExtractionProgress {

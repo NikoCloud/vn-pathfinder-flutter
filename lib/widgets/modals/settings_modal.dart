@@ -20,6 +20,7 @@ import 'local_fill_dialog.dart';
 import '../../services/library_local_fetch.dart' show libraryLocalFetchReady;
 import '../../services/crash_log.dart';
 import '../../utils/app_paths.dart';
+import '../../services/extraction_service.dart' show findSevenZip;
 
 // ── Entry point ───────────────────────────────────────────────────────────────
 
@@ -2277,7 +2278,7 @@ class _ArchivesPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final notifier = ref.read(settingsProvider.notifier);
-    final sevenZipOk = _check7zip();
+    final sevenZipOk = findSevenZip() != null;
 
     return _PanelScroll(children: [
       _SettingGroup(title: 'Requirements', children: [
@@ -2321,16 +2322,6 @@ class _ArchivesPanel extends ConsumerWidget {
         ),
       ]),
     ]);
-  }
-
-  bool _check7zip() {
-    for (final path in [
-      r'C:\Program Files\7-Zip\7z.exe',
-      r'C:\Program Files (x86)\7-Zip\7z.exe',
-    ]) {
-      if (File(path).existsSync()) return true;
-    }
-    return false;
   }
 }
 
