@@ -31,9 +31,6 @@ pub enum Msg {
     Key { vk: u16, down: bool },
     /// Typed text, for games that ask for a name.
     Text { s: String },
-    /// What the viewer is: screen size, pixel ratio, touch, browser. Sent on
-    /// connect and when the screen turns; logged for now.
-    Hello { screen: serde_json::Value },
 }
 
 pub fn handle(hwnd: isize, data: &[u8]) {
@@ -44,10 +41,6 @@ pub fn handle(hwnd: isize, data: &[u8]) {
             return;
         }
     };
-    if let Msg::Hello { screen } = &msg {
-        log::info!("viewer screen: {screen}");
-        return;
-    }
     let hwnd = HWND(hwnd as *mut _);
     // Input only ever goes to the game. If Windows won't put it in front, drop
     // the input rather than let it land on whatever window is there instead.
@@ -78,7 +71,6 @@ pub fn handle(hwnd: isize, data: &[u8]) {
             }
             send(&inputs);
         }
-        Msg::Hello { .. } => {}
     }
 }
 

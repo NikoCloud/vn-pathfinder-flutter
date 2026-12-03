@@ -2,8 +2,10 @@
 //! over WebRTC and takes taps back. Windows only for now.
 //!
 //! Usage:
-//!   remote_play                 list windows
-//!   remote_play "<title part>"  stream the first window whose title contains it
+//!   remote_play                 stream VN Pathfinder, and any game it starts
+//!   remote_play "<title part>"  the same, with another window as the app
+//!   remote_play --list          list windows
+//!   remote_play --encoders      list video encoders
 //!
 //! Test settings (environment variables):
 //!   RP_CODEC  vp9 (default), h264, vp8 or av1: the codec this side prefers
@@ -11,12 +13,14 @@
 //!   RP_FPS    frame rate cap, default 15
 
 mod capture;
+mod director;
 mod input;
 
 use std::net::{SocketAddr, UdpSocket};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::time::Duration;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -49,7 +53,8 @@ const PAGE: &str = include_str!("page.html");
 struct App {
     factory: PeerConnectionFactory,
     track: RtcVideoTrack,
-    hwnd: isize,
+    director: Arc<director::Director>,
+    commands: Mutex<mpsc::Sender<director::Cmd>>,
     /// Connections and their input channels, kept alive while open.
     peers: Mutex<Vec<(PeerConnection, Arc<Mutex<Option<DataChannel>>>)>>,
 }
@@ -62,6 +67,18 @@ struct Offer {
 #[derive(Serialize)]
 struct Answer {
     sdp: String,
+}
+
+/// Page messages that aren't game input.
+#[derive(Deserialize)]
+#[serde(tag = "t", rename_all = "lowercase")]
+enum Control {
+    /// What the viewer is: screen size, pixel ratio, touch, browser.
+    Hello { screen: serde_json::Value },
+    /// Show "game" or "app".
+    Show { what: String },
+    /// Force-close the game.
+    Close,
 }
 
 #[tokio::main]
@@ -80,7 +97,7 @@ async fn main() -> anyhow::Result<()> {
         return Ok(());
     }
 
-    let Some(title) = std::env::args().nth(1) else {
+    if std::env::args().nth(1).as_deref() == Some("--list") {
         println!("Windows you can stream (pass part of a title):");
         for w in Window::enumerate()? {
             if let Ok(t) = w.title() {
@@ -90,21 +107,26 @@ async fn main() -> anyhow::Result<()> {
             }
         }
         return Ok(());
-    };
-
-    let window = Window::from_contains_name(&title)
-        .map_err(|e| anyhow::anyhow!("no window with \"{title}\" in its title: {e}"))?;
-    let hwnd = window.as_raw_hwnd() as isize;
-    println!("Streaming: {}", window.title().unwrap_or_default());
+    }
+    let home_title = std::env::args().nth(1);
 
     // is_screencast: tuned for screen content, keeping detail over motion.
     let source = NativeVideoSource::new(VideoResolution { width: 1920, height: 1080 }, true);
     let stats = capture::Stats::default();
-    let _capture = capture::start(window, source.clone(), stats.clone())?;
+    let last = capture::Last::default();
+    let start = Instant::now();
+    capture::spawn_repeater(source.clone(), last.clone(), start);
+
+    let director = Arc::new(director::Director::new(home_title, source.clone(), stats.clone(), last, start));
+    let (tx, rx) = mpsc::channel();
+    {
+        let director = director.clone();
+        std::thread::Builder::new().name("director".into()).spawn(move || director.run(rx))?;
+    }
 
     let factory = PeerConnectionFactory::default();
     let track = factory.create_video_track("game", source);
-    let app = Arc::new(App { factory, track, hwnd, peers: Mutex::new(Vec::new()) });
+    let app = Arc::new(App { factory, track, director, commands: Mutex::new(tx), peers: Mutex::new(Vec::new()) });
 
     // Capture rate once a second, and drop closed connections.
     {
@@ -194,10 +216,30 @@ async fn answer(app: &App, offer: Offer) -> anyhow::Result<String> {
     let channel: Arc<Mutex<Option<DataChannel>>> = Arc::new(Mutex::new(None));
     {
         let channel = channel.clone();
-        let hwnd = app.hwnd;
+        let director = app.director.clone();
+        let commands = app.commands.lock().clone();
+        app.director.channels.lock().push(channel.clone());
         pc.on_data_channel(Some(Box::new(move |dc: DataChannel| {
             log::info!("input channel \"{}\" open", dc.label());
-            dc.on_message(Some(Box::new(move |buf| input::handle(hwnd, buf.data))));
+            let director = director.clone();
+            let commands = Mutex::new(commands.clone());
+            dc.on_message(Some(Box::new(move |buf| {
+                let cmd = match serde_json::from_slice::<Control>(buf.data) {
+                    Ok(Control::Hello { screen }) => {
+                        log::info!("viewer screen: {screen}");
+                        Some(director::Cmd::Hello)
+                    }
+                    Ok(Control::Show { what }) => Some(director::Cmd::Show(what == "game")),
+                    Ok(Control::Close) => Some(director::Cmd::Close),
+                    Err(_) => None,
+                };
+                match cmd {
+                    Some(cmd) => {
+                        let _ = commands.lock().send(cmd);
+                    }
+                    None => input::handle(director.hwnd.load(Ordering::Relaxed), buf.data),
+                }
+            })));
             *channel.lock() = Some(dc);
         })));
     }

@@ -41,6 +41,14 @@ pub struct Last {
     at: Arc<Mutex<Option<Instant>>>,
 }
 
+impl Last {
+    /// Forget the frame, so a window that closed isn't shown as if still open.
+    pub fn clear(&self) {
+        *self.frame.lock() = None;
+        *self.at.lock() = None;
+    }
+}
+
 /// How often the last frame is repeated while nothing changes.
 const REPEAT_EVERY: Duration = Duration::from_millis(500);
 
@@ -108,19 +116,24 @@ impl GraphicsCaptureApiHandler for Sink {
     }
 
     fn on_closed(&mut self) -> Result<(), Self::Error> {
-        log::warn!("The game window closed");
+        log::info!("the streamed window closed");
+        self.last.clear();
         Ok(())
     }
 }
 
 pub type Capture = CaptureControl<Sink, BoxError>;
 
-/// Starts capturing `window` on its own thread, feeding `source`.
-pub fn start(window: Window, source: NativeVideoSource, stats: Stats) -> anyhow::Result<Capture> {
-    let last = Last::default();
-    let start = Instant::now();
-    spawn_repeater(source.clone(), last.clone(), start);
-
+/// Starts capturing `window` on its own thread, feeding `source`. `start` is
+/// the stream's clock, shared with the repeater so timestamps keep rising
+/// across window switches.
+pub fn start(
+    window: Window,
+    source: NativeVideoSource,
+    stats: Stats,
+    last: Last,
+    start: Instant,
+) -> anyhow::Result<Capture> {
     let settings = Settings::new(
         window,
         CursorCaptureSettings::WithoutCursor,
@@ -135,7 +148,7 @@ pub fn start(window: Window, source: NativeVideoSource, stats: Stats) -> anyhow:
     Sink::start_free_threaded(settings).map_err(|e| anyhow::anyhow!("capture failed to start: {e}"))
 }
 
-fn spawn_repeater(source: NativeVideoSource, last: Last, start: Instant) {
+pub fn spawn_repeater(source: NativeVideoSource, last: Last, start: Instant) {
     std::thread::Builder::new()
         .name("frame-repeat".into())
         .spawn(move || loop {

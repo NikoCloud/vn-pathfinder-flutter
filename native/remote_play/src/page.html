@@ -20,6 +20,11 @@
   body.sides #bar { display: none; }
   .group { display: contents; }
   .rail button { background: #222; color: #eee; border: 1px solid #333; border-radius: 8px; padding: 10px 4px; font: inherit; }
+  /* Game keys (Ren'Py's) mean nothing in the app; hidden while it's on screen. */
+  body.home [data-game], body.none [data-game], body:not(.hasgame) [data-needgame] { display: none !important; }
+  /* Nothing streaming: the browser keeps the last picture, so dim it. */
+  body.none video { opacity: 0.15; }
+  #closeGame { color: #f88; }
   .rail button.on { background: #3a5; border-color: #3a5; color: #000; }
   video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
   #bar { display: flex; gap: 6px; padding: 6px; padding-left: max(6px, env(safe-area-inset-left)); padding-right: max(6px, env(safe-area-inset-right)); padding-bottom: max(6px, env(safe-area-inset-bottom)); background: #111; overflow-x: auto; }
@@ -42,10 +47,11 @@
   </div>
   <div id="bar">
     <div class="group" id="groupL">
-    <button data-key="back" title="Roll back (wheel up)">◀ Back</button>
-    <button data-hold="17" title="Hold Ctrl to skip">Skip</button>
-    <button data-tap="65" title="A key: auto-forward">Auto</button>
-    <button data-tap="72" title="H key: hide the text box">Hide</button>
+    <button id="switch" data-needgame title="Switch between VN Pathfinder and the game">App</button>
+    <button data-game data-key="back" title="Roll back (wheel up)">◀ Back</button>
+    <button data-game data-hold="17" id="skip" title="Hold Ctrl to skip">Skip</button>
+    <button data-game data-tap="65" title="A key: auto-forward">Auto</button>
+    <button data-game data-tap="72" title="H key: hide the text box">Hide</button>
     </div>
     <div class="group" id="groupR">
     <button data-key="menu" title="Right click: game menu">Menu</button>
@@ -53,6 +59,7 @@
     <button data-tap="13" title="Enter">Enter</button>
     <button data-key="stats">Stats</button>
     <button data-key="full">Full screen</button>
+    <button id="closeGame" data-needgame title="Force-close the game">Close game</button>
     </div>
   </div>
 </div>
@@ -185,6 +192,27 @@ addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setT
 video.addEventListener('resize', chooseLayout);
 chooseLayout();
 
+// What the PC is showing, sent by the host whenever it changes.
+let showing = 'none';
+function releaseSkip() {
+  const skip = document.getElementById('skip');
+  if (skip.classList.contains('on')) { skip.classList.remove('on'); send({ t: 'key', vk: 17, down: false }); }
+}
+function onState(st) {
+  if (st.showing !== showing) releaseSkip();
+  showing = st.showing;
+  document.body.classList.toggle('home', showing === 'home');
+  document.body.classList.toggle('none', showing === 'none');
+  document.body.classList.toggle('hasgame', !!st.game);
+  document.getElementById('switch').textContent = showing === 'game' ? 'App' : 'Game';
+  if (showing === 'none') statusEl.textContent = 'Waiting for VN Pathfinder to open on the PC…';
+  else if (statusEl.textContent.startsWith('Waiting for VN')) statusEl.textContent = '';
+}
+document.getElementById('switch').onclick = () => send({ t: 'show', what: showing === 'game' ? 'app' : 'game' });
+document.getElementById('closeGame').onclick = () => {
+  if (confirm('Force-close the game? Anything not saved is lost.')) send({ t: 'close' });
+};
+
 function waitForGathering(pc, ms) {
   if (pc.iceGatheringState === 'complete') return Promise.resolve();
   return new Promise(resolve => {
@@ -208,6 +236,7 @@ async function connect() {
   }
   dc = pc.createDataChannel('input', { ordered: true });
   dc.onopen = sendHello;
+  dc.onmessage = e => { try { const m = JSON.parse(e.data); if (m.t === 'state') onState(m); } catch (_) {} };
   pc.ontrack = e => {
     video.srcObject = e.streams[0] || new MediaStream([e.track]);
     video.play().catch(() => {});
