@@ -187,9 +187,15 @@ impl Director {
             (_, Some(h)) => (h.hwnd, "home"),
             _ => (0, "none"),
         };
+        let viewers = self.viewers();
+        let before = self.stats.viewers.swap(viewers as u64, Ordering::Relaxed);
+        if before == 0 && viewers > 0 {
+            // Frames were skipped while nobody watched; start from a fresh one.
+            inner.showing = 0;
+        }
         // Windows can't capture a minimised or hidden window, so bring it back
         // while someone is watching.
-        if target != 0 && self.viewers() > 0 {
+        if target != 0 && viewers > 0 {
             let hwnd = HWND(target as *mut _);
             unsafe {
                 // Minimised: restore (back to maximised if it was). Hidden in the
@@ -255,12 +261,16 @@ impl Director {
             .lock()
             .iter()
             .filter(|c| c.lock().as_ref().is_some_and(|dc| dc.state() == DataChannelState::Open))
+
             .count()
     }
 
     fn broadcast(&self, state: &State) {
         let Ok(json) = serde_json::to_vec(state) else { return };
-        for channel in self.channels.lock().iter() {
+        let mut channels = self.channels.lock();
+        // Viewers who disconnected: forget their channels.
+        channels.retain(|c| !c.lock().as_ref().is_some_and(|dc| dc.state() == DataChannelState::Closed));
+        for channel in channels.iter() {
             if let Some(dc) = channel.lock().as_ref() {
                 if dc.state() == DataChannelState::Open {
                     let _ = dc.send(&json, false);

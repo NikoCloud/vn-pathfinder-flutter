@@ -276,3 +276,5 @@ The host now streams VN Pathfinder (the window titled "VN Pathfinder" or "VN Pat
 - **The focus trick no longer uses Alt.** To bring the game to the front, Windows needs the host to have sent input; tapping Alt (the usual workaround) opens the window's menu bar, and the letters after it acted as menu shortcuts. A key code Windows leaves unassigned (0xE8) does the job without side effects.
 - **Full screen stays on once asked for.** The phone drops full screen for a dialog, the keyboard or a turn of the screen; the next touch puts it back. The Full screen button turns it off.
 - Not yet tried on a phone: the keyboard with Gboard's word suggestions, and full screen coming back.
+- **Disconnect and Connect.** Disconnect closes the call and stops the page retrying; the tab stays open on a still "Not connected" screen, and Connect starts a new call. The host forgets a viewer's input channel once it closes.
+- **No work while nobody watches.** With no viewer connected, the host skips frames before reading them back (VN Pathfinder's own animation was costing about a quarter of a CPU core for nothing), and captures afresh when someone connects.

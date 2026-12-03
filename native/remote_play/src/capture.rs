@@ -30,6 +30,8 @@ pub struct Stats {
     pub read_us: Arc<AtomicU64>,
     pub convert_us: Arc<AtomicU64>,
     pub send_us: Arc<AtomicU64>,
+    /// Viewers connected; with none, frames are skipped before any work.
+    pub viewers: Arc<AtomicU64>,
 }
 
 /// The newest frame, so it can be sent again while the window is still.
@@ -73,6 +75,9 @@ impl GraphicsCaptureApiHandler for Sink {
         frame: &mut Frame,
         _control: InternalCaptureControl,
     ) -> Result<(), Self::Error> {
+        if self.stats.viewers.load(Ordering::Relaxed) == 0 {
+            return Ok(());
+        }
         let t0 = Instant::now();
         let mut buffer = frame.buffer()?;
         let t1 = Instant::now();

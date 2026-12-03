@@ -25,6 +25,11 @@
   /* Nothing streaming: the browser keeps the last picture, so dim it. */
   body.none video { opacity: 0.15; }
   #closeGame { color: #f88; }
+  /* Disconnected: a still page with one button, nothing streaming. */
+  #offline { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: #000; z-index: 2; }
+  #offline button { background: #3a5; color: #000; border: 0; border-radius: 12px; padding: 16px 36px; font: 600 18px system-ui, sans-serif; }
+  body.offline #offline { display: flex; }
+  body.offline #bar, body.offline .rail { display: none !important; }
   .rail button.on { background: #3a5; border-color: #3a5; color: #000; }
   video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
   #bar { display: flex; gap: 6px; padding: 6px; padding-left: max(6px, env(safe-area-inset-left)); padding-right: max(6px, env(safe-area-inset-right)); padding-bottom: max(6px, env(safe-area-inset-bottom)); background: #111; overflow-x: auto; }
@@ -47,6 +52,7 @@
     <input id="kb" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="enter" aria-label="Keyboard to the PC">
       <div id="status">Connecting…</div>
       <div id="stats"></div>
+      <div id="offline"><div>Not connected</div><button id="connectBtn">Connect</button></div>
     </div>
     <div class="rail" id="railR"></div>
   </div>
@@ -64,6 +70,7 @@
     <button data-tap="13" title="Enter">Enter</button>
     <button data-key="stats">Stats</button>
     <button data-key="full">Full screen</button>
+    <button id="disconnectBtn" title="Stop streaming; the page stays open">Disconnect</button>
     <button id="closeGame" data-needgame title="Force-close the game">Close game</button>
     </div>
   </div>
@@ -278,9 +285,33 @@ function waitForGathering(pc, ms) {
   });
 }
 
+// Connected unless the viewer pressed Disconnect; retries only while wanted.
+let wantConnected = true;
+function retry(ms) { setTimeout(() => { if (wantConnected) connect(); }, ms); }
+function disconnect() {
+  wantConnected = false;
+  releaseSkip();
+  kb.blur();
+  const old = pc;
+  pc = null; dc = null;
+  if (old) { old.onconnectionstatechange = null; old.close(); }
+  video.srcObject = null; sound.srcObject = null;
+  statusEl.textContent = '';
+  statsEl.textContent = '';
+  document.body.classList.add('offline');
+}
+document.getElementById('disconnectBtn').onclick = disconnect;
+document.getElementById('connectBtn').onclick = () => {
+  document.body.classList.remove('offline');
+  wantConnected = true;
+  connect();
+};
+
 async function connect() {
+  if (!wantConnected) return;
   statusEl.textContent = 'Connecting…';
   pc = new RTCPeerConnection();
+  const me = pc;
   const transceiver = pc.addTransceiver('video', { direction: 'recvonly' });
   pc.addTransceiver('audio', { direction: 'recvonly' });
   // The codec used is the first one in this page's offer that the PC can
@@ -304,12 +335,12 @@ async function connect() {
     }
   };
   pc.onconnectionstatechange = () => {
-    const s = pc.connectionState;
+    const s = me.connectionState;
     if (s === 'connected') statusEl.textContent = '';
     else if (s === 'failed' || s === 'disconnected') {
       statusEl.textContent = 'Connection ' + s + '. Retrying…';
-      pc.close();
-      setTimeout(connect, 2000);
+      me.close();
+      if (pc === me) retry(2000);
     } else statusEl.textContent = s + '…';
   };
   try {
@@ -327,8 +358,9 @@ async function connect() {
     const { sdp } = await res.json();
     await pc.setRemoteDescription({ type: 'answer', sdp });
   } catch (err) {
+    if (pc !== me) return; // disconnected meanwhile
     statusEl.textContent = 'Could not connect: ' + err.message + '\nRetrying…';
-    setTimeout(connect, 3000);
+    retry(3000);
   }
 }
 
