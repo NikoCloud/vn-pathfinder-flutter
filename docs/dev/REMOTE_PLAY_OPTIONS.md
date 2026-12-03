@@ -240,3 +240,11 @@ The first phone test (over Tailscale, 72 ms round trip, no loss) showed about 6 
 - **Capped at 15 fps, VP9** gives 12–14 fps at full resolution, about 1.6 Mbps, using 9% of the laptop's CPU. VP9 is now the default.
 - **The codec is picked by the phone's offer order**, not the PC's answer, so the page puts the wanted codec first (`?codec=vp9|vp8|h264|av1`).
 - **Hardware encoding:** Google's WebRTC build only has NVIDIA's encoder on Windows (`--encoders` lists what's available). AMD and Intel would need Windows' Media Foundation encoder feeding pre-encoded frames into the library (`NativeVideoSource::new_encoded`). Not needed for 12–15 fps; worth it later for battery and laptops with weaker CPUs. Software H.264 is OpenH264, which raises the Cisco licence question, so VP9 avoids it.
+
+### Device tests (2026-12-03)
+
+- **iPad (Chrome, which runs on Apple's WebKit like every iPad browser):** connected over plain HTTP through Tailscale on 5G, decoded VP9, and played Baking With Chocolate. Typed text worked from the start.
+- **Enter didn't work at first.** Keys were sent as bare virtual-key codes, and SDL (which Ren'Py runs on) reads the scan code, so Enter arrived as an unknown key. Keys now carry their scan code. Text goes in as Unicode characters and never had the problem.
+- **Auto and Hide type "a" and "h" while a name box is open**, the same as a real keyboard. Telling the two cases apart needs to know the game's state (the Ren'Py helper).
+- **Button layout follows the letterboxing.** The page puts the buttons under the picture or in a rail on each side, whichever leaves the bigger picture: side rails on wide phones in landscape, a bottom bar on the iPad. The page reports its screen size, pixel ratio, touch and browser to the host on connect and on rotation, for choosing the stream size later.
+- **Open: taps are sometimes missed.** No input was dropped by the host's focus check while the game was open, so the lost taps are either the page reading a slight finger movement as a drag (more than 12 px), or the host's covered-window check. Not yet investigated.
