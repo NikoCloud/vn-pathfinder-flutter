@@ -1,0 +1,64 @@
+// #48: whole-library Local fetch fills only what's missing and can be undone.
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:vn_pathfinder/services/library_local_fetch.dart';
+import 'package:vn_pathfinder/services/renpy_local.dart';
+
+void main() {
+  group('planFill', () {
+    const info = LocalGameInfo(title: 'Real Name', version: '0.4');
+    test('fills only what is missing', () {
+      final f = planFill(info, title: '', localVersion: '', folderVersion: '', hasCover: false);
+      expect(f.title, 'Real Name');
+      expect(f.version, '0.4');
+      expect(f.cover, isFalse, reason: 'nothing to use');
+      final kept = planFill(info, title: 'Mine', localVersion: '0.3', folderVersion: '', hasCover: true);
+      expect(kept.isEmpty, isTrue);
+    });
+    test('replace is a separate choice; the folder version always wins', () {
+      final f = planFill(info, title: 'Mine', localVersion: '0.3', folderVersion: '', hasCover: true, replace: true);
+      expect(f.fields, ['title', 'version']);
+      expect(planFill(info, title: '', localVersion: '', folderVersion: '0.5', hasCover: false, replace: true).version, isNull);
+      expect(planFill(info, title: 'Real Name', localVersion: '0.4', folderVersion: '', hasCover: false, replace: true).isEmpty, isTrue);
+    });
+  });
+
+  test('fillOne writes with a copy, undoFill puts it back', () {
+    final root = Directory.systemTemp.createTempSync('vnpf_fill');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final game = Directory(p.join(root.path, 'Game'))..createSync();
+    Directory(p.join(game.path, 'game')).createSync();
+    File(p.join(game.path, 'game', 'options.rpy')).writeAsStringSync('define config.name = _("Real Name")\ndefine config.version = "0.4"\n');
+    final vnpf = Directory(p.join(game.path, '.vnpf'))..createSync();
+    final meta = File(p.join(vnpf.path, 'metadata.json'))..writeAsStringSync(jsonEncode({'developer': 'Dev'}));
+    final before = meta.readAsStringSync();
+
+    final change = fillOne(game.path, name: 'Game', folderVersion: '', backupDir: p.join(root.path, 'run', '0'));
+    expect(change, isNotNull);
+    expect(change!.fields, containsAll(['title', 'version']));
+    final after = jsonDecode(meta.readAsStringSync()) as Map;
+    expect(after['title'], 'Real Name');
+    expect(after['developer'], 'Dev', reason: 'other values kept');
+
+    expect(fillOne(game.path, name: 'Game', folderVersion: '', backupDir: p.join(root.path, 'run2', '0')), isNull,
+        reason: 'nothing missing any more');
+
+    undoFill(change);
+    expect(meta.readAsStringSync(), before);
+    expect(change.undone, isTrue);
+
+    saveRunLog(p.join(root.path, 'runs', '2026-12-03'), [change], replace: false);
+    final last = lastRun(p.join(root.path, 'runs'));
+    expect(last!.$2.single.undone, isTrue);
+  });
+
+  test('a game it reads nothing from is not touched', () {
+    final root = Directory.systemTemp.createTempSync('vnpf_fill');
+    addTearDown(() => root.deleteSync(recursive: true));
+    expect(fillOne(root.path, name: 'x', folderVersion: '', backupDir: p.join(root.path, 'b')), isNull);
+    expect(Directory(p.join(root.path, '.vnpf')).existsSync(), isFalse);
+  });
+}

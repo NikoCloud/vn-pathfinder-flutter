@@ -15,6 +15,8 @@ import 'app_update_dialog.dart';
 import '../../services/metadata_service.dart';
 import '../../services/scraping_service.dart';
 import 'orphan_scanner_modal.dart';
+import 'local_fill_dialog.dart';
+import '../../services/library_local_fetch.dart' show libraryLocalFetchReady;
 import '../../services/crash_log.dart';
 import '../../utils/app_paths.dart';
 
@@ -562,6 +564,12 @@ class _GeneralPanel extends ConsumerWidget {
             },
           ),
         ),
+        if (isDevBuild || libraryLocalFetchReady)
+          _SettingRow(
+            label: 'Fill in from game files (not ready)',
+            subtitle: "Local fetch on every Ren'Py game, with undo. Development builds only for now",
+            trailing: _SmallButton('Open', onTap: () => showLocalFillDialog(context)),
+          ),
       ]),
     ]);
   }
