@@ -12,11 +12,18 @@ Reference list for remote play ([#49](https://github.com/NikoCloud/vn-pathfinder
   - GPL and AGPL: **ideas only.** Copying their code would make the whole app GPL. They're still worth reading for how they solved things.
 - **The phone needs nothing installed.** A page in its browser.
 
-## Recommendation (for discussion)
+## Decisions so far
+
+- **Size isn't a deciding factor** (NikoCloud, 2026-12-03). Today's release is 13.1 MB (installer) and 16.1 MB (portable ZIP); a few tens of MB more is fine. The line is around 500 MB.
+- **Route: B2, a Rust core with Google's WebRTC** (the LiveKit `libwebrtc` crate) called from Dart through `dart:ffi`, the same way `game_process.dart` and `disk_space.dart` already call Windows. We own capture, audio, input and frame pacing; Google's engine does encoding, Opus audio, connections and encryption. B1 (a small engine where we write encoding and pacing) lost only on effort, once size stopped mattering.
+- Keep the WebRTC part behind one small interface (start a session, push a video frame, push audio, send a message), so it can be swapped later without touching capture, audio, input or the phone page.
+- Prior art the owner has used: Steam Remote Play (where the idea comes from), Sunshine with Moonlight, and Chrome Remote Desktop. Chrome Remote Desktop is the same shape as this plan: a browser client and a libwebrtc host. Its Linux host runs a separate virtual session instead of showing the real desktop, which is why it feels wrong there; ours should capture the real session through PipeWire.
+
+## Recommendation (first pass, 2026-12-03, before the second review)
 
 Keep the plan in #49: the app captures the game window, encodes it, and sends it over WebRTC to a page it serves itself. Nothing found beats that for "nothing to install on the phone, always encrypted, no outside server".
 
-The open question is *which layer carries it*. Candidates, in the order worth testing:
+The open question was *which layer carries it*. The first-pass candidates (route A has since been dropped, see "Second review"):
 
 | Route | What it is | For | Against |
 |---|---|---|---|
@@ -25,7 +32,52 @@ The open question is *which layer carries it*. Candidates, in the order worth te
 | **C. GStreamer** | `d3d11screencapturesrc` (window capture) → hardware encoder → `webrtcsink` | Mature hardware encoding on every system; LGPL | Large runtime to bundle (*size to check*); a second framework to learn |
 | **D. libdatachannel + our own capture/encode** | The small C++ WebRTC library OBS uses for WHIP | Small, MPL-2.0, proven in OBS | We write capture and encoding per system |
 
-Suggested first step: a Windows test build on **route A**, measured against the questions under "What the test build must answer". If A falls short, B is the fallback with the most control.
+## Second review (2026-12-03)
+
+A second model reviewed this list against the code. Its findings, checked:
+
+### Confirmed, and they change the plan
+
+- **`medea_flutter_webrtc` rules out Windows 10.** It needs build 20348; consumer Windows 10 ends at 19045. The README promises Windows 10 and 11.
+- **`flutter_webrtc` gives no control over frames or per-game audio**, which the points below need. Together these drop route A.
+- **Audio was missing from this list.**
+  - Capturing only the game's sound (WASAPI process loopback, using the process tree `game_process.dart` already tracks) needs Windows 11 (build 20348+). Windows 10 falls back to all PC sound.
+  - macOS: ScreenCaptureKit per app. Linux: the game's PipeWire node.
+- **Text clarity.** By default WebRTC lowers resolution when the network dips, which makes dialogue unreadable. Set the track for detail and the encoder to keep resolution and drop frame rate instead. 4:2:0 colour also softens coloured names.
+- **HTTPS on the phone matters beyond connecting.** Keeping the screen awake while reading (Screen Wake Lock) needs a secure page too. iPhone Safari also doesn't allow full screen for page elements; Add to Home Screen is the usual way round.
+- **Locking Windows (Win+L) stops window capture**, and minimizing the game freezes it. Hiding the game on the PC needs something else (see the curtain below).
+- **Ren'Py takes no clicks while not focused.** SDL drops mouse messages sent to a window without focus.
+- **Licences:**
+  - Wolf and its input library `inputtino`: MIT, so their code can be used.
+  - webrtc-streamer: Unlicense.
+  - Rubylight and moonlight-web-stream: GPL-3.0, ideas only.
+  - `stream_webrtc_flutter` and `rustrtc`: MIT.
+  - `scap` MIT, `xcap` Apache-2.0, CrabGrab MIT/Apache.
+- **`windows-capture`** (Rust, MIT) is better maintained than `scap` on Windows, and can hide the yellow capture border.
+- **OpenH264:** the Cisco terms still require downloading Cisco's binary at run time, not shipping it. Use the system's hardware encoders, or VP8/VP9.
+- **Ren'Py extra script folder** (checked in Ren'Py's source): `RENPY_SEARCHPATH` *adds* `::`-separated folders to the search path, on desktop, since Ren'Py 7.2.1. So a helper script kept in the app's own folder can load into a game at launch. It's real in-game control instead of blind clicks: rollback, skip, auto, quick save, and a phone keyboard when the game asks for a name. Games older than 7.2.1, or with custom loaders, fall back to normal clicks.
+
+### Corrected
+
+- **Size:** B2 uses the same Google engine as route A, so it adds about the same (tens of MB). Only B1 is small. Moot now that size isn't a factor.
+- **The privacy curtain** (a black window over the PC screen while the game streams from underneath it): `HTTRANSPARENT` only passes clicks to windows of the same thread, so it would block clicks to the game. A click-through curtain needs the `WS_EX_LAYERED | WS_EX_TRANSPARENT` styles. Window capture still sees the game under it.
+- **Local HTTPS:** the review proposed the app making its own root certificate authority and installing it on the phone. That key could then fake any website to that phone. If a certificate goes on the phone, it has to be limited to the PC's own address (a name-constrained authority or a single certificate). On iPhone it's several steps, including a Settings toggle. Tailscale's own certificate is the clean answer away from home.
+
+### Unverified, test before relying on them
+
+- **Muting the PC speakers while streaming** by muting the whole output device. Does the stream keep its sound? It also takes over the PC's mute, which has to come back after a crash.
+- **"No files in the game folder"** with the Ren'Py helper: Ren'Py may update its cache files in `game/` when extra code loads.
+- **WebCodecs and WebTransport on iPhone Safari** (reported as shipping in Safari 26.x). Only matters as a fallback.
+- **`webrtc_dart`**, a pure-Dart WebRTC (MIT), as another transport.
+- **Virtual-Display-Driver** (MIT) for streaming with the monitor off or at the phone's shape. A power-user add-on at most.
+
+### Later improvements (not for the test build)
+
+- Stop sending frames when the picture hasn't changed. Windows' capture mostly does this already.
+- Send a sharp full-colour still image over the data channel once the screen stops changing, then go back to video on the next change.
+- Send the current dialogue line as text so the phone can show it at a readable size.
+
+## What the test build must answer
 
 ## Hosts and full streaming projects (prior art)
 
@@ -122,14 +174,16 @@ Ren'Py games are SDL windows; whether they accept input while not focused is *to
 
 Moonlight-Web keeps a WebSocket fallback beside WebRTC for this reason.
 
-## What the test build must answer
+The Windows test build is on route B2 and answers these:
 
-1. **iPhone Safari over plain HTTP on the home network.** Reports say Safari won't gather ICE candidates on an insecure page, and that receive-only pages can fail unless the page asked for the camera or microphone. Try: the PC offers its real local addresses, plus a dummy DataChannel. If that fails, the page needs HTTPS: a Tailscale certificate away from home, and a self-signed certificate or another approach on the LAN. Android Chrome is expected to be easier.
-2. Capturing one game window when it's covered by other windows, and what happens when it's minimized.
-3. Latency from tap to picture on Wi-Fi, and CPU/GPU cost on the PC with software and hardware encoding.
-4. Whether a Ren'Py game takes clicks and scrolls without being the front window.
-5. Package maturity on Windows: window list, frame rate control, bitrate settings, and the Windows version the package really needs.
-6. The size the chosen route adds to the release.
+1. **iPhone Safari at home.** Over plain HTTP: does it connect if the PC offers its real local addresses plus a dummy data channel? Either way, Wake Lock needs HTTPS, so test a certificate limited to the PC's address, and the Tailscale certificate away from home. Android Chrome is expected to be easier.
+2. **Capture:** one game window while covered, with no yellow border, at a steady frame rate.
+3. **Audio:** only the game's sound on Windows 11, all sound on Windows 10. Test whether muting the PC's output keeps the stream's sound.
+4. **Input:** clicks reaching a Ren'Py game through a click-through curtain while it keeps focus.
+5. **The Ren'Py helper** on several real games (Ren'Py 7 and 8, packed `.rpa`): rollback, skip, auto, name prompts. Check which files in the game folder change.
+6. **Text clarity** on a phone with resolution held, and frame rate dropped instead.
+7. **Latency** from tap to picture on Wi-Fi, and CPU/GPU cost on the PC.
+8. **Build:** the Rust toolchain and the prebuilt WebRTC library fitting into `tool/package_windows.ps1`, and the size it adds (for the record).
 
 ## Sources
 
