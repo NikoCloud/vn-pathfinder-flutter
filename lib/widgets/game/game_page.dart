@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../services/fetch_merge.dart' show tagKey;
 import 'package:url_launcher/url_launcher.dart';
 import '../../models/feed_item.dart';
 import '../../models/game_group.dart';
@@ -736,13 +737,20 @@ class _Tags extends ConsumerWidget {
     final g = group;
     final mine = g == null ? const <String>[] : ref.watch(userDataProvider.select((u) => u.tags[g.baseKey])) ?? const <String>[];
     final notifier = ref.read(userDataProvider.notifier);
+    final starred = {for (final t in ref.watch(settingsProvider.select((s) => s.favoriteTags))) tagKey(t)};
+    void star(String tag) => ref.read(settingsProvider.notifier).toggleFavoriteTag(tag);
     return Wrap(
       spacing: 6,
       runSpacing: 6,
       children: [
-        for (final tag in fetched) VpTag(label: tag),
+        for (final tag in fetched) VpTag(label: tag, favourite: starred.contains(tagKey(tag)), onFavourite: () => star(tag)),
         for (final tag in mine.where((t) => !fetched.contains(t)))
-          VpTag(label: tag, onRemove: () => notifier.setTags(g!.baseKey, mine.where((t) => t != tag).toList())),
+          VpTag(
+            label: tag,
+            favourite: starred.contains(tagKey(tag)),
+            onFavourite: () => star(tag),
+            onRemove: () => notifier.setTags(g!.baseKey, mine.where((t) => t != tag).toList()),
+          ),
         if (g != null)
           VpButton(
             label: 'Add tag',

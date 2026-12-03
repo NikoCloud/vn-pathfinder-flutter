@@ -271,6 +271,11 @@ class VpChip extends StatelessWidget {
   final VoidCallback? onTap;
   final String? count;
 
+  /// A favourite tag (#69): a filled star. With [onFavourite], an outline
+  /// star shows on hover to star it.
+  final bool favourite;
+  final VoidCallback? onFavourite;
+
   const VpChip({
     super.key,
     required this.label,
@@ -278,6 +283,8 @@ class VpChip extends StatelessWidget {
     this.excluded = false,
     this.onTap,
     this.count,
+    this.favourite = false,
+    this.onFavourite,
   });
 
   @override
@@ -310,6 +317,10 @@ class VpChip extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (favourite || (onFavourite != null && hot)) ...[
+                VpStar(on: favourite, label: label, onTap: onFavourite),
+                const SizedBox(width: 4),
+              ],
               Text(
                 label,
                 style: AppText.ui(
@@ -383,10 +394,44 @@ class VpBadge extends StatelessWidget {
 }
 
 /// A neutral tag. Tags never carry colour, so no tag reads as more important.
+/// The star that marks a favourite tag (#69). Tapping it toggles.
+class VpStar extends StatelessWidget {
+  final bool on;
+  final String label;
+  final VoidCallback? onTap;
+  const VpStar({super.key, required this.on, required this.label, this.onTap});
+
+  static const gold = Color(0xFFF2B33D);
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = on ? Icons.star_rounded : Icons.star_outline_rounded;
+    if (onTap == null) return Icon(icon, size: 14, color: on ? gold : AppColors.textMuted);
+    return Tooltip(
+      message: on ? 'Favourite tag: lifts games with it on Home. Click to unstar.' : 'Star as a favourite tag',
+      child: Pressable(
+        onTap: onTap,
+        label: on ? 'Unstar $label' : 'Star $label',
+        radius: AppRadius.borderXs,
+        builder: (context, states) => Icon(
+          icon,
+          size: 14,
+          color: on ? gold : states.contains(WidgetState.hovered) ? AppColors.textPrimary : AppColors.textMuted,
+        ),
+      ),
+    );
+  }
+}
+
 class VpTag extends StatelessWidget {
   final String label;
   final VoidCallback? onRemove;
-  const VpTag({super.key, required this.label, this.onRemove});
+
+  /// A favourite tag (#69). With [onFavourite] the star is always shown, so
+  /// it can be clicked.
+  final bool favourite;
+  final VoidCallback? onFavourite;
+  const VpTag({super.key, required this.label, this.onRemove, this.favourite = false, this.onFavourite});
 
   @override
   Widget build(BuildContext context) {
@@ -399,6 +444,10 @@ class VpTag extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (favourite || onFavourite != null) ...[
+            VpStar(on: favourite, label: label, onTap: onFavourite),
+            const SizedBox(width: 4),
+          ],
           Text(label, style: AppText.ui(fontSize: 13, height: 18 / 13, fontWeight: FontWeight.w500, color: AppColors.textSecondary)),
           if (onRemove != null) ...[
             const SizedBox(width: 5),

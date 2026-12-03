@@ -236,7 +236,7 @@ final filteredGroupsProvider = Provider<List<GameGroup>>((ref) {
   // Tag include filter
   if (filter.includeTags.isNotEmpty) {
     result = result.where((g) {
-      final gameTags = _allTagsForGroup(g, ud);
+      final gameTags = groupTags(g, ud);
       if (filter.tagMatchMode == TagMatchMode.any) {
         return filter.includeTags.any((t) => gameTags.contains(t));
       } else {
@@ -248,7 +248,7 @@ final filteredGroupsProvider = Provider<List<GameGroup>>((ref) {
   // Tag exclude filter
   if (filter.excludeTags.isNotEmpty) {
     result = result.where((g) {
-      final gameTags = _allTagsForGroup(g, ud);
+      final gameTags = groupTags(g, ud);
       return !filter.excludeTags.any((t) => gameTags.contains(t));
     }).toList();
   }
@@ -379,7 +379,7 @@ final unfetchedCountProvider = Provider<int>((ref) {
 ///   • user-assigned tags stored in UserData (from 1.0 or the Properties modal)
 ///   • tags from every version's .vnpf/metadata.json via GameVersion.metaTags
 ///     (covers both 'tags_fetched' from 2.0 Fetch Metadata AND 'tags' from 1.0)
-Set<String> _allTagsForGroup(GameGroup g, UserData ud) {
+Set<String> groupTags(GameGroup g, UserData ud) {
   final tags = <String>{...?ud.tags[g.baseKey]};
   for (final v in g.versions) {
     tags.addAll(v.metaTags);

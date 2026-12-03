@@ -22,7 +22,10 @@ class LibraryCard extends ConsumerWidget {
   final bool picked;
   final VoidCallback? onOpen;
 
-  const LibraryCard({super.key, required this.group, this.picking = false, this.picked = false, this.onOpen});
+  /// A line under the subtitle (Home says why it picked the game, #69).
+  final String? note;
+
+  const LibraryCard({super.key, required this.group, this.picking = false, this.picked = false, this.onOpen, this.note});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -61,6 +64,7 @@ class LibraryCard extends ConsumerWidget {
     return ArtCard(
       art: art,
       epoch: ref.watch(imageEpochProvider),
+      note: note,
       title: g.effectiveTitle,
       subtitle: [g.effectiveDeveloper, if (seconds > 0) fmtTime(seconds)].where((s) => s.isNotEmpty).join(' · '),
       topLeft: VpBadge(label: status.label, icon: statusIcon(status), color: const Color(0xFFE8EBF1)),

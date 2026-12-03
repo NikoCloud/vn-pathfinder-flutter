@@ -30,6 +30,9 @@ class ArtCard extends StatefulWidget {
   final bool picking;
   final String? semanticLabel;
 
+  /// A line under the subtitle, such as why Home picked the game (#69).
+  final String? note;
+
   const ArtCard({
     super.key,
     required this.art,
@@ -50,10 +53,11 @@ class ArtCard extends StatefulWidget {
     this.picked = false,
     this.picking = false,
     this.semanticLabel,
+    this.note,
   });
 
-  /// The height of a card [width] wide.
-  static double heightFor(double width) => width * 9 / 16 + 54;
+  /// The height of a card [width] wide, with room for a [note] line.
+  static double heightFor(double width, {bool note = false}) => width * 9 / 16 + 54 + (note ? 18 : 0);
 
   @override
   State<ArtCard> createState() => _ArtCardState();
@@ -141,6 +145,16 @@ class _ArtCardState extends State<ArtCard> {
                       ],
                     ),
                   ),
+                  if (widget.note != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(2, 2, 2, 0),
+                      child: Text(
+                        widget.note!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.ui(fontSize: 12, height: 16 / 12, color: AppColors.accent),
+                      ),
+                    ),
                 ],
               );
             },

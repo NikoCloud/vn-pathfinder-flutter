@@ -5,6 +5,9 @@ import '../models/game_status.dart';
 import '../models/library_stats.dart';
 import '../models/user_data.dart';
 import '../providers/library_provider.dart';
+import '../providers/settings_provider.dart';
+import '../providers/tag_scores_provider.dart';
+import '../services/tag_scores.dart';
 import '../theme.dart';
 import '../utils/formatters.dart';
 import '../widgets/common/kit.dart';
@@ -107,6 +110,8 @@ class StatsScreen extends ConsumerWidget {
           pair(byStatus, played),
           const SizedBox(height: 16),
           pair(developers, byEngine),
+          const SizedBox(height: 16),
+          const TagScoresPanel(),
         ],
       );
     });
@@ -308,6 +313,147 @@ class _WeeklyChart extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+
+/// Each tag's score in parts, so it's visible why Home orders games the way
+/// it does (#69). Also where favourite tags are managed.
+class TagScoresPanel extends ConsumerStatefulWidget {
+  const TagScoresPanel({super.key});
+
+  @override
+  ConsumerState<TagScoresPanel> createState() => _TagScoresPanelState();
+}
+
+enum _TagSort { tag, games, base, favourite, watching, total }
+
+class _TagScoresPanelState extends ConsumerState<TagScoresPanel> {
+  _TagSort _sort = _TagSort.total;
+  bool _descending = true;
+  bool _all = false;
+  String _query = '';
+
+  static const _shown = 20;
+
+  void _sortBy(_TagSort s) => setState(() {
+        if (_sort == s) {
+          _descending = !_descending;
+        } else {
+          _sort = s;
+          _descending = s != _TagSort.tag;
+        }
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    final scores = ref.watch(tagScoresProvider);
+    final notifier = ref.read(settingsProvider.notifier);
+    final query = _query.trim().toLowerCase();
+    final tags = scores.all().where((t) => query.isEmpty || t.label.contains(query)).toList();
+    int compare(TagScore a, TagScore b) => switch (_sort) {
+          _TagSort.tag => a.label.compareTo(b.label),
+          _TagSort.games => a.games.compareTo(b.games),
+          _TagSort.base => a.base.compareTo(b.base),
+          _TagSort.favourite => a.favourite.compareTo(b.favourite),
+          _TagSort.watching => a.watching.compareTo(b.watching),
+          _TagSort.total => a.total.compareTo(b.total),
+        };
+    tags.sort((a, b) => _descending ? compare(b, a) : compare(a, b));
+    final starred = scores.all().where((t) => t.starred).toList()..sort((a, b) => a.label.compareTo(b.label));
+    final visible = _all || query.isNotEmpty ? tags : tags.take(_shown).toList();
+
+    Widget head(String label, _TagSort sort, {bool number = true}) {
+      final on = _sort == sort;
+      final text = Text(
+        on ? '$label ${_descending ? '↓' : '↑'}' : label,
+        style: AppText.meta(color: on ? AppColors.textPrimary : AppColors.textMuted),
+      );
+      return Pressable(
+        onTap: () => _sortBy(sort),
+        label: 'Sort by $label',
+        radius: AppRadius.borderXs,
+        builder: (context, states) => Align(alignment: number ? Alignment.centerRight : Alignment.centerLeft, child: text),
+      );
+    }
+
+    Widget num(double v) => Align(
+          alignment: Alignment.centerRight,
+          child: Text(v == 0 ? '–' : v.toStringAsFixed(2), style: AppText.data(color: AppColors.textSecondary)),
+        );
+
+    Widget row(List<Widget> cells) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(children: [
+            SizedBox(width: 22, child: cells[0]),
+            Expanded(flex: 4, child: cells[1]),
+            for (final c in cells.skip(2)) Expanded(flex: 2, child: c),
+          ]),
+        );
+
+    return _Panel(
+      title: 'Tag scores',
+      note: 'How Home ranks Feed games and games ready to play: base (0–5, share of your tagged games) '
+          '+ favourite games (up to 1) + watched games (up to 1) + 2 for a starred tag. '
+          'A game scores the average of its best ${TagScores.bestCount} tags.',
+      empty: scores.libraryTotal == 0 && starred.isEmpty ? 'Fetch metadata or add tags to your games to see scores here.' : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Favourite tags', style: AppText.body(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          if (starred.isEmpty)
+            Text('None yet. Star a tag here, on a game page or in the Feed filter.', style: AppText.meta(color: AppColors.textMuted))
+          else
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final t in starred) VpTag(label: t.label, favourite: true, onFavourite: () => notifier.toggleFavoriteTag(t.label)),
+            ]),
+          const SizedBox(height: 14),
+          VpField(hint: 'Find a tag', icon: Icons.search, onChanged: (v) => setState(() => _query = v)),
+          const SizedBox(height: 10),
+          row([
+            const SizedBox.shrink(),
+            head('Tag', _TagSort.tag, number: false),
+            head('Games', _TagSort.games),
+            head('Base', _TagSort.base),
+            head('Favourites', _TagSort.favourite),
+            head('Watching', _TagSort.watching),
+            const Align(alignment: Alignment.centerRight, child: SizedBox.shrink()),
+            head('Total', _TagSort.total),
+          ]),
+          Divider(height: 8, color: AppColors.border),
+          for (final t in visible)
+            row([
+              VpStar(on: t.starred, label: t.label, onTap: () => notifier.toggleFavoriteTag(t.label)),
+              Text(t.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.body()),
+              Align(alignment: Alignment.centerRight, child: Text('${t.games}', style: AppText.data(color: AppColors.textSecondary))),
+              num(t.base),
+              num(t.favourite),
+              num(t.watching),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Text(t.starred ? '+2' : '', style: AppText.data(color: VpStar.gold)),
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Text(t.total.toStringAsFixed(2), style: AppText.data(color: AppColors.textPrimary)),
+              ),
+            ]),
+          if (query.isEmpty && tags.length > _shown) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: VpButton(
+                label: _all ? 'Show top $_shown' : 'Show all ${tags.length}',
+                tone: VpTone.quiet,
+                small: true,
+                onTap: () => setState(() => _all = !_all),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

@@ -7,9 +7,12 @@ import '../providers/filter_provider.dart';
 import '../providers/library_provider.dart';
 import '../providers/settings_provider.dart';
 import '../providers/shell_provider.dart';
+import '../providers/tag_scores_provider.dart';
 import '../providers/update_provider.dart';
 import '../screens/feed_screen.dart';
+import '../models/feed_item.dart';
 import '../services/save_shots.dart';
+import '../services/tag_scores.dart';
 import '../theme.dart';
 import '../utils/formatters.dart';
 import '../widgets/common/art.dart';
@@ -41,15 +44,38 @@ class HomeScreen extends ConsumerWidget {
     final recent = games.where((g) => gameLastPlayedAt(g, ud) != null).toList()
       ..sort((a, b) => gameLastPlayedAt(b, ud)!.compareTo(gameLastPlayedAt(a, ud)!));
     final hero = recent.firstOrNull ?? games.first;
-    final newVersions = rows.where((r) => r.newer).take(4).toList();
+    final scores = ref.watch(tagScoresProvider);
+    bool favourite(String? key) => key != null && ud.favorites.contains(key);
+
+    // Updates: favourites first, then by date (#69).
+    final newVersions = rankByScore(rows.where((r) => r.newer).toList(), (r) => favourite(r.game?.baseKey) ? 1 : 0)
+        .take(4)
+        .toList();
     // F95Zone's version check can find an update the Feed hasn't listed.
     final listed = newVersions.map((r) => r.game?.baseKey).toSet();
-    final otherUpdates = games.where((g) => updates.containsKey(g.baseKey) && !listed.contains(g.baseKey)).toList();
-    final newOnFeed = rows.where((r) => !r.inLibrary).take(4).toList();
-    final ready = games.where((g) {
-      final s = effectiveGameStatus(g, ud);
-      return s == GameStatus.unplayed || s == GameStatus.updated;
-    }).take(4).toList();
+    final otherUpdates = rankByScore(
+      games.where((g) => updates.containsKey(g.baseKey) && !listed.contains(g.baseKey)).toList(),
+      (g) => favourite(g.baseKey) ? 1 : 0,
+    );
+
+    // New on the Feed and Ready to play: by how well a game's tags match
+    // yours (#69). One card per game.
+    final feedScore = <FeedRow, GameScore>{};
+    final titles = <String>{};
+    final newOnFeed = rankByScore(
+      rows.where((r) => !r.inLibrary).toList(),
+      (r) => (feedScore[r] = scores.game(r.item.tags)).value,
+    ).where((r) => titles.add(feedTitleKey(r.item.title))).take(4).toList();
+    final readyScore = <String, GameScore>{};
+    final ready = rankByScore(
+      games.where((g) {
+        final s = effectiveGameStatus(g, ud);
+        return s == GameStatus.unplayed || s == GameStatus.updated;
+      }).toList(),
+      (g) => (readyScore[g.baseKey] =
+              scores.game(groupTags(g, ud), leaveOut: true, favourite: favourite(g.baseKey)))
+          .value,
+    ).take(4).toList();
 
     void seeFeed() {
       ref.read(feedFilterProvider.notifier).update((f) => f.copyWith(shelf: FeedShelf.all));
@@ -90,12 +116,14 @@ class HomeScreen extends ConsumerWidget {
                 _Shelf(
                   title: 'New on the Feed',
                   onSeeAll: seeFeed,
-                  children: [for (final r in newOnFeed) FeedCard(row: r)],
+                  note: true,
+                  children: [for (final r in newOnFeed) FeedCard(row: r, note: feedScore[r]?.reason())],
                 ),
               if (ready.isNotEmpty)
                 _Shelf(
                   title: 'Ready to play',
-                  children: [for (final g in ready) LibraryCard(group: g)],
+                  note: true,
+                  children: [for (final g in ready) LibraryCard(group: g, note: readyScore[g.baseKey]?.reason())],
                 ),
             ],
           ),
@@ -277,7 +305,10 @@ class _Shelf extends StatelessWidget {
   final String title;
   final VoidCallback? onSeeAll;
   final List<Widget> children;
-  const _Shelf({required this.title, required this.children, this.onSeeAll});
+
+  /// The cards carry a note line ("Matches: …").
+  final bool note;
+  const _Shelf({required this.title, required this.children, this.onSeeAll, this.note = false});
 
   @override
   Widget build(BuildContext context) {
@@ -296,7 +327,7 @@ class _Shelf extends StatelessWidget {
           LayoutBuilder(builder: (context, constraints) {
             final width = (constraints.maxWidth - 18 * 3) / 4;
             return SizedBox(
-              height: ArtCard.heightFor(width),
+              height: ArtCard.heightFor(width, note: note),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

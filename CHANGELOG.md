@@ -6,6 +6,11 @@ Downloads are on the [Releases](https://github.com/NikoCloud/vn-pathfinder-flutt
 
 ## Unreleased
 
+### Added
+
+- **Home picks games by your taste.** **New on the Feed** and **Ready to play** are now ordered by how well a game's tags match your library, instead of by date and A to Z. Each tag gets a score: up to 5 for how many of your games have it, up to 1 more for your favourites, up to 1 for the games you watch, and 2 for a tag you starred. A game scores the average of its best 10 tags. Each card says why it was picked ("Matches: ★ corruption, male protagonist"). **New versions for your games** shows your favourites first. The Feed tab stays in date order, and nothing is hidden. ([#69](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/69))
+- **Favourite tags.** Star a tag on a game page, in the Feed's tag filter (the star shows when you point at a tag) or in the new **Tag scores** list on Stats, which shows every tag's score in parts, sortable, so you can see why Home orders games the way it does. Tags you added to the Feed filter yourself are now marked **+** instead of ★, so the star means one thing. ([#69](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/69))
+
 ### Bug fixes
 
 - **Extracted games could end up a folder or two too deep, or not extracted at all.** An archive that held one folder plus a readme, or a folder inside a folder, left the game below an extra folder level. An archive holding another archive (a game's ZIP packed again, often behind a password) gave you a folder with the inner archive still in it. Now the extra folders are lifted out, readmes and links beside them are kept inside the game's folder, junk like `__MACOSX`, `Thumbs.db` and `desktop.ini` is dropped, and an archive inside an archive is extracted in the same step and then removed. If the outer archive had a password, the same one is tried on the inner one before you're asked. ([#68](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/68))

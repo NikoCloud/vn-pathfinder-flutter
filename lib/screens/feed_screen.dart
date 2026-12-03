@@ -570,7 +570,10 @@ const _kindLabels = {
 /// A release as a card.
 class FeedCard extends ConsumerWidget {
   final FeedRow row;
-  const FeedCard({super.key, required this.row});
+
+  /// A line under the subtitle (Home says why it picked the game, #69).
+  final String? note;
+  const FeedCard({super.key, required this.row, this.note});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -597,6 +600,7 @@ class FeedCard extends ConsumerWidget {
       topRight: feedRelationChip(row, job),
       version: row.version.isEmpty ? null : fmtVersion(row.version),
       peekText: item.tags.isEmpty ? 'Open for details' : item.tags.take(4).join(', '),
+      note: note,
       semanticLabel: '${item.title}${row.version.isEmpty ? '' : ', ${fmtVersion(row.version)}'}',
       onOpen: () => openGame(ref, baseKey: row.game?.baseKey, item: item),
       onHover: (on) => setAmbientHover(ref, on ? art : null),
@@ -750,6 +754,7 @@ class _FilterPanelState extends ConsumerState<_FilterPanel> {
     void set(FeedFilter Function(FeedFilter) change) => ref.read(feedFilterProvider.notifier).update(change);
 
     // Every tag, merged by spelling, A to Z with counts (#61).
+    final starred = {for (final t in settings.favoriteTags) tagKey(t)};
     final allTags = feedTagList(feed.items, added: settings.feedAddedTags, picked: {...filter.wanted, ...filter.unwanted});
     final queryKey = tagKey(_tagQuery);
     final tags = queryKey.isEmpty ? allTags : [for (final t in allTags) if (t.key.contains(queryKey)) t];
@@ -818,7 +823,9 @@ class _FilterPanelState extends ConsumerState<_FilterPanel> {
                       child: GestureDetector(
                         onSecondaryTap: t.added ? () => ref.read(settingsProvider.notifier).removeFeedTag(t.label) : null,
                         child: VpChip(
-                          label: t.added ? '★ ${t.label}' : t.label,
+                          label: t.added ? '+ ${t.label}' : t.label,
+                          favourite: starred.contains(t.key),
+                          onFavourite: () => ref.read(settingsProvider.notifier).toggleFavoriteTag(t.label),
                           count: '${t.count}',
                           selected: filter.wanted.contains(t.key),
                           excluded: filter.unwanted.contains(t.key),
