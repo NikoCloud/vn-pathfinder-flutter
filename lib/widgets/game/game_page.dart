@@ -46,6 +46,7 @@ import '../../providers/downloads_provider.dart' show extractRequestsProvider;
 import '../../providers/notification_provider.dart';
 import '../../providers/kept_downloads_provider.dart';
 import 'version_stats_view.dart';
+import 'chapters_view.dart';
 
 /// The full-window game page, over whichever tab opened it.
 class GamePage extends ConsumerWidget {
@@ -208,6 +209,7 @@ class _GameViewState extends ConsumerState<GameView> {
       if (g != null && (ref.watch(gameScreenshotsProvider(g)).valueOrNull?.isNotEmpty ?? false)) GameScreenshots(group: g),
       if (fetchedTags.isNotEmpty || g != null)
         _Section(title: 'Tags', child: _Tags(group: g, fetched: fetchedTags)),
+      if (g != null && showsChapters(g, ref.watch(userDataProvider).seriesLinks)) _Section(title: 'Chapters', child: ChaptersView(group: g)),
       if (g != null && progress != null) _Section(title: 'Your progress', child: ReadProgressView(group: g, progress: progress)),
       if (g != null && showsVersionStats(g, ref.watch(userDataProvider.select((u) => u.versionStats[g.baseKey]))))
         _Section(title: "What's in it", child: VersionStatsView(group: g)),

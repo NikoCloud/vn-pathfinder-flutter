@@ -4,6 +4,8 @@ import 'dart:isolate';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
+
+import '../services/chapters.dart' show splitChapters;
 import '../models/game_group.dart';
 import '../models/game_status.dart';
 import '../models/game_version.dart';
@@ -252,6 +254,23 @@ class UserDataNotifier extends StateNotifier<UserData> {
     _ref.read(libraryProvider.notifier).scan();
   }
 
+  /// Splits game [key] into one game per chapter (#28), or joins it back.
+  /// The caller scans the library again.
+  void setChapterGame(String key, bool split) {
+    update((ud) => ud.copyWith(chapterGames: split ? {...ud.chapterGames, key} : ({...ud.chapterGames}..remove(key))));
+  }
+
+  /// Puts games [keys] in one series, or takes [keys] out of theirs.
+  void linkSeries(Iterable<String> keys, String? series) {
+    update((ud) {
+      final links = {...ud.seriesLinks};
+      for (final k in keys) {
+        series == null ? links.remove(k) : links[k] = series;
+      }
+      return ud.copyWith(seriesLinks: links);
+    });
+  }
+
   /// Undoes a merge: [source]'s folders are their own game again. Play
   /// history stays with the game it was merged into.
   void unmergeGame(String source) {
@@ -420,7 +439,7 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
           final quick = await ScannerService.scanCached(libraryDirs, cache,
               merges: ud.gameMerges, noSubfolders: _ref.read(settingsProvider).noSubfolderDirs.toSet());
           ScannerService.autoDetectPatches(quick.groups, ud);
-          if (quick.groups.isNotEmpty) _update((s) => s.copyWith(groups: quick.groups));
+          if (quick.groups.isNotEmpty) _update((s) => s.copyWith(groups: splitChapters(quick.groups, ud.chapterGames)));
         } catch (e) {
           // Never let the cache stop a start: the full search below still runs.
           debugPrint('Quick start from the cache failed: $e');
@@ -442,7 +461,7 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
       });
       _cache = result.cache;
       LibraryCache.save(result.cache);
-      final groups = result.groups;
+      final groups = splitChapters(result.groups, ud.chapterGames);
       ScannerService.autoDetectPatches(groups, ud);
       _update((s) => s.copyWith(groups: groups, loading: false, clearProgress: true));
       _ref.read(scanProgressProvider.notifier).state = null;
@@ -463,6 +482,8 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
     final current = (_real ?? state).groups.where(holds).firstOrNull;
     final old = current?.versions.where((v) => p.equals(v.folderPath.path, folder.path)).firstOrNull;
     if (old == null) return false;
+    // A chapter game's versions are rewritten when it's split: a full scan.
+    if (current!.chapter != null) return false;
     final engine = old.engine;
     final path = folder.path;
     final fresh = await Isolate.run(_rereadJob(path, engine));

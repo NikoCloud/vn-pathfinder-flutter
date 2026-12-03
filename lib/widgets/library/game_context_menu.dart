@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../game/chapters_view.dart' show showSeriesPicker;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -138,6 +139,11 @@ void showGameContextMenu({
         height: 36,
         child: _MenuRow(icon: Icons.call_merge, label: 'Merge into Another Game…'),
       ),
+      PopupMenuItem(
+        value: 'series',
+        height: 36,
+        child: _MenuRow(icon: Icons.collections_bookmark_outlined, label: 'Add to a Series…'),
+      ),
       if (group.archives.isNotEmpty)
         PopupMenuItem(
           value: 'archives',
@@ -231,6 +237,9 @@ void showGameContextMenu({
       break;
     case 'merge':
       showMergeGameDialog(host, group);
+      break;
+    case 'series':
+      showSeriesPicker(host, group);
       break;
     case 'fetch':
       showMetadataFetchModal(host, group);

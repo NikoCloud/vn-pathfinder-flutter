@@ -14,6 +14,7 @@ import '../../providers/thread_provider.dart';
 import '../../providers/update_provider.dart';
 import '../../providers/release_history_provider.dart';
 import '../../models/game_status.dart' show isClearlyNewer;
+import '../../services/chapters.dart' show chapterOf, versionChapter;
 import '../../services/update_check_service.dart' show UpdateCheckService;
 import '../../services/archive_cards.dart';
 import '../../services/thread_parser.dart';
@@ -194,6 +195,10 @@ class _GetSheetState extends ConsumerState<_GetSheet> {
   bool _inSite = false;
   bool _keepOld = true;
 
+  /// The download is a different chapter from the installed version (#28):
+  /// it may be a separate game, so the installed one is kept.
+  bool _otherChapter = false;
+
   /// Removing the old version, but keeping its download (#24).
   bool _keepDownload = false;
   int _jobsAtStart = 0;
@@ -202,6 +207,10 @@ class _GetSheetState extends ConsumerState<_GetSheet> {
   void initState() {
     super.initState();
     _keepOld = ref.read(settingsProvider).keepOldVersion;
+    final installed = widget.group?.latestVersion;
+    final newChapter = chapterOf(widget.version)?.$1, oldChapter = installed == null ? null : versionChapter(installed);
+    _otherChapter = newChapter != null && oldChapter != null && newChapter != oldChapter;
+    if (_otherChapter) _keepOld = true;
     _jobsAtStart = ref.read(downloadsProvider).length;
   }
 
@@ -234,7 +243,7 @@ class _GetSheetState extends ConsumerState<_GetSheet> {
             ),
     );
     downloads.browserPanelOpen = true;
-    if (settings.keepOldVersion != _keepOld) ref.read(settingsProvider.notifier).setKeepOldVersion(_keepOld);
+    if (!_otherChapter && settings.keepOldVersion != _keepOld) ref.read(settingsProvider.notifier).setKeepOldVersion(_keepOld);
     ref.read(siteBrowserProvider).open(url, downloadFolder: settings.libraryDir);
     setState(() => _inSite = true);
   }
@@ -378,6 +387,15 @@ class _GetSheetState extends ConsumerState<_GetSheet> {
       if (installed != null) ...[
         const SizedBox(height: 18),
         heading('After it installs'),
+        if (_otherChapter)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              'This looks like a different chapter from ${fmtVersion(installed.versionStr)}. Games that ship each chapter '
+              'separately often need the earlier chapter and its saves, so it stays unless you choose otherwise.',
+              style: AppText.meta(color: AppColors.warning),
+            ),
+          ),
         _Radio(
             label: 'Keep ${fmtVersion(installed.versionStr)} too',
             on: _keepOld,

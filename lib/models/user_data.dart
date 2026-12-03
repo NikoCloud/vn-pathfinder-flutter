@@ -57,6 +57,11 @@ class UserData {
   // are the same. Folders with the first key join the game with the second.
   final Map<String, String> gameMerges;         // base_key → base_key
 
+  // 2.0 addition (#28): games you said are separate chapters, split into one
+  // game per chapter, and games linked into a series by hand.
+  final Set<String> chapterGames;               // base_keys
+  final Map<String, String> seriesLinks;        // base_key → series key
+
   // 2.0 addition: pairs the user said aren't duplicates (see pairKey).
   final Set<String> notDuplicates;
 
@@ -98,6 +103,8 @@ class UserData {
     this.status = const {},
     this.lastPlayedVersion = const {},
     this.gameMerges = const {},
+    this.chapterGames = const {},
+    this.seriesLinks = const {},
     this.notDuplicates = const {},
     this.watching = const {},
     this.muted = const {},
@@ -141,6 +148,8 @@ class UserData {
       lastPlayedVersion: Map<String, String>.from(
           json['last_played_version'] as Map? ?? {}),
       gameMerges: Map<String, String>.from(json['game_merges'] as Map? ?? {}),
+      chapterGames: Set<String>.from(json['chapter_games'] as List? ?? []),
+      seriesLinks: Map<String, String>.from(json['series_links'] as Map? ?? {}),
       notDuplicates: Set<String>.from(json['not_duplicates'] as List? ?? []),
       watching: Set<String>.from(json['watching'] as List? ?? []),
       muted: Set<String>.from(json['muted'] as List? ?? []),
@@ -186,6 +195,8 @@ class UserData {
     'status': status,
     'last_played_version': lastPlayedVersion,
     'game_merges': gameMerges,
+    'chapter_games': chapterGames.toList()..sort(),
+    'series_links': seriesLinks,
     'not_duplicates': notDuplicates.toList()..sort(),
     'watching': watching.toList()..sort(),
     'muted': muted.toList()..sort(),
@@ -214,6 +225,8 @@ class UserData {
     Map<String, String>? status,
     Map<String, String>? lastPlayedVersion,
     Map<String, String>? gameMerges,
+    Set<String>? chapterGames,
+    Map<String, String>? seriesLinks,
     Set<String>? notDuplicates,
     Set<String>? watching,
     Set<String>? muted,
@@ -238,6 +251,8 @@ class UserData {
     status: status ?? this.status,
     lastPlayedVersion: lastPlayedVersion ?? this.lastPlayedVersion,
     gameMerges: gameMerges ?? this.gameMerges,
+    chapterGames: chapterGames ?? this.chapterGames,
+    seriesLinks: seriesLinks ?? this.seriesLinks,
     notDuplicates: notDuplicates ?? this.notDuplicates,
     watching: watching ?? this.watching,
     muted: muted ?? this.muted,

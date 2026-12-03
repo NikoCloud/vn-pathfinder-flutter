@@ -164,6 +164,7 @@ class GameVersion {
   String get effectiveDeveloper => metaDeveloper;
 
   GameVersion copyWith({
+    String? versionStr,
     Map<String, dynamic>? metadata,
     File? exePath,
     Directory? appdataSaveDir,
@@ -171,7 +172,7 @@ class GameVersion {
     folderName: folderName,
     folderPath: folderPath,
     baseKey: baseKey,
-    versionStr: versionStr,
+    versionStr: versionStr ?? this.versionStr,
     displayName: displayName,
     exePath: exePath ?? this.exePath,
     localSaveDir: localSaveDir,

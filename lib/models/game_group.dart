@@ -8,11 +8,15 @@ class GameGroup {
   final List<GameVersion> versions;
   final List<ArchiveItem> archives;
 
+  /// For a game split into chapters (#28), which chapter this is.
+  final int? chapter;
+
   const GameGroup({
     required this.baseKey,
     required this.displayName,
     this.versions = const [],
     this.archives = const [],
+    this.chapter,
   });
 
   // Latest version (highest version string, last in sorted list)
@@ -35,9 +39,12 @@ class GameGroup {
   // group display name
   String get effectiveTitle {
     final t = newestMeta((v) => v.metaTitle);
-    if (t.isNotEmpty) return t;
     final parsed = latestVersion?.displayName;
-    return (parsed != null && parsed.isNotEmpty) ? parsed : displayName;
+    final title = t.isNotEmpty ? t : (parsed != null && parsed.isNotEmpty) ? parsed : displayName;
+    // A chapter game says which chapter, unless its title already does.
+    final c = chapter;
+    if (c == null || RegExp(r'(chapter|episode|part|ep|ch)\.?\s*' '$c' r'\b', caseSensitive: false).hasMatch(title)) return title;
+    return '$title: Chapter $c';
   }
 
   // Developer from the newest version that has one
@@ -88,5 +95,6 @@ class GameGroup {
     displayName: displayName ?? this.displayName,
     versions: versions ?? this.versions,
     archives: archives ?? this.archives,
+    chapter: chapter,
   );
 }
