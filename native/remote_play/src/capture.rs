@@ -26,6 +26,10 @@ pub struct Stats {
     pub frames: Arc<AtomicU64>,
     pub width: Arc<AtomicU64>,
     pub height: Arc<AtomicU64>,
+    /// Time spent per stage, summed in microseconds (read back, convert, hand over).
+    pub read_us: Arc<AtomicU64>,
+    pub convert_us: Arc<AtomicU64>,
+    pub send_us: Arc<AtomicU64>,
 }
 
 /// The newest frame, so it can be sent again while the window is still.
@@ -61,7 +65,9 @@ impl GraphicsCaptureApiHandler for Sink {
         frame: &mut Frame,
         _control: InternalCaptureControl,
     ) -> Result<(), Self::Error> {
+        let t0 = Instant::now();
         let mut buffer = frame.buffer()?;
+        let t1 = Instant::now();
         let (width, height, pitch) = (buffer.width(), buffer.height(), buffer.row_pitch());
         if width < 2 || height < 2 {
             return Ok(());
@@ -84,11 +90,16 @@ impl GraphicsCaptureApiHandler for Sink {
             height as i32,
         );
 
+        let t2 = Instant::now();
         let mut video_frame = VideoFrame::new(VideoRotation::VideoRotation0, i420);
         video_frame.timestamp_us = self.start.elapsed().as_micros() as i64;
         self.source.capture_frame(&video_frame);
         *self.last.frame.lock() = Some(video_frame.buffer);
         *self.last.at.lock() = Some(Instant::now());
+        let t3 = Instant::now();
+        self.stats.read_us.fetch_add((t1 - t0).as_micros() as u64, Ordering::Relaxed);
+        self.stats.convert_us.fetch_add((t2 - t1).as_micros() as u64, Ordering::Relaxed);
+        self.stats.send_us.fetch_add((t3 - t2).as_micros() as u64, Ordering::Relaxed);
 
         self.stats.frames.fetch_add(1, Ordering::Relaxed);
         self.stats.width.store(width as u64, Ordering::Relaxed);

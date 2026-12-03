@@ -223,3 +223,20 @@ What it took:
 - **Build times on the laptop:** about 16 minutes for a clean build (download plus the C++ bridge), 15–30 seconds after a change. The debug executable is 29 MB.
 - **Still windows send no frames.** Windows Graphics Capture only delivers a frame when the picture changes, so a viewer joining a still scene saw nothing. The host now repeats the last frame twice a second while nothing changes.
 - **Input is only sent to the game.** Windows won't let a background program bring a window to the front, so the host taps Alt first (the usual workaround), and drops the input if the game still isn't in front or another window covers the spot. Without that, taps landed on whatever window was on top.
+
+### Frame rate and codecs (2026-12-03)
+
+The first phone test (over Tailscale, 72 ms round trip, no loss) showed about 6 fps on Baking With Chocolate's menus. Measured on the laptop (4-core Ryzen 5 3550H, AMD Vega, no NVIDIA):
+
+- **The 6 fps came from the game.** Windows delivered only about 5 frames a second from the game window, in front or not. Ren'Py only redraws when something changes, and those menus have no animation. The host's own work per frame (read back, convert, hand over) is 15–25 ms, and a constantly animating window captures at 40–47 fps.
+- **Encoders, uncapped, on a 2364×1360 animated window**, with the viewer decoding on the same laptop:
+
+  | Codec | Encoder | Frames per second | Time per frame |
+  |---|---|---|---|
+  | VP8 | libvpx (software) | 31–38 | 22–28 ms |
+  | VP9 | libvpx (software) | 24–27 | 17–19 ms |
+  | H.264 | OpenH264 (software) | 22–24 | 41 ms |
+
+- **Capped at 15 fps, VP9** gives 12–14 fps at full resolution, about 1.6 Mbps, using 9% of the laptop's CPU. VP9 is now the default.
+- **The codec is picked by the phone's offer order**, not the PC's answer, so the page puts the wanted codec first (`?codec=vp9|vp8|h264|av1`).
+- **Hardware encoding:** Google's WebRTC build only has NVIDIA's encoder on Windows (`--encoders` lists what's available). AMD and Intel would need Windows' Media Foundation encoder feeding pre-encoded frames into the library (`NativeVideoSource::new_encoded`). Not needed for 12–15 fps; worth it later for battery and laptops with weaker CPUs. Software H.264 is OpenH264, which raises the Cisco licence question, so VP9 avoids it.

@@ -137,7 +137,15 @@ function waitForGathering(pc, ms) {
 async function connect() {
   statusEl.textContent = 'Connecting…';
   pc = new RTCPeerConnection();
-  pc.addTransceiver('video', { direction: 'recvonly' });
+  const transceiver = pc.addTransceiver('video', { direction: 'recvonly' });
+  // The codec used is the first one in this page's offer that the PC can
+  // encode, so put the wanted one first (?codec=vp8|vp9|av1|h264, default vp9).
+  const want = ('video/' + (new URLSearchParams(location.search).get('codec') || 'vp9')).toUpperCase();
+  if (transceiver.setCodecPreferences && RTCRtpReceiver.getCapabilities) {
+    const codecs = RTCRtpReceiver.getCapabilities('video').codecs;
+    codecs.sort((a, b) => (b.mimeType.toUpperCase() === want) - (a.mimeType.toUpperCase() === want));
+    try { transceiver.setCodecPreferences(codecs); } catch (e) { console.warn('codec preference', e); }
+  }
   dc = pc.createDataChannel('input', { ordered: true });
   pc.ontrack = e => {
     video.srcObject = e.streams[0] || new MediaStream([e.track]);

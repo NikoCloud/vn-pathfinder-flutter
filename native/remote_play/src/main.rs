@@ -4,6 +4,11 @@
 //! Usage:
 //!   remote_play                 list windows
 //!   remote_play "<title part>"  stream the first window whose title contains it
+//!
+//! Test settings (environment variables):
+//!   RP_CODEC  vp9 (default), h264, vp8 or av1: the codec this side prefers
+//!             (the page's ?codec= decides, since the offer order wins)
+//!   RP_FPS    frame rate cap, default 15
 
 mod capture;
 mod input;
@@ -23,7 +28,10 @@ use libwebrtc::media_stream_track::MediaStreamTrack;
 use libwebrtc::peer_connection::{AnswerOptions, IceGatheringState, PeerConnection, PeerConnectionState};
 use libwebrtc::peer_connection_factory::native::PeerConnectionFactoryExt;
 use libwebrtc::peer_connection_factory::{PeerConnectionFactory, RtcConfiguration};
+use libwebrtc::MediaType;
 use libwebrtc::rtp_parameters::DegradationPreference;
+use libwebrtc::rtp_sender::VideoEncoderBackend;
+use libwebrtc::stats::RtcStats;
 use libwebrtc::session_description::{SdpType, SessionDescription};
 use libwebrtc::video_source::VideoResolution;
 use libwebrtc::video_source::native::NativeVideoSource;
@@ -64,6 +72,14 @@ async fn main() -> anyhow::Result<()> {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
 
+    if std::env::args().nth(1).as_deref() == Some("--encoders") {
+        let factory = PeerConnectionFactory::default();
+        for backend in VideoEncoderBackend::list_available() {
+            println!("{backend:?}: {:?}", factory.video_encoder_codecs(backend));
+        }
+        return Ok(());
+    }
+
     let Some(title) = std::env::args().nth(1) else {
         println!("Windows you can stream (pass part of a title):");
         for w in Window::enumerate()? {
@@ -94,7 +110,7 @@ async fn main() -> anyhow::Result<()> {
     {
         let app = app.clone();
         tokio::spawn(async move {
-            let mut last = 0;
+            let (mut last, mut last_r, mut last_c, mut last_s) = (0, 0, 0, 0);
             loop {
                 tokio::time::sleep(Duration::from_secs(1)).await;
                 let now = stats.frames.load(Ordering::Relaxed);
@@ -105,14 +121,31 @@ async fn main() -> anyhow::Result<()> {
                     });
                     peers.len()
                 };
+                let (r, c, s) = (
+                    stats.read_us.load(Ordering::Relaxed),
+                    stats.convert_us.load(Ordering::Relaxed),
+                    stats.send_us.load(Ordering::Relaxed),
+                );
+                let n = (now - last).max(1);
                 log::info!(
-                    "capture {} fps at {}x{}, {} viewer(s)",
+                    "capture {} fps at {}x{}, per frame: read {} ms, convert {} ms, send {} ms; {} viewer(s)",
                     now - last,
                     stats.width.load(Ordering::Relaxed),
                     stats.height.load(Ordering::Relaxed),
+                    (r - last_r) / n / 1000,
+                    (c - last_c) / n / 1000,
+                    (s - last_s) / n / 1000,
                     peers
                 );
-                last = now;
+                (last, last_r, last_c, last_s) = (now, r, c, s);
+
+                // Encoder side, every other second: what it's sending and what limits it.
+                if now % 2 == 0 {
+                    let pcs: Vec<PeerConnection> = app.peers.lock().iter().map(|(pc, _)| pc.clone()).collect();
+                    for pc in pcs {
+                        log_encoder(&pc).await;
+                    }
+                }
             }
         });
     }
@@ -172,9 +205,15 @@ async fn answer(app: &App, offer: Offer) -> anyhow::Result<String> {
     pc.set_remote_description(SessionDescription::parse(&offer.sdp, SdpType::Offer)?).await?;
 
     let sender = pc.add_track(MediaStreamTrack::Video(app.track.clone()), &["game"])?;
-    // Keep text sharp: drop frame rate before resolution when the network dips.
+    prefer_codec(app, &pc);
+    // Keep text sharp: drop frame rate before resolution when the network dips,
+    // and cap the frame rate so spare capacity goes to picture quality.
     let mut params = sender.parameters();
     params.set_degradation_preference(DegradationPreference::MaintainResolution);
+    let fps: f64 = std::env::var("RP_FPS").ok().and_then(|v| v.parse().ok()).unwrap_or(15.0);
+    for encoding in params.encodings.iter_mut() {
+        encoding.max_framerate = Some(fps);
+    }
     if let Err(e) = sender.set_parameters(params) {
         log::warn!("could not set degradation preference: {e}");
     }
@@ -189,6 +228,53 @@ async fn answer(app: &App, offer: Offer) -> anyhow::Result<String> {
         .to_string();
     app.peers.lock().push((pc, channel));
     Ok(sdp)
+}
+
+/// Puts the chosen codec (RP_CODEC) first in the video codecs this side offers,
+/// so the answer picks it when the browser supports it.
+fn prefer_codec(app: &App, pc: &PeerConnection) {
+    let want = match std::env::var("RP_CODEC").unwrap_or_default().to_ascii_lowercase().as_str() {
+        "vp8" => "video/VP8",
+        "h264" => "video/H264",
+        "av1" => "video/AV1",
+        _ => "video/VP9",
+    };
+    let mut codecs = app.factory.get_rtp_sender_capabilities(MediaType::Video).codecs;
+    codecs.sort_by_key(|c| !c.mime_type.eq_ignore_ascii_case(want));
+    for t in pc.transceivers() {
+        if t.sender().track().is_some_and(|tr| matches!(tr, MediaStreamTrack::Video(_))) {
+            if let Err(e) = t.set_codec_preferences(codecs.clone()) {
+                log::warn!("could not prefer {want}: {e}");
+            }
+        }
+    }
+}
+
+async fn log_encoder(pc: &PeerConnection) {
+    let Ok(stats) = pc.get_stats().await else { return };
+    for s in stats {
+        if let RtcStats::OutboundRtp(o) = s {
+            if o.stream.kind != "video" {
+                continue;
+            }
+            let out = &o.outbound;
+            let encode_ms = if out.frames_encoded > 0 {
+                out.total_encode_time / out.frames_encoded as f64 * 1000.0
+            } else {
+                0.0
+            };
+            log::info!(
+                "encoder {}: {} fps at {}x{}, {:.1} ms per frame, target {} kbps, limited by {:?}",
+                out.encoder_implementation,
+                out.frames_per_second,
+                out.frame_width,
+                out.frame_height,
+                encode_ms,
+                (out.target_bitrate / 1000.0) as u64,
+                out.quality_limitation_reason,
+            );
+        }
+    }
 }
 
 /// The address other devices on the network reach this PC at. Connecting a UDP
