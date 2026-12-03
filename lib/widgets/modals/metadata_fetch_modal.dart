@@ -60,16 +60,6 @@ extension _ProviderX on _Provider {
         _Provider.itchio     => 'itchio',
       };
 
-  // Matches MetadataResult.provider string (used for enrichment check)
-  // ignore: unused_element
-  String get resultKey => switch (this) {
-        _Provider.vndb       => 'vndb',
-        _Provider.f95zone    => 'f95zone',
-        _Provider.lewdcorner => 'lewdcorner',
-        _Provider.azc        => 'azc',
-        _Provider.itchio     => 'itchio',
-      };
-
   // Only VNDB has a public API — everything else needs a browser session.
   bool get requiresAuth => this != _Provider.vndb;
 }

@@ -235,9 +235,6 @@ List<int> _versionNumbers(String v) =>
 
 // ── Game Detection ────────────────────────────────────────────────────────────
 
-/// True when [dir] holds a Ren'Py game (see [detectEngine]).
-bool isRenpyDir(Directory dir) => detectEngine(dir) == GameEngine.renpy;
-
 /// Programs that ship beside a game but aren't it.
 final _helperExe = RegExp(r'(crashhandler|crashpad|unins\d*|setup|install|uninstall|-32|notification_helper|dxwebsetup|vc_?redist|ue4prereq|unitycrash)',
     caseSensitive: false);

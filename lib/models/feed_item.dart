@@ -188,15 +188,4 @@ class RawFeedItem {
           ? FeedKind.newGame
           : FeedKind.update;
 
-  /// A short human-readable timestamp string.
-  String get timeAgo {
-    final now = DateTime.now();
-    final dt = publishedAt;
-    if (dt == null) return '';
-    final diff = now.difference(dt);
-    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-    if (diff.inHours < 24) return '${diff.inHours}h ago';
-    if (diff.inDays < 30) return '${diff.inDays}d ago';
-    return '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
-  }
 }

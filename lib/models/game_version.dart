@@ -90,12 +90,7 @@ class GameVersion {
   String get metaTitle       => metadata['title'] as String? ?? '';
   String get metaDeveloper   => cleanDeveloperName(metadata['developer'] as String? ?? '');
   String get metaSynopsis    => metadata['synopsis'] as String? ?? '';
-  List<String> get metaImages => (metadata['images'] as List?)
-      ?.map((e) => e.toString()).toList() ?? [];
-  String get metaSourceUrl   => metadata['source_url'] as String? ?? '';
   String get metaF95Url      => metadata['f95_url'] as String? ?? '';
-  String get metaVndbUrl     => metadata['vndb_url'] as String? ?? '';
-  String get metaItchUrl     => metadata['itch_url'] as String? ?? '';
   String get metaLcUrl       => metadata['lc_url'] as String? ?? '';
   String get metaAzcUrl      => metadata['azc_url'] as String? ?? '';
   String get metaDiscordUrl  => metadata['discord_url'] as String? ?? '';

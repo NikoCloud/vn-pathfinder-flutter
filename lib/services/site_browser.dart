@@ -44,7 +44,6 @@ class SiteBrowser extends ChangeNotifier {
   Stream<WebviewDownload> get downloads => _downloads.stream;
 
   WebviewController? get controller => _controller;
-  bool get isOpen => _controller?.value.isInitialized ?? false;
 
   Future<void> open(String address, {required String downloadFolder}) async {
     error = null;

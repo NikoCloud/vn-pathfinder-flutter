@@ -308,10 +308,6 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
     save();
   }
 
-  /// Makes [path] the first library folder, replacing the current first one.
-  void setLibraryDir(String path) => update((s) => s.copyWith(
-      libraryDirs: [path, ...s.libraryDirs.skip(1).where((d) => !p.equals(d, path))]));
-
   /// Adds a library folder at the end. Returns why it can't be added, or null.
   String? addLibraryDir(String path) {
     final problem = libraryDirProblem(state.libraryDirs, path);

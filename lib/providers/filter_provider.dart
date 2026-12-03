@@ -134,7 +134,6 @@ class FilterNotifier extends StateNotifier<FilterState> {
   FilterNotifier() : super(const FilterState());
 
   void setQuery(String q) => state = state.copyWith(query: q);
-  void setSearchMode(SearchMode m) => state = state.copyWith(searchMode: m);
   void setSort(SortMode s) => state = state.copyWith(sort: s);
   void setTagMatchMode(TagMatchMode m) => state = state.copyWith(tagMatchMode: m);
 

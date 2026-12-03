@@ -516,42 +516,6 @@ final feedProvider = StateNotifierProvider<FeedNotifier, FeedState>(
   (ref) => FeedNotifier(ref),
 );
 
-// ── Feed version map ──────────────────────────────────────────────────────────
-//
-// Derived provider: maps a normalised game title to the version string seen
-// in the most-recent feed item for that title. No version comparison is done —
-// the UI shows whatever the feed reported and lets the user interpret it.
-//
-// Matching is purely by normalised title (bracket/paren content stripped,
-// lowercased, whitespace-trimmed). Feed items are already sorted newest-first,
-// so the first match for each title is the most recent.
-
-/// One feed sighting: version string + which source posted it.
-class FeedVersionHint {
-  final String version;
-  final String source; // 'f95zone' | 'lewdcorner' | …
-  const FeedVersionHint({required this.version, required this.source});
-}
-
-String _normaliseTitle(String t) => t
-    .replaceAll(RegExp(r'\[.*?\]'), '')   // strip [bracketed] content
-    .replaceAll(RegExp(r'\(.*?\)'), '')   // strip (parenthesised) content
-    .trim()
-    .toLowerCase();
-
-final feedVersionMapProvider = Provider<Map<String, FeedVersionHint>>((ref) {
-  final items = ref.watch(feedProvider).items; // already sorted newest-first
-  final map = <String, FeedVersionHint>{};
-  for (final item in items) {
-    final version = extractFeedVersion(item);
-    if (version == null || version.isEmpty) continue;
-    final key = _normaliseTitle(item.title);
-    if (key.isEmpty) continue;
-    map.putIfAbsent(key, () => FeedVersionHint(version: version, source: item.source));
-  }
-  return map;
-});
-
 // ── Searching the sites (#58) ─────────────────────────────────────────────────
 
 /// A search of the sites from the Feed: what was asked, and what came back.

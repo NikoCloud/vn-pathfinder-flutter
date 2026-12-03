@@ -14,9 +14,6 @@ class AppUpdateState {
 
   const AppUpdateState({this.phase = AppUpdatePhase.idle, this.release, this.progress = 0, this.error});
 
-  /// A newer release is known, whatever is happening with it now.
-  bool get hasUpdate => release != null;
-
   AppUpdateState copyWith({AppUpdatePhase? phase, AppRelease? release, double? progress, String? error}) =>
       AppUpdateState(
         phase: phase ?? this.phase,

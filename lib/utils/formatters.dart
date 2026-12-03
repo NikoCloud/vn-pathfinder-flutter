@@ -1,4 +1,3 @@
-import 'dart:io';
 
 String fmtTime(int seconds) {
   if (seconds <= 0) return '';
@@ -287,18 +286,6 @@ String fmtBytes(int bytes) {
     return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
   return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
-}
-
-String fmtDirSize(Directory dir) {
-  try {
-    int total = 0;
-    for (final f in dir.listSync(recursive: true).whereType<File>()) {
-      total += f.lengthSync();
-    }
-    return fmtBytes(total);
-  } catch (_) {
-    return '—';
-  }
 }
 
 String _monthName(int m) => const [

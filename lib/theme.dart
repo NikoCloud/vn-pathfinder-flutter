@@ -170,13 +170,11 @@ class AppColors {
 
   static Color get border => _palette.border;
   static Color get borderLight => _palette.borderLight;
-  static Color get borderAccent => _accent.withValues(alpha: 0.4);
 
   // On top of art, whatever the theme.
   static const onArt = Color(0xFFFFFFFF);
   static const onArtSoft = Color(0xFFD5DAE3);
   static const onArtMuted = Color(0xFFB8C0CC);
-  static const artScrim = Color(0xFF06080D);
 }
 
 // ── Fonts ─────────────────────────────────────────────────────────────────────
@@ -306,7 +304,6 @@ class AppLayout {
 class AppMotion {
   static const hover = Duration(milliseconds: 120);
   static const select = Duration(milliseconds: 180);
-  static const fade = Duration(milliseconds: 220);
 
   static Duration of(BuildContext context, Duration d) =>
       MediaQuery.maybeDisableAnimationsOf(context) == true ? Duration.zero : d;
@@ -430,6 +427,4 @@ class AppTheme {
     color: AppColors.textPrimary,
   );
 
-  static TextStyle monoSm({Color? color}) =>
-      AppText.mono(fontSize: 10, color: color ?? AppColors.textMuted);
 }
