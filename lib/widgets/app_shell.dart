@@ -41,23 +41,28 @@ class AppShell extends ConsumerWidget {
   const AppShell({super.key});
 
   /// Up and down arrows move through the game list.
-  void _moveSelection(WidgetRef ref, int step) {
-    if (ref.read(activeTabProvider) != AppTab.library || !ref.read(libraryDetailsProvider)) return;
+  bool _moveSelection(WidgetRef ref, int step) {
+    if (ref.read(gamePageProvider) != null) return false;
+    if (ref.read(activeTabProvider) != AppTab.library || !ref.read(libraryDetailsProvider)) return false;
     final groups = ref.read(filteredGroupsProvider);
-    if (groups.isEmpty) return;
+    if (groups.isEmpty) return false;
     final current = groups.indexWhere((g) => g.baseKey == ref.read(libraryProvider).selectedBaseKey);
     final next = current < 0 ? 0 : (current + step).clamp(0, groups.length - 1);
     ref.read(libraryProvider.notifier).select(groups[next].baseKey);
+    return true;
   }
 
-  void _playSelected(WidgetRef ref) {
-    if (ref.read(activeTabProvider) != AppTab.library) return;
+  bool _playSelected(WidgetRef ref) {
+    if (ref.read(gamePageProvider) != null || ref.read(activeTabProvider) != AppTab.library) return false;
     final group = ref.read(libraryProvider).selectedGroup;
     final version = group?.latestVersion;
-    if (group != null && version != null) {
-      ref.read(playTrackerProvider.notifier).launch(version, group.baseKey);
-    }
+    if (group == null || version == null) return false;
+    ref.read(playTrackerProvider.notifier).launch(version, group.baseKey);
+    return true;
   }
+
+  /// Nothing but the window itself has focus: the list keys are free.
+  bool _onList() => FocusManager.instance.primaryFocus == shellFocus;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -73,19 +78,47 @@ class AppShell extends ConsumerWidget {
       notifier.setDiscreet(!ref.read(settingsProvider).discreet);
     }
 
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.f1): () => showHelpModal(context),
-        const SingleActivator(LogicalKeyboardKey.arrowDown): () => _moveSelection(ref, 1),
-        const SingleActivator(LogicalKeyboardKey.arrowUp): () => _moveSelection(ref, -1),
-        const SingleActivator(LogicalKeyboardKey.enter): () => _playSelected(ref),
-        const SingleActivator(LogicalKeyboardKey.comma, control: true): () => showSettingsModal(context),
-        const SingleActivator(LogicalKeyboardKey.keyK, control: true): () =>
-            ref.read(finderOpenProvider.notifier).state = true,
-        const SingleActivator(LogicalKeyboardKey.keyD, control: true, shift: true): toggleDiscreet,
-        const SingleActivator(LogicalKeyboardKey.escape): () {
-          if (ref.read(gamePageProvider) != null) ref.read(gamePageProvider.notifier).state = null;
-        },
+    // Keys for the whole window. Arrows and Enter act on the game list only
+    // while nothing else has focus, so they still move between and choose
+    // the focused controls everywhere else (#32); keys a shortcut doesn't
+    // use carry on to the rest of the app.
+    final bindings = <ShortcutActivator, bool Function()>{
+      const SingleActivator(LogicalKeyboardKey.f1): () {
+        showHelpModal(context);
+        return true;
+      },
+      const SingleActivator(LogicalKeyboardKey.comma, control: true): () {
+        showSettingsModal(context);
+        return true;
+      },
+      const SingleActivator(LogicalKeyboardKey.keyK, control: true): () {
+        ref.read(finderOpenProvider.notifier).state = true;
+        return true;
+      },
+      const SingleActivator(LogicalKeyboardKey.keyD, control: true, shift: true): () {
+        toggleDiscreet();
+        return true;
+      },
+      const SingleActivator(LogicalKeyboardKey.arrowDown): () => _onList() && _moveSelection(ref, 1),
+      const SingleActivator(LogicalKeyboardKey.arrowUp): () => _onList() && _moveSelection(ref, -1),
+      const SingleActivator(LogicalKeyboardKey.enter): () => _onList() && _playSelected(ref),
+      const SingleActivator(LogicalKeyboardKey.escape): () {
+        if (ref.read(gamePageProvider) == null) return false;
+        ref.read(gamePageProvider.notifier).state = null;
+        shellFocus.requestFocus();
+        return true;
+      },
+    };
+
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (node, event) {
+        if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
+        for (final b in bindings.entries) {
+          if (b.key.accepts(event, HardwareKeyboard.instance)) return b.value() ? KeyEventResult.handled : KeyEventResult.ignored;
+        }
+        return KeyEventResult.ignored;
       },
       child: Focus(
         focusNode: shellFocus,

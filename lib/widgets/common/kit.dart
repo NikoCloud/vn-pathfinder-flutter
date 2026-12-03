@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import '../../theme.dart';
 
@@ -21,8 +22,103 @@ enum VpTone {
   danger,
 }
 
+/// The keys that open a focused control's right-click menu (#32): the Menu
+/// key and Shift+F10, as elsewhere in Windows.
+const contextMenuKeys = <ShortcutActivator, Intent>{
+  SingleActivator(LogicalKeyboardKey.contextMenu): ContextMenuIntent(),
+  SingleActivator(LogicalKeyboardKey.f10, shift: true): ContextMenuIntent(),
+};
+
+class ContextMenuIntent extends Intent {
+  const ContextMenuIntent();
+}
+
+/// A right-click at the middle of [context]'s widget, for a menu opened
+/// from the keyboard.
+TapDownDetails menuAt(BuildContext context) {
+  final box = context.findRenderObject() as RenderBox?;
+  final at = box == null || !box.hasSize ? Offset.zero : box.localToGlobal(box.size.center(Offset.zero));
+  return TapDownDetails(globalPosition: at, kind: PointerDeviceKind.mouse);
+}
+
+/// A plain tap area that the keyboard can reach too (#32): it takes focus,
+/// shows the focus ring, and Enter or Space taps it; the Menu key or
+/// Shift+F10 opens its right-click menu. For the places that used a bare
+/// GestureDetector.
+class TapTarget extends StatefulWidget {
+  final VoidCallback? onTap;
+  final VoidCallback? onDoubleTap;
+  final VoidCallback? onSecondaryTap;
+  final GestureTapDownCallback? onSecondaryTapDown;
+  final HitTestBehavior? behavior;
+  final BorderRadius radius;
+  final Widget child;
+  const TapTarget({
+    super.key,
+    this.onTap,
+    this.onDoubleTap,
+    this.onSecondaryTap,
+    this.onSecondaryTapDown,
+    this.behavior,
+    this.radius = const BorderRadius.all(Radius.circular(6)),
+    required this.child,
+  });
+
+  @override
+  State<TapTarget> createState() => _TapTargetState();
+}
+
+class _TapTargetState extends State<TapTarget> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final menu = widget.onSecondaryTapDown != null || widget.onSecondaryTap != null;
+    return FocusableActionDetector(
+      enabled: widget.onTap != null,
+      onShowFocusHighlight: (v) => setState(() => _focused = v),
+      shortcuts: {
+        const SingleActivator(LogicalKeyboardKey.enter): const ActivateIntent(),
+        const SingleActivator(LogicalKeyboardKey.numpadEnter): const ActivateIntent(),
+        const SingleActivator(LogicalKeyboardKey.space): const ActivateIntent(),
+        if (menu) ...contextMenuKeys,
+      },
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
+          widget.onTap?.call();
+          return null;
+        }),
+        if (menu)
+          ContextMenuIntent: CallbackAction<ContextMenuIntent>(onInvoke: (_) {
+            widget.onSecondaryTapDown?.call(menuAt(context));
+            widget.onSecondaryTap?.call();
+            return null;
+          }),
+      },
+      child: GestureDetector(
+        behavior: widget.behavior,
+        onTap: widget.onTap,
+        onDoubleTap: widget.onDoubleTap,
+        onSecondaryTap: widget.onSecondaryTap,
+        onSecondaryTapDown: widget.onSecondaryTapDown,
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            borderRadius: widget.radius,
+            border: _focused ? Border.all(color: AppColors.accent, width: 2) : null,
+          ),
+          child: widget.child,
+        ),
+      ),
+    );
+  }
+}
+
 /// Hover, pressed and focus state for a control, with the focus ring drawn
-/// around it. Space and Enter activate it.
+/// around it. Space and Enter activate it. Keyboard focus shows the hover
+/// look too, so whatever hover reveals (a lift, a star, a highlight) shows
+/// for the keyboard as well; the Menu key or Shift+F10 opens its
+/// right-click menu, and its tooltip shows while it has focus.
 class Pressable extends StatefulWidget {
   final VoidCallback? onTap;
   final String? label;
@@ -53,14 +149,20 @@ class Pressable extends StatefulWidget {
 
 class _PressableState extends State<Pressable> {
   bool _hovered = false, _pressed = false, _focused = false;
+  final _tip = GlobalKey<TooltipState>();
 
   void _activate() => widget.onTap?.call();
+
+  void _focus(bool v) {
+    setState(() => _focused = v);
+    if (v && widget.tooltip != null) _tip.currentState?.ensureTooltipVisible();
+  }
 
   @override
   Widget build(BuildContext context) {
     final enabled = widget.onTap != null;
     final states = <WidgetState>{
-      if (_hovered && enabled) WidgetState.hovered,
+      if ((_hovered || _focused) && enabled) WidgetState.hovered,
       if (_pressed && enabled) WidgetState.pressed,
       if (_focused) WidgetState.focused,
       if (!enabled) WidgetState.disabled,
@@ -72,18 +174,24 @@ class _PressableState extends State<Pressable> {
       autofocus: widget.autofocus,
       focusNode: widget.focusNode,
       mouseCursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-      onShowFocusHighlight: (v) => setState(() => _focused = v),
+      onShowFocusHighlight: _focus,
       onShowHoverHighlight: (v) => setState(() => _hovered = v),
-      shortcuts: const {
-        SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
-        SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
-        SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+      shortcuts: {
+        const SingleActivator(LogicalKeyboardKey.enter): const ActivateIntent(),
+        const SingleActivator(LogicalKeyboardKey.numpadEnter): const ActivateIntent(),
+        const SingleActivator(LogicalKeyboardKey.space): const ActivateIntent(),
+        if (widget.onSecondaryTapDown != null) ...contextMenuKeys,
       },
       actions: {
         ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
           _activate();
           return null;
         }),
+        if (widget.onSecondaryTapDown != null)
+          ContextMenuIntent: CallbackAction<ContextMenuIntent>(onInvoke: (_) {
+            widget.onSecondaryTapDown!(menuAt(context));
+            return null;
+          }),
       },
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -103,7 +211,7 @@ class _PressableState extends State<Pressable> {
       ),
     );
 
-    if (widget.tooltip != null) child = Tooltip(message: widget.tooltip!, child: child);
+    if (widget.tooltip != null) child = Tooltip(key: _tip, message: widget.tooltip!, child: child);
     return Semantics(
       button: true,
       enabled: enabled,

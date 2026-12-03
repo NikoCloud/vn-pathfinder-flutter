@@ -1687,7 +1687,7 @@ class _QueueActionBtnState extends State<_QueueActionBtn> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit:  (_) => setState(() => _hovered = false),
       cursor: SystemMouseCursors.click,
-      child: GestureDetector(
+      child: TapTarget(
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 120),
@@ -1779,7 +1779,7 @@ class _THState extends State<_TH> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit:  (_) => setState(() => _hovered = false),
       cursor: SystemMouseCursors.click,
-      child: GestureDetector(
+      child: TapTarget(
         onTap: () => widget.onSort(widget.key_),
         child: Container(
           color: _hovered ? AppColors.bgHover : Colors.transparent,
@@ -1854,7 +1854,7 @@ class _ArchiveRowState extends State<_ArchiveRow> {
     final item = widget.item;
     final ex   = widget.exState;
 
-    return GestureDetector(
+    return TapTarget(
       onTap: widget.onTap,
       onSecondaryTapDown: (d) => widget.onRightClick(d.globalPosition),
       child: MouseRegion(
@@ -2276,7 +2276,7 @@ class _BarBtnState extends State<_BarBtn> {
       cursor: widget.enabled
           ? SystemMouseCursors.click
           : SystemMouseCursors.basic,
-      child: GestureDetector(
+      child: TapTarget(
         onTap: widget.enabled ? widget.onTap : null,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 120),
@@ -2385,7 +2385,7 @@ class _ChipState extends State<_Chip> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit:  (_) => setState(() => _hovered = false),
       cursor: SystemMouseCursors.click,
-      child: GestureDetector(
+      child: TapTarget(
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 120),
@@ -2433,7 +2433,7 @@ class _HeaderBtnState extends State<_HeaderBtn> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit:  (_) => setState(() => _hovered = false),
       cursor: SystemMouseCursors.click,
-      child: GestureDetector(
+      child: TapTarget(
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 120),
@@ -2477,7 +2477,7 @@ class _SmallIconBtnState extends State<_SmallIconBtn> {
         onEnter: (_) => setState(() => _hovered = true),
         onExit:  (_) => setState(() => _hovered = false),
         cursor: SystemMouseCursors.click,
-        child: GestureDetector(
+        child: TapTarget(
           onTap: widget.onTap,
           child: Icon(
             widget.icon,

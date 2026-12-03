@@ -17,6 +17,7 @@ import '../../utils/formatters.dart';
 import 'local_fetch_panel.dart';
 import '../../providers/update_provider.dart';
 import '../../services/folder_reach.dart';
+import '../common/kit.dart' show TapTarget;
 
 // ── Entry point ───────────────────────────────────────────────────────────────
 
@@ -986,7 +987,7 @@ class _SearchButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    return TapTarget(
       onTap: onTap,
       child: Container(
         width: 34,
@@ -1051,7 +1052,7 @@ class _ProviderTabs extends StatelessWidget {
           return Flexible(
             flex: prov.label.length + 4,
             fit: FlexFit.tight,
-            child: GestureDetector(
+            child: TapTarget(
               onTap: () => onSelect(prov),
               child: Container(
                 alignment: Alignment.center,
@@ -1187,7 +1188,7 @@ class _ResultItemState extends State<_ResultItem> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       cursor: SystemMouseCursors.click,
-      child: GestureDetector(
+      child: TapTarget(
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 100),
@@ -1547,7 +1548,7 @@ class _TagsRow extends StatelessWidget {
             for (final (p, on, same) in sources)
               Tooltip(
                 message: same ? '${p.label}: same game' : '${p.label} picked a result that may be another game',
-                child: GestureDetector(
+                child: TapTarget(
                   onTap: () => onToggle(p, !on),
                   child: Container(
                     margin: const EdgeInsets.only(right: 4),
@@ -1821,7 +1822,7 @@ class _ImagesRow extends StatelessWidget {
             ],
             const Spacer(),
             // Download toggle (inline with images row header)
-            GestureDetector(
+            TapTarget(
               onTap: () => onToggleDownload(!downloadImages),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 SizedBox(
@@ -1864,7 +1865,7 @@ class _ImagesRow extends StatelessWidget {
                       children: [
                         MouseRegion(
                           cursor: SystemMouseCursors.click,
-                          child: GestureDetector(
+                          child: TapTarget(
                             onTap: () => onPickCover(allUrls[i]),
                             child: ClipRRect(
                               borderRadius: AppRadius.borderSm,
@@ -1879,7 +1880,7 @@ class _ImagesRow extends StatelessWidget {
                             message: 'Leave this image out',
                             child: MouseRegion(
                               cursor: SystemMouseCursors.click,
-                              child: GestureDetector(
+                              child: TapTarget(
                                 onTap: () => onRemoveImage(allUrls[i]),
                                 child: Container(
                                   padding: const EdgeInsets.all(2),
@@ -1955,7 +1956,7 @@ class _NonePill extends StatelessWidget {
   Widget build(BuildContext context) {
     final isSelected = fieldSource[field] == null;
 
-    return GestureDetector(
+    return TapTarget(
       onTap: () => onTap(field, null),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 120),
@@ -2017,7 +2018,7 @@ class _ProviderPill extends StatelessWidget {
     final isEnriching = enrichingByProvider[prov] ?? false;
     final tappable = hasFieldData && !isEnriching;
 
-    return GestureDetector(
+    return TapTarget(
       onTap: tappable ? () => onTap(field, prov) : null,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 120),
@@ -2098,7 +2099,7 @@ class _SourceLinks extends StatelessWidget {
           Wrap(
             spacing: 12,
             runSpacing: 4,
-            children: links.map((l) => GestureDetector(
+            children: links.map((l) => TapTarget(
               onTap: () {
                 final uri = Uri.tryParse(l.url);
                 if (uri != null) launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -2251,7 +2252,7 @@ class _FooterBtnState extends State<_FooterBtn> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-      child: GestureDetector(
+      child: TapTarget(
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 120),

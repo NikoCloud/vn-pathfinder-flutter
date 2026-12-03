@@ -11,6 +11,7 @@ import '../../models/user_data.dart';
 import '../../providers/library_provider.dart';
 import '../../services/gallery_service.dart';
 import '../../services/scanner_service.dart';
+import '../common/kit.dart' show TapTarget;
 
 // ── Entry point ───────────────────────────────────────────────────────────────
 
@@ -174,7 +175,7 @@ class _CloseBtnState extends State<_CloseBtn> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       cursor: SystemMouseCursors.click,
-      child: GestureDetector(
+      child: TapTarget(
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 120),
@@ -252,7 +253,7 @@ class _SidebarTabState extends State<_SidebarTab> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       cursor: SystemMouseCursors.click,
-      child: GestureDetector(
+      child: TapTarget(
         onTap: widget.onTap,
         child: Container(
           color: widget.selected
@@ -1023,7 +1024,7 @@ class _ScanBarState extends State<_ScanBar> {
               ),
             ),
           const SizedBox(width: 12),
-          GestureDetector(
+          TapTarget(
             onTap: _scanning ? null : _run,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 120),
@@ -1384,7 +1385,7 @@ class _GalleryAction extends StatelessWidget {
       message: tooltip,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
-        child: GestureDetector(
+        child: TapTarget(
           onTap: onTap,
           child: Container(
             padding: const EdgeInsets.all(2),
@@ -1426,7 +1427,7 @@ class _SmBtnState extends State<_SmBtn> {
       cursor: widget.onTap != null
           ? SystemMouseCursors.click
           : SystemMouseCursors.basic,
-      child: GestureDetector(
+      child: TapTarget(
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 120),
@@ -1452,7 +1453,7 @@ class _ToggleSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    return TapTarget(
       onTap: () => onChanged(!value),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),

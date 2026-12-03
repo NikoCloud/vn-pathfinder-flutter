@@ -56,7 +56,7 @@
 - Add your own notes, cover art and tags, with built-in presets and your own
 - Reorder, add and remove gallery images in **Properties → Art**
 - Set launch options for each game
-- Keyboard shortcuts for moving through the list, playing a game and browsing images. Press **F1** for the shortcuts and in-app help
+- Works from the keyboard: Tab and the arrow keys move between cards and controls, Enter chooses, the Menu key or Shift+F10 opens a right-click menu, Esc goes back. Shortcuts for the game list, playing a game and browsing images. Press **F1** for the shortcuts and in-app help
 - Minimize to the system tray (**Settings → General**)
 - Midnight (dark), Paperback (light) and System themes, with your choice of accent color and text size
 - **Discreet** blurs all art, including save previews. Press **Ctrl+Shift+D** or use the eye in the title bar

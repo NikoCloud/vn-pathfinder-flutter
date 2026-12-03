@@ -10,6 +10,7 @@ import '../../models/game_version.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/scanner_service.dart';
+import '../common/kit.dart' show TapTarget;
 
 // ── Entry point ───────────────────────────────────────────────────────────────
 
@@ -456,7 +457,7 @@ class _CloseXState extends State<_CloseX> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       cursor: SystemMouseCursors.click,
-      child: GestureDetector(
+      child: TapTarget(
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 120),
@@ -628,7 +629,7 @@ class _BtnState extends State<_Btn> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-      child: GestureDetector(
+      child: TapTarget(
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 120),

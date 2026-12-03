@@ -821,7 +821,7 @@ class _FilterPanelState extends ConsumerState<_FilterPanel> {
                   for (final t in tags)
                     Tooltip(
                       message: t.added ? 'Your tag, kept even when no release has it. Right-click to remove.' : '',
-                      child: GestureDetector(
+                      child: TapTarget(
                         onSecondaryTap: t.added ? () => ref.read(settingsProvider.notifier).removeFeedTag(t.label) : null,
                         child: VpChip(
                           label: t.added ? '+ ${t.label}' : t.label,

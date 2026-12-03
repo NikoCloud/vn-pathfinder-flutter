@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import '../../services/folder_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:webview_windows/webview_windows.dart';
 import '../../theme.dart';
@@ -159,7 +160,7 @@ class _CloseButtonState extends State<_CloseButton> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       cursor: SystemMouseCursors.click,
-      child: GestureDetector(
+      child: TapTarget(
         onTap: widget.onTap,
         child: Container(
           width: 24,
@@ -251,7 +252,7 @@ class _SidebarTabState extends State<_SidebarTab> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       cursor: SystemMouseCursors.click,
-      child: GestureDetector(
+      child: TapTarget(
         onTap: widget.onTap,
         child: Container(
           color: bg,
@@ -413,7 +414,7 @@ class _ToggleSwitch extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return GestureDetector(
+    return TapTarget(
       onTap: disabled ? null : () => onChanged(!value),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
@@ -488,7 +489,7 @@ class _SmallButtonState extends State<_SmallButton> {
       cursor: widget.onTap != null
           ? SystemMouseCursors.click
           : SystemMouseCursors.basic,
-      child: GestureDetector(
+      child: TapTarget(
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 120),
@@ -705,6 +706,13 @@ class _LibraryFolders extends ConsumerWidget {
                     dir: dirs[i],
                     canDrag: dirs.length > 1,
                     onRemove: () => notifier.removeLibraryDir(dirs[i]),
+                    // Up and Down on the focused handle (#32), in
+                    // ReorderableListView's terms.
+                    onMove: (step) {
+                      final to = i + step;
+                      if (to < 0 || to >= dirs.length) return;
+                      notifier.moveLibraryDir(i, step > 0 ? to + 1 : to);
+                    },
                   ),
               ],
             ),
@@ -719,11 +727,74 @@ class _LibraryFolders extends ConsumerWidget {
   }
 }
 
+/// A folder's drag handle, which the keyboard can reach: Up and Down move
+/// the folder (#32).
+class _MoveHandle extends StatefulWidget {
+  final ValueChanged<int> onMove;
+  const _MoveHandle({required this.onMove});
+
+  @override
+  State<_MoveHandle> createState() => _MoveHandleState();
+}
+
+class _MoveHandleState extends State<_MoveHandle> {
+  bool _focused = false;
+  final _node = FocusNode(debugLabel: 'folder handle');
+
+  @override
+  void dispose() {
+    _node.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    void move(int step) {
+      widget.onMove(step);
+      // The row is rebuilt in its new place; keep the handle focused.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _node.requestFocus());
+    }
+
+    return FocusableActionDetector(
+      focusNode: _node,
+      mouseCursor: SystemMouseCursors.grab,
+      onShowFocusHighlight: (v) => setState(() => _focused = v),
+      shortcuts: const {
+        SingleActivator(LogicalKeyboardKey.arrowUp): _MoveIntent(-1),
+        SingleActivator(LogicalKeyboardKey.arrowDown): _MoveIntent(1),
+      },
+      actions: {
+        _MoveIntent: CallbackAction<_MoveIntent>(onInvoke: (i) {
+          move(i.step);
+          return null;
+        }),
+      },
+      child: Tooltip(
+        message: 'Drag to reorder, or Up and Down while it has focus',
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          decoration: BoxDecoration(
+            borderRadius: AppRadius.borderSm,
+            border: _focused ? Border.all(color: AppColors.accent, width: 2) : null,
+          ),
+          child: Icon(Icons.drag_indicator, size: 18, color: AppColors.textMuted),
+        ),
+      ),
+    );
+  }
+}
+
+class _MoveIntent extends Intent {
+  final int step;
+  const _MoveIntent(this.step);
+}
+
 class _LibraryFolderRow extends ConsumerWidget {
   final int index;
   final String dir;
   final bool canDrag;
   final VoidCallback onRemove;
+  final ValueChanged<int> onMove;
 
   const _LibraryFolderRow({
     super.key,
@@ -731,6 +802,7 @@ class _LibraryFolderRow extends ConsumerWidget {
     required this.dir,
     required this.canDrag,
     required this.onRemove,
+    required this.onMove,
   });
 
   @override
@@ -759,16 +831,7 @@ class _LibraryFolderRow extends ConsumerWidget {
           if (canDrag)
             ReorderableDragStartListener(
               index: index,
-              child: MouseRegion(
-                cursor: SystemMouseCursors.grab,
-                child: Tooltip(
-                  message: 'Drag to reorder',
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Icon(Icons.drag_indicator, size: 18, color: AppColors.textMuted),
-                  ),
-                ),
-              ),
+              child: _MoveHandle(onMove: onMove),
             )
           else
             const SizedBox(width: 10),
@@ -2125,7 +2188,7 @@ class _ColorSwatchState extends State<_ColorSwatch> {
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
         cursor: SystemMouseCursors.click,
-        child: GestureDetector(
+        child: TapTarget(
           onTap: widget.onTap,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 120),

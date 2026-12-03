@@ -64,12 +64,24 @@ class ArtCard extends StatefulWidget {
 }
 
 class _ArtCardState extends State<ArtCard> {
-  bool _hovered = false;
+  bool _hovered = false, _focused = false;
+
+  /// Hovered, or reached with the keyboard (#32): both lift the card.
+  bool get _lift => _hovered || _focused;
 
   void _setHover(bool v) {
     if (v == _hovered) return;
+    final was = _lift;
     setState(() => _hovered = v);
-    widget.onHover?.call(v);
+    if (_lift != was) widget.onHover?.call(_lift);
+  }
+
+  void _setFocus(bool v) {
+    final keyboard = FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+    if ((v && keyboard) == _focused) return;
+    final was = _lift;
+    setState(() => _focused = v && keyboard);
+    if (_lift != was) widget.onHover?.call(_lift);
   }
 
   @override
@@ -81,83 +93,85 @@ class _ArtCardState extends State<ArtCard> {
       child: AnimatedSlide(
         duration: motion,
         curve: const Cubic(0.2, 0.7, 0.3, 1),
-        offset: Offset(0, _hovered ? -0.016 : 0),
+        offset: Offset(0, _lift ? -0.016 : 0),
         child: AnimatedScale(
           duration: motion,
           curve: const Cubic(0.2, 0.7, 0.3, 1),
-          scale: _hovered ? 1.025 : 1,
-          child: Pressable(
-            onTap: widget.onOpen,
-            label: widget.semanticLabel ?? widget.title,
-            radius: AppRadius.borderLg,
-            selected: widget.picked,
-            onSecondaryTapDown: widget.onSecondaryTapDown,
-            builder: (context, states) {
-              final open = states.contains(WidgetState.focused) || _hovered;
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  AspectRatio(aspectRatio: 16 / 9, child: _face(open, motion)),
-                  const SizedBox(height: 9),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
-                    child: Text(
-                      widget.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.display(fontSize: 17, height: 1.2, color: AppColors.textPrimary),
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
-                    child: Row(
-                      children: [
-                        if (widget.dot) ...[
-                          Tooltip(
-                            message: 'New since your last visit',
-                            child: Container(
-                              width: 6,
-                              height: 6,
-                              decoration: BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                        ],
-                        Expanded(
-                          child: Text(
-                            widget.subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppText.body(color: AppColors.textMuted),
-                          ),
-                        ),
-                        if (widget.time != null) ...[
-                          const SizedBox(width: 8),
-                          Tooltip(
-                            message: widget.timeTooltip ?? '',
-                            child: Text(
-                              widget.time!,
-                              style: AppText.body(color: AppColors.textSecondary),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  if (widget.note != null)
+          scale: _lift ? 1.025 : 1,
+          child: Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            onFocusChange: _setFocus,
+            child: Pressable(
+              onTap: widget.onOpen,
+              label: widget.semanticLabel ?? widget.title,
+              radius: AppRadius.borderLg,
+              selected: widget.picked,
+              onSecondaryTapDown: widget.onSecondaryTapDown,
+              builder: (context, states) {
+                final open = states.contains(WidgetState.focused) || _lift;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AspectRatio(aspectRatio: 16 / 9, child: _face(open, motion)),
+                    const SizedBox(height: 9),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(2, 2, 2, 0),
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
                       child: Text(
-                        widget.note!,
+                        widget.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: AppText.ui(fontSize: 12, height: 16 / 12, color: AppColors.accent),
+                        style: AppText.display(fontSize: 17, height: 1.2, color: AppColors.textPrimary),
                       ),
                     ),
-                ],
-              );
-            },
+                    const SizedBox(height: 2),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      child: Row(
+                        children: [
+                          if (widget.dot) ...[
+                            Tooltip(
+                              message: 'New since your last visit',
+                              child: Container(
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                          Expanded(
+                            child: Text(
+                              widget.subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppText.body(color: AppColors.textMuted),
+                            ),
+                          ),
+                          if (widget.time != null) ...[
+                            const SizedBox(width: 8),
+                            Tooltip(
+                              message: widget.timeTooltip ?? '',
+                              child: Text(widget.time!, style: AppText.body(color: AppColors.textSecondary)),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (widget.note != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(2, 2, 2, 0),
+                        child: Text(
+                          widget.note!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.ui(fontSize: 12, height: 16 / 12, color: AppColors.accent),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -172,9 +186,9 @@ class _ArtCardState extends State<ArtCard> {
         borderRadius: AppRadius.borderLg,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: AppColors.isDark ? (_hovered ? 0.6 : 0.35) : (_hovered ? 0.28 : 0.12)),
-            blurRadius: _hovered ? 44 : 22,
-            offset: Offset(0, _hovered ? 18 : 8),
+            color: Colors.black.withValues(alpha: AppColors.isDark ? (_lift ? 0.6 : 0.35) : (_lift ? 0.28 : 0.12)),
+            blurRadius: _lift ? 44 : 22,
+            offset: Offset(0, _lift ? 18 : 8),
           ),
           if (widget.picked) BoxShadow(color: AppColors.accent, spreadRadius: 2),
         ],
@@ -187,7 +201,7 @@ class _ArtCardState extends State<ArtCard> {
             AnimatedScale(
               duration: AppMotion.of(context, const Duration(milliseconds: 1400)),
               curve: const Cubic(0.2, 0.7, 0.3, 1),
-              scale: _hovered ? 1.05 : 1,
+              scale: _lift ? 1.05 : 1,
               child: GameArt(source: widget.art, epoch: widget.epoch, decodeWidth: 400),
             ),
             if (widget.topLeft != null) Positioned(left: 8, top: 8, child: widget.topLeft!),
@@ -201,7 +215,11 @@ class _ArtCardState extends State<ArtCard> {
               Positioned(right: 8, bottom: 8, child: _Tick(on: widget.picked))
             else ...[
               if (widget.version != null && !open)
-                Positioned(right: 8, bottom: 8, child: VpBadge(label: widget.version!, mono: true, color: AppColors.onArt)),
+                Positioned(
+                  right: 8,
+                  bottom: 8,
+                  child: VpBadge(label: widget.version!, mono: true, color: AppColors.onArt),
+                ),
               Positioned(
                 left: 0,
                 right: 0,
@@ -347,10 +365,7 @@ class Spotlight extends StatelessWidget {
           ),
           const DecoratedBox(
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                stops: [0, 0.42, 0.72],
-                colors: [Color(0xDB06080D), Color(0x7506080D), Color(0x0006080D)],
-              ),
+              gradient: LinearGradient(stops: [0, 0.42, 0.72], colors: [Color(0xDB06080D), Color(0x7506080D), Color(0x0006080D)]),
             ),
           ),
           Positioned(
@@ -362,13 +377,15 @@ class Spotlight extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(eyebrow,
-                      style: AppText.ui(
-                        fontSize: 12,
-                        height: 1,
-                        fontWeight: FontWeight.w500,
-                        color: eyebrowNew ? AppColors.newVersion : AppColors.accent,
-                      )),
+                  Text(
+                    eyebrow,
+                    style: AppText.ui(
+                      fontSize: 12,
+                      height: 1,
+                      fontWeight: FontWeight.w500,
+                      color: eyebrowNew ? AppColors.newVersion : AppColors.accent,
+                    ),
+                  ),
                   const SizedBox(height: 10),
                   Text(
                     title,

@@ -379,7 +379,7 @@ class _Toolbar extends ConsumerWidget {
                     ),
                     const SizedBox(width: 2),
                   ],
-                  GestureDetector(
+                  TapTarget(
                     onSecondaryTapDown: (d) => _viewMenu(context, ref, d.globalPosition, kFavoritesList),
                     child: VpShelf(
                       label: 'Favorites',
@@ -397,7 +397,7 @@ class _Toolbar extends ConsumerWidget {
                         message: picked.isEmpty
                             ? 'Saved filters. Right-click to add games or delete it'
                             : 'Right-click to add games or delete it',
-                        child: GestureDetector(
+                        child: TapTarget(
                           onSecondaryTapDown: (d) => _viewMenu(context, ref, d.globalPosition, name),
                           child: VpShelf(
                             label: name,

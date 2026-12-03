@@ -5,6 +5,7 @@ import '../../models/game_status.dart';
 import '../../providers/filter_provider.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/update_provider.dart';
+import '../common/kit.dart' show TapTarget;
 
 class FilterPanel extends ConsumerWidget {
   const FilterPanel({super.key});
@@ -290,7 +291,7 @@ class _PillToggleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    return TapTarget(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
@@ -399,7 +400,7 @@ class _TagDropdownState extends State<_TagDropdown> {
   Widget build(BuildContext context) {
     return CompositedTransformTarget(
       link: _layerLink,
-      child: GestureDetector(
+      child: TapTarget(
         onTap: widget.maxReached ? null : _toggle,
         child: Container(
           height: 26,
@@ -508,7 +509,7 @@ class _DropdownOptionState extends State<_DropdownOption> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       cursor: SystemMouseCursors.click,
-      child: GestureDetector(
+      child: TapTarget(
         onTap: widget.onTap,
         child: Container(
           color: _hovered ? AppColors.bgHover : Colors.transparent,
@@ -589,7 +590,7 @@ class _FilterChip extends StatelessWidget {
               style: AppText.ui(
                   fontSize: 11, fontWeight: FontWeight.w500, color: fg)),
           const SizedBox(width: 3),
-          GestureDetector(
+          TapTarget(
             onTap: onRemove,
             child: Icon(Icons.close, size: 10, color: fg.withValues(alpha: 0.7)),
           ),
@@ -621,7 +622,7 @@ class _CollapsibleState extends State<_Collapsible> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          GestureDetector(
+          TapTarget(
             onTap: () => setState(() => _expanded = !_expanded),
             child: Container(
               color: Colors.transparent,
@@ -680,7 +681,7 @@ class _FilterCheckbox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    return TapTarget(
       onTap: () => onChanged(!value),
       child: Container(
         color: Colors.transparent,
@@ -747,7 +748,7 @@ class _SortButtonState extends State<_SortButton> {
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
         cursor: SystemMouseCursors.click,
-        child: GestureDetector(
+        child: TapTarget(
           onTap: widget.onTap,
           child: Container(
             width: 24,

@@ -6,6 +6,7 @@ import '../../theme.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/scanner_service.dart';
+import '../common/kit.dart' show TapTarget;
 
 void showOrphanScannerModal(BuildContext context) {
   showDialog<void>(
@@ -268,7 +269,7 @@ class _OrphanTileState extends State<_OrphanTile> {
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
+      child: TapTarget(
         onTap: widget.onToggle,
         child: Container(
           margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -396,7 +397,7 @@ class _CloseXState extends State<_CloseX> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       cursor: SystemMouseCursors.click,
-      child: GestureDetector(
+      child: TapTarget(
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 120),
