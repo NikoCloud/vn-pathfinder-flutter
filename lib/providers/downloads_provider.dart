@@ -14,6 +14,7 @@ import 'settings_provider.dart';
 import '../services/old_versions.dart';
 import '../services/update_record.dart';
 import '../services/extraction_log.dart';
+import '../services/screenshots.dart';
 import '../services/safe_remove.dart';
 import 'notification_provider.dart';
 
@@ -367,6 +368,8 @@ class DownloadsNotifier extends StateNotifier<List<DownloadJob>> {
       checkNotInUse(folder);
       final hadSaves = savesIn(folder).isNotEmpty;
       carrySaves(folder, newFolder);
+      // Screenshots taken in the old version go to the app's data folder (#54).
+      if (job.baseKey != null) keepScreenshots(folder, baseKey: job.baseKey!, version: job.keepVersion);
       final baseKey = job.baseKey;
       if (hadSaves && baseKey != null) {
         _ref.read(userDataProvider.notifier).savesCarriedFrom(baseKey, job.keepVersion);

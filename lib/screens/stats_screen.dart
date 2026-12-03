@@ -11,6 +11,7 @@ import '../services/tag_scores.dart';
 import '../theme.dart';
 import '../utils/formatters.dart';
 import '../widgets/common/kit.dart';
+import '../widgets/game/screenshot_gallery.dart' show showScreenshotManager;
 import '../widgets/common/status_menu.dart';
 
 class StatsScreen extends ConsumerWidget {
@@ -89,7 +90,16 @@ class StatsScreen extends ConsumerWidget {
       return ListView(
         padding: const EdgeInsets.fromLTRB(AppLayout.gutter, 18, AppLayout.gutter, 90),
         children: [
-          Text('Stats', style: AppText.display(fontSize: 32, height: 1.1, color: AppColors.textBright)),
+          Row(children: [
+            Expanded(child: Text('Stats', style: AppText.display(fontSize: 32, height: 1.1, color: AppColors.textBright))),
+            VpButton(
+              label: 'Screenshots',
+              icon: Icons.photo_library_outlined,
+              tone: VpTone.secondary,
+              small: true,
+              onTap: () => showScreenshotManager(context),
+            ),
+          ]),
           const SizedBox(height: 16),
           Row(
             children: [

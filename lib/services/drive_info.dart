@@ -111,7 +111,7 @@ Future<void> moveToTrash(String folder) async {
   final owner = _appWindow();
   final (code, aborted) = await Isolate.run(() => _shellDelete(full, owner));
   if (aborted) throw FileSystemException('Cancelled. Nothing was deleted.', folder);
-  if (code != 0 || Directory(folder).existsSync()) {
+  if (code != 0 || FileSystemEntity.typeSync(folder) != FileSystemEntityType.notFound) {
     throw FileSystemException('Could not move it to the Recycle Bin (Windows error $code).', folder);
   }
 }

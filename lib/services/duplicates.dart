@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:path/path.dart' as p;
+import 'screenshots.dart';
 
 import '../models/game_group.dart';
 import '../models/game_version.dart';
@@ -157,6 +158,8 @@ Future<void> runMerge(MergePlan plan, {required bool toTrash}) async {
       src.copySync(dest.path);
       dest.setLastModifiedSync(time);
     }
+    // Screenshots taken in this copy go to the app's data folder (#54).
+    keepScreenshots(c.folder, baseKey: plan.set.group.baseKey, version: plan.set.versionStr);
     if (toTrash && c.drive.trashSafe) {
       await moveToTrash(c.folder);
     } else {

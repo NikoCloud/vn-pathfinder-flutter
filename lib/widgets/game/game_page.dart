@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../services/fetch_merge.dart' show tagKey;
+import 'screenshot_gallery.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../models/feed_item.dart';
 import '../../models/game_group.dart';
@@ -202,6 +203,7 @@ class _GameViewState extends ConsumerState<GameView> {
           ),
         ),
       if (shots.isNotEmpty) _Section(title: 'Screenshots', child: _Shots(shots: shots)),
+      if (g != null && (ref.watch(gameScreenshotsProvider(g)).valueOrNull?.isNotEmpty ?? false)) GameScreenshots(group: g),
       if (fetchedTags.isNotEmpty || g != null)
         _Section(title: 'Tags', child: _Tags(group: g, fetched: fetchedTags)),
       if (g != null && showsVersionStats(g, ref.watch(userDataProvider.select((u) => u.versionStats[g.baseKey]))))
