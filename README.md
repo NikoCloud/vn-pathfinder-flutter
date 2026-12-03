@@ -123,6 +123,7 @@ Updates come from the Feed, which reads all three sites, and from F95Zone's vers
 - If an extraction fails, Archive tells you why
 - Run several extractions at once (**Settings → Archives**)
 - Extracted games are named from the best of the archive's name and the folder inside it
+- An extraction always ends as one game folder: extra folder levels are lifted out, readmes stay with the game, junk files are dropped, and an archive inside an archive is extracted too
 - **Clean Up** lists the archives whose version is already in your library, with the space they'd free, so you can delete the ones you pick
 - Delete a game's archives from its right-click menu
 - Archive only ever deletes archive files, never a folder, so an installed game is never removed from here
@@ -169,7 +170,7 @@ Updates come from the Feed, which reads all three sites, and from F95Zone's vers
 
 - Windows 10 or 11, 64-bit (developed and tested on Windows 11)
 - [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) for forum logins and fetching (included with Windows 11)
-- [7-Zip](https://www.7-zip.org/) to extract RAR and 7z archives
+- [7-Zip](https://www.7-zip.org/) to extract RAR and 7z archives, and ZIPs with a password
 
 ## Install
 

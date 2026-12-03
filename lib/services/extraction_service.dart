@@ -87,6 +87,8 @@ class ExtractionJob {
         finish('The extraction stopped unexpectedly.');
       } else if (message == _workerCancelled) {
         finish(const ExtractionCancelled());
+      } else if (message == _workerEncrypted) {
+        finish(const ExtractionNeedsPassword());
       } else {
         finish(message.toString());
       }
@@ -176,6 +178,7 @@ class ExtractionNeedsPassword implements Exception {
 }
 
 const _workerCancelled = 'worker cancelled';
+const _workerEncrypted = 'worker encrypted';
 const _unreadable = "This archive is incomplete or damaged, so it can't be unpacked.";
 
 /// How much compressed data is unpacked at a time.
@@ -217,7 +220,14 @@ void _zipWorker((String, String, String, SendPort) args) {
   final (archivePath, destDir, cancelMarker, port) = args;
   final input = InputFileStream(archivePath);
   try {
-    final files = ZipDecoder().decodeStream(input).files.where((f) => f.isFile).toList();
+    final decoder = ZipDecoder();
+    final files = decoder.decodeStream(input).files.where((f) => f.isFile).toList();
+    // Without its password an encrypted ZIP would unpack to scrambled files.
+    // The caller hands it to 7-Zip, which asks for the password.
+    if (decoder.directory.fileHeaders.any((h) => h.generalPurposeBitFlag & 1 != 0)) {
+      port.send(_workerEncrypted);
+      return;
+    }
     if (files.isEmpty) throw _unreadable;
     final total = files.fold<int>(0, (sum, f) => sum + f.size);
     final clock = Stopwatch()..start();

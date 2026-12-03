@@ -8,6 +8,8 @@ Downloads are on the [Releases](https://github.com/NikoCloud/vn-pathfinder-flutt
 
 ### Bug fixes
 
+- **Extracted games could end up a folder or two too deep, or not extracted at all.** An archive that held one folder plus a readme, or a folder inside a folder, left the game below an extra folder level. An archive holding another archive (a game's ZIP packed again, often behind a password) gave you a folder with the inner archive still in it. Now the extra folders are lifted out, readmes and links beside them are kept inside the game's folder, junk like `__MACOSX`, `Thumbs.db` and `desktop.ini` is dropped, and an archive inside an archive is extracted in the same step and then removed. If the outer archive had a password, the same one is tried on the inner one before you're asked. ([#68](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/68))
+- **ZIP files with a password unpacked to scrambled files.** The app's own ZIP extractor ignored the password, so it wrote locked files out unreadable. It now notices the lock and hands the ZIP to 7-Zip, which asks you for the password like a RAR does. Without 7-Zip installed, Archive says the ZIP needs it. ([#68](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/68))
 - **Password-protected RAR files stayed at 0% forever.** 7-Zip stopped to ask for the password, but the question never reached you, so the extraction neither finished nor failed. Archive now asks for the password itself (uploaders usually post it in the thread, next to the download link), asks again after a wrong one, and marks the archive "Needs a password" if you cancel. ([#67](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/67))
 
 ## 2.0.0-beta.3.2 - 2026-12-02

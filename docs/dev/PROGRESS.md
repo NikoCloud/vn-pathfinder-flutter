@@ -803,7 +803,7 @@ The app was rebuilt around the Midnight Edition design. Older sections above des
 
 - `lib/services/archive_cards.dart`. A card is `<library>\.vnpf-archives\<id>\`, holding `archive.json` (file name, version, name hint) and a normal `.vnpf`. It's laid out like a game folder so `saveGameMetadata` and `downloadImages` work on it unchanged.
 - `ArchiveCardDraft.build` is filled by the Get sheet from the Feed row and the thread, with the thread winning. `DownloadsNotifier._saveCard` writes it when the download starts and fetches the images. An interrupted download removes it. Extras links get no card.
-- `_placeExtracted` names the folder from `ArchiveCard.extractName` when there is one, then `moveInto` renames the `.vnpf` into the game. `nameHint` is the group's `displayName`, so an update joins the game it belongs to.
+- An extraction names the folder from `ArchiveCard.extractName` when there is one, then `moveInto` renames the `.vnpf` into the game. `nameHint` is the group's `displayName`, so an update joins the game it belongs to.
 - The link is by file name. A renamed file becomes a plain row until Assign relinks it.
 - `gameForArchive` finds the game: the extraction log first, then the matching key. `archiveIsInstalled` needs the same version string.
 
@@ -832,6 +832,16 @@ Compared against `vn_pathfinder.py` in the 1.0 repo.
 - `_discardPartial` removes what a stopped download left and rescans. Partial files are never kept, because nothing can resume them yet.
 - A download has its final name from the first byte, so `downloadingPathsProvider` keeps it out of Archive until it's finished.
 - Chromium retries a dropped download 5 times, and each try fires `DownloadStarting`. Measured with a local server that hangs up: with validators and byte ranges it resumes with `Range`, and without them it asks for the whole file again. The plugin now treats a known address as the same download (see `third_party/webview_windows/PATCHES.md`) and the dock shows the try number. Earlier operations stay alive in `earlier_tries_` until the download ends, because releasing one silenced the events of the next try.
+
+### Extraction placement (#68)
+
+- `lib/services/extraction_placement.dart`. `extractAndPlace` makes a `.vnp-extract-…` staging folder beside the archive, calls the screen's `_unpack` (ZIP in the app, RAR/7z and locked ZIPs with 7-Zip, password prompts), and places the result. Every staging folder is removed in `finally`, so a failure or cancel leaves nothing.
+- `planPlacement` lifts a lone folder while the only other entries are side files (`.txt .md .nfo .url .rtf .pdf`) or junk, and the level isn't a game by `detectEngine`, at most 4 levels. Programs, DLLs and pages aren't side files, so `Game.exe` + `Game_Data/` is never unwrapped; a lone `game/` with scripts is a Ren'Py game by `detectEngine`, so a patch keeps its structure.
+- `innerArchiveOf`: when the game folder holds one `.zip/.rar/.7z` and nothing but side files and junk, it's unpacked into a second staging folder (2 levels at most). Side files from each level are carried along. The name hint is the innermost lifted folder, else the inner archive's name.
+- `_unpack` keeps the passwords that opened earlier levels and tries them first on an inner archive. The ZIP worker reports an encrypted entry (general purpose flag bit 0) instead of writing scrambled data, and `_unpack` moves on to 7-Zip.
+- `chooseTarget` reuses the folder this archive went to before (extracting again merges, replacing files and removing none), and gives any other taken name `-dupN`. On a fresh folder, a side file whose name the game already uses becomes `name (2).ext`.
+- The library search goes `maxSearchDepth` levels down, so a game left one level deep was still found, but an unknown-engine game counts only at level 0 (`allowOther`), so lifting matters for those.
+- `test/extraction_placement_test.dart` covers the eight layouts in the issue plus a Unity game, a patch, a failed unpack and a locked ZIP. The 7-Zip cases are skipped without 7-Zip.
 
 ### Alpha 2 round (issues #1 to #4, #8 to #10)
 

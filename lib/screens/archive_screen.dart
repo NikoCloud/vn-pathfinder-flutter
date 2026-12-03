@@ -14,6 +14,7 @@ import '../providers/settings_provider.dart';
 import '../providers/notification_provider.dart';
 import '../services/archive_cards.dart';
 import '../services/extraction_log.dart';
+import '../services/extraction_placement.dart';
 import '../services/extraction_service.dart';
 import '../services/scanner_service.dart' show planExtractFolderName;
 import '../utils/formatters.dart';
@@ -671,13 +672,20 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
     }
 
     try {
-      if (item.type == ArchiveType.zip) {
-        await _extractZip(item, job, onProgress);
-      } else if (item.type.needs7Zip) {
-        await _extract7Zip(item, job, onProgress);
-      } else {
-        throw 'Extraction not supported for ${item.type.label} files.';
-      }
+      if (!item.type.canExtract) throw 'Extraction not supported for ${item.type.label} files.';
+      final card = _cardFor(item);
+      final passwords = <String>[];
+      final target = await extractAndPlace(
+        item.archivePath.path,
+        unpack: (archive, dest) => _unpack(archive, dest, job, onProgress, passwords),
+        nameFor: (inner) => card?.extractName ?? _planName(item, inner),
+        previous: _extractedDirPath(item),
+      );
+      ExtractionLog.record(item.archivePath.path, target);
+      card?.moveInto(Directory(target));
+      ref.read(archiveCardsEpochProvider.notifier).update((n) => n + 1);
+      debugPrint('Extracted ${item.name} → ${p.basename(target)}');
+      if (ref.read(settingsProvider).deleteAfterExtract) await item.archivePath.delete();
       exNotifier.state = {
         ...exNotifier.state,
         key: const _ExState(status: _ExStatus.done, progress: 1.0),
@@ -705,49 +713,61 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
     }
   }
 
-  Future<void> _extractZip(
-      ArchiveItem item, ExtractionJob job, void Function(ExtractionProgress) onProgress) async {
-    final staging = _stagingDir(item);
-    try {
-      await job.extractZip(item.archivePath.path, staging.path, onProgress);
-    } catch (_) {
-      await compute(_deleteDir, staging.path);
-      rethrow;
+  /// Unpacks [archive] into the empty folder [dest]: ZIPs in the app, RAR and
+  /// 7z with 7-Zip, and ZIPs with a password with 7-Zip too. An encrypted
+  /// archive asks for its password, again after a wrong one, until it opens
+  /// or the user gives up (#67). A password that opened an earlier level of
+  /// the same download ([passwords]) is tried first: an archive inside an
+  /// archive usually has the same one.
+  Future<void> _unpack(String archive, String dest, ExtractionJob job,
+      void Function(ExtractionProgress) onProgress, List<String> passwords) async {
+    final type = ArchiveTypeExt.fromExtension(p.extension(archive));
+    if (type == ArchiveType.zip) {
+      try {
+        await job.extractZip(archive, dest, onProgress);
+        return;
+      } on ExtractionNeedsPassword {
+        await _emptyDir(dest);
+      }
+    } else if (!type.needs7Zip) {
+      throw 'Extraction not supported for ${type.label} files.';
     }
-    await _placeExtracted(item, staging);
-    if (ref.read(settingsProvider).deleteAfterExtract) await item.archivePath.delete();
+    final sevenZip = _findSevenZip();
+    if (sevenZip == null) {
+      throw type == ArchiveType.zip
+          ? 'This ZIP has a password. Install 7-Zip to extract it.'
+          : '7-Zip not found. Install 7-Zip to extract RAR and 7z archives.';
+    }
+    final known = [...passwords.reversed];
+    var password = known.isEmpty ? '' : known.removeAt(0);
+    var typed = false;
+    while (true) {
+      try {
+        await job.extractWith7Zip(sevenZip, archive, dest, onProgress, password: password);
+        if (password.isNotEmpty && !passwords.contains(password)) passwords.add(password);
+        return;
+      } on ExtractionNeedsPassword catch (e) {
+        await _emptyDir(dest);
+        if (known.isNotEmpty) {
+          password = known.removeAt(0);
+          continue;
+        }
+        final answer = mounted ? await _askPassword(p.basename(archive), wrong: e.wrong && typed) : null;
+        if (answer == null) throw 'Needs a password. Extract it again to enter one.';
+        password = answer;
+        typed = true;
+      }
+    }
   }
 
-  Future<void> _extract7Zip(
-      ArchiveItem item, ExtractionJob job, void Function(ExtractionProgress) onProgress) async {
-    final sevenZip = _findSevenZip();
-    if (sevenZip == null) throw '7-Zip not found. Install 7-Zip to extract RAR and 7z archives.';
-
-    // An encrypted archive asks for its password, again after a wrong one,
-    // until it opens or the user gives up (#67).
-    var password = '';
-    while (true) {
-      final staging = _stagingDir(item);
-      try {
-        await job.extractWith7Zip(sevenZip, item.archivePath.path, staging.path, onProgress, password: password);
-      } on ExtractionNeedsPassword catch (e) {
-        await compute(_deleteDir, staging.path);
-        final typed = mounted ? await _askPassword(item, wrong: e.wrong) : null;
-        if (typed == null) throw 'Needs a password. Extract it again to enter one.';
-        password = typed;
-        continue;
-      } catch (_) {
-        await compute(_deleteDir, staging.path);
-        rethrow;
-      }
-      await _placeExtracted(item, staging);
-      break;
-    }
-    if (ref.read(settingsProvider).deleteAfterExtract) await item.archivePath.delete();
+  /// Clears a staging folder for another try.
+  Future<void> _emptyDir(String path) async {
+    await compute(_deleteDir, path);
+    Directory(path).createSync(recursive: true);
   }
 
   /// Asks for an archive's password. Null if the user cancels.
-  Future<String?> _askPassword(ArchiveItem item, {required bool wrong}) {
+  Future<String?> _askPassword(String name, {required bool wrong}) {
     final controller = TextEditingController();
     return showDialog<String>(
       context: context,
@@ -767,8 +787,8 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
               children: [
                 Text(
                   wrong
-                      ? "That password didn't open ${item.name}. Try again."
-                      : '${item.name} is locked. Uploaders usually give the password in the thread, next to the download link.',
+                      ? "That password didn't open $name. Try again."
+                      : '$name is locked. Uploaders usually give the password in the thread, next to the download link.',
                   style: AppText.body(color: AppColors.textSecondary),
                 ),
                 const SizedBox(height: 12),
@@ -785,69 +805,30 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
     );
   }
 
-  /// A fresh hidden folder next to the archive (same drive, so the result can
-  /// be moved into place with a rename). The library scan skips dot-folders.
-  Directory _stagingDir(ArchiveItem item) {
-    final dir = Directory(p.join(p.dirname(item.archivePath.path),
-        '.vnp-extract-${DateTime.now().microsecondsSinceEpoch}'));
-    dir.createSync(recursive: true);
-    return dir;
+  /// The archive card saved with [item], if any (it can name the folder).
+  ArchiveCard? _cardFor(ArchiveItem item) {
+    final library = libraryRootFor(ref.read(libraryDirsProvider), item.archivePath.path);
+    return library.isEmpty
+        ? null
+        : ArchiveCards.all(library).where((c) => c.fileName == item.name).firstOrNull;
   }
 
-  /// Moves an extraction out of [staging] into the library, named by
-  /// planExtractFolderName from the archive's name and the single folder
-  /// inside it — which is flattened, so the game sits directly in the library
-  /// folder where the scanner recognises it. Re-extracting an archive merges
-  /// into the folder it went to before; any other existing folder is left
-  /// alone and the new one gets a "-dupN" suffix.
-  Future<void> _placeExtracted(ArchiveItem item, Directory staging) async {
-    final entries = staging
-        .listSync()
-        .where((e) => p.basename(e.path) != '__MACOSX')
-        .toList();
-    final singleRoot =
-        entries.length == 1 && entries.first is Directory ? entries.first as Directory : null;
-    final content = singleRoot ?? staging;
-
+  /// The game folder's name, from the archive's name and [inner]: the folder
+  /// lifted out of it, or the archive inside it (#68).
+  String _planName(ArchiveItem item, String? inner) {
     final libraryKeys = ref
         .read(libraryProvider)
         .groups
         .where((g) => g.versions.isNotEmpty)
         .map((g) => g.baseKey)
         .toSet();
-    final library = libraryRootFor(ref.read(libraryDirsProvider), item.archivePath.path);
-    final card = library.isEmpty
-        ? null
-        : ArchiveCards.all(library).where((c) => c.fileName == item.name).firstOrNull;
-    final name = card?.extractName ??
-        planExtractFolderName(
-          archiveStem: p.basenameWithoutExtension(item.archivePath.path),
-          innerFolder: singleRoot == null ? null : p.basename(singleRoot.path),
-          libraryKeys: libraryKeys,
-        );
-
-    final parent = staging.parent.path;
-    var target = p.join(parent, name);
-    final previous = _extractedDirPath(item);
-    if (Directory(target).existsSync() && target != previous) {
-      var n = 2;
-      while (Directory(p.join(parent, '$name-dup$n')).existsSync()) {
-        n++;
-      }
-      target = p.join(parent, '$name-dup$n');
-    }
-
-    if (Directory(target).existsSync()) {
-      await compute(_mergeInto, (content.path, target));
-    } else {
-      await content.rename(target);
-    }
-    if (staging.existsSync()) await compute(_deleteDir, staging.path);
-    ExtractionLog.record(item.archivePath.path, target);
-    card?.moveInto(Directory(target));
-    ref.read(archiveCardsEpochProvider.notifier).update((n) => n + 1);
-    debugPrint('Extracted ${p.basename(item.archivePath.path)} → $name');
+    return planExtractFolderName(
+      archiveStem: p.basenameWithoutExtension(item.archivePath.path),
+      innerFolder: inner,
+      libraryKeys: libraryKeys,
+    );
   }
+
 
   // ═══════════════════════════════════════════════════════════════════
   // DELETION
@@ -1022,19 +1003,6 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
   }
 
   // ── Background isolate helpers ──────────────────────────────────
-
-  /// Moves every file under `from` into `to`, keeping relative paths and
-  /// replacing files that already exist (same drive, so these are renames).
-  static Future<void> _mergeInto((String, String) args) async {
-    final (from, to) = args;
-    for (final f in Directory(from).listSync(recursive: true).whereType<File>()) {
-      final dest = File(p.join(to, p.relative(f.path, from: from)));
-      dest.parent.createSync(recursive: true);
-      if (dest.existsSync()) dest.deleteSync();
-      f.renameSync(dest.path);
-    }
-  }
-
 
   /// Only for the app's own staging folders (`.vnp-extract-…`), never for a
   /// game or an extracted folder.
