@@ -30,6 +30,9 @@
   #bar { display: flex; gap: 6px; padding: 6px; padding-left: max(6px, env(safe-area-inset-left)); padding-right: max(6px, env(safe-area-inset-right)); padding-bottom: max(6px, env(safe-area-inset-bottom)); background: #111; overflow-x: auto; }
   #bar button { flex: 0 0 auto; background: #222; color: #eee; border: 1px solid #333; border-radius: 8px; padding: 10px 12px; font: inherit; }
   #bar button.on { background: #3a5; border-color: #3a5; color: #000; }
+  /* The pass-through keyboard: an input the phone's keyboard types into,
+     kept out of sight. */
+  #kb { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; }
   #stats { position: absolute; top: max(6px, env(safe-area-inset-top)); left: max(6px, env(safe-area-inset-left)); background: #000a; padding: 4px 8px; border-radius: 6px; font: 12px ui-monospace, monospace; white-space: pre; pointer-events: none; }
   #status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; pointer-events: none; }
 </style>
@@ -41,6 +44,7 @@
     <div id="stage">
       <video id="v" autoplay playsinline muted></video>
     <audio id="a" autoplay></audio>
+    <input id="kb" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="enter" aria-label="Keyboard to the PC">
       <div id="status">Connecting…</div>
       <div id="stats"></div>
     </div>
@@ -56,7 +60,7 @@
     </div>
     <div class="group" id="groupR">
     <button data-key="menu" title="Right click: game menu">Menu</button>
-    <button data-key="type" title="Type text">Type</button>
+    <button id="kbBtn" title="Keyboard: every key goes straight to the PC">Keyboard</button>
     <button data-tap="13" title="Enter">Enter</button>
     <button data-key="stats">Stats</button>
     <button data-key="full">Full screen</button>
@@ -146,17 +150,62 @@ for (const b of document.querySelectorAll('#bar button')) {
 }
 document.querySelector('[data-key=back]').onclick = () => send({ t: 'wheel', x: 0.5, y: 0.5, dy: 1 });
 document.querySelector('[data-key=menu]').onclick = () => send({ t: 'right', x: 0.5, y: 0.5 });
-document.querySelector('[data-key=type]').onclick = () => {
-  const s = prompt('Text to type into the game');
-  if (s) send({ t: 'text', s });
+// Pass-through keyboard. Phone keyboards rarely report single keys (Android
+// sends "unidentified" while it composes words), so the page watches what the
+// hidden input holds and sends the difference: new text as typed, removed
+// characters as Backspace. Two spaces sit in it so Backspace always has
+// something to delete.
+const kb = document.getElementById('kb');
+const kbBtn = document.getElementById('kbBtn');
+const PAD = '  ';
+let kbPrev = PAD;
+function tapKey(vk) { send({ t: 'key', vk, down: true }); send({ t: 'key', vk, down: false }); }
+function kbReset() { kb.value = PAD; kbPrev = PAD; try { kb.setSelectionRange(PAD.length, PAD.length); } catch (_) {} }
+kb.addEventListener('input', () => {
+  const now = kb.value;
+  let i = 0;
+  while (i < kbPrev.length && i < now.length && kbPrev[i] === now[i]) i++;
+  for (let k = 0; k < kbPrev.length - i; k++) tapKey(8);
+  const added = now.slice(i);
+  if (added) send({ t: 'text', s: added });
+  kbPrev = now;
+  if (now.length < PAD.length || now.length > 200) kbReset();
+});
+// Keys that change nothing in the input still go through.
+const KEYS = { Enter: 13, Escape: 27, Tab: 9, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Delete: 46, Home: 36, End: 35, PageUp: 33, PageDown: 34 };
+kb.addEventListener('keydown', e => {
+  if (KEYS[e.key]) { e.preventDefault(); tapKey(KEYS[e.key]); }
+});
+kb.addEventListener('focus', () => kbBtn.classList.add('on'));
+kb.addEventListener('blur', () => kbBtn.classList.remove('on'));
+kbBtn.addEventListener('pointerdown', e => e.preventDefault()); // keep focus where it is
+kbBtn.onclick = () => {
+  if (document.activeElement === kb) kb.blur();
+  else { kbReset(); kb.focus(); }
 };
 document.querySelector('[data-key=stats]').onclick = () => {
   statsEl.style.display = statsEl.style.display === 'none' ? '' : 'none';
 };
-document.querySelector('[data-key=full]').onclick = () => {
+// Full screen stays on once asked for: the phone drops it for the keyboard,
+// a dialog or a turn of the screen, and the next touch puts it back.
+const fullBtn = document.querySelector('[data-key=full]');
+let wantFull = false;
+const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+function enterFull() {
   const el = document.documentElement;
-  (el.requestFullscreen || el.webkitRequestFullscreen || (() => {})).call(el);
+  const go = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (go) { try { const p = go.call(el, { navigationUI: 'hide' }); if (p && p.catch) p.catch(() => {}); } catch (_) {} }
+}
+fullBtn.onclick = () => {
+  if (isFull()) { wantFull = false; (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
+  else { wantFull = true; enterFull(); }
 };
+addEventListener('pointerdown', e => {
+  if (wantFull && !isFull() && e.target !== fullBtn) enterFull();
+}, { capture: true });
+const showFull = () => fullBtn.classList.toggle('on', isFull());
+document.addEventListener('fullscreenchange', showFull);
+document.addEventListener('webkitfullscreenchange', showFull);
 
 // Layout: whichever placement leaves the bigger picture. A bar under it costs
 // height, side rails cost width; the letterboxing decides which is free.

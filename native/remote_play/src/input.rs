@@ -11,7 +11,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP,
     KEYEVENTF_UNICODE, MOUSE_EVENT_FLAGS, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
     MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_WHEEL, MOUSEINPUT, SendInput,
-    MAPVK_VK_TO_VSC, MapVirtualKeyW, VIRTUAL_KEY, VK_MENU,
+    GetKeyState, MAPVK_VK_TO_VSC, MapVirtualKeyW, VIRTUAL_KEY, VK_CAPITAL, VK_RETURN, VK_SHIFT,
+    VkKeyScanW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GA_ROOT, GetAncestor, GetForegroundWindow, GetWindowRect, IsIconic, SW_RESTORE, SetCursorPos,
@@ -61,15 +62,54 @@ pub fn handle(hwnd: isize, data: &[u8]) {
             // Games built on SDL (Ren'Py among them) read the scan code, not the
             // virtual key, so a key sent without one arrives as "unknown".
             let scan = unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) } as u16;
-            send(&[key(VIRTUAL_KEY(vk), scan, flags)]);
+            paced(key(VIRTUAL_KEY(vk), scan, flags));
         }
-        Msg::Text { s } => {
-            let mut inputs = Vec::new();
-            for unit in s.encode_utf16() {
-                inputs.push(key(VIRTUAL_KEY(0), unit, KEYEVENTF_UNICODE));
-                inputs.push(key(VIRTUAL_KEY(0), unit, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP));
+        Msg::Text { s } => type_text(&s),
+    }
+}
+
+/// Sends one key event, then gives the window a moment. Programs that read
+/// the keyboard through Windows' text framework (Windows 11 Notepad, Flutter
+/// apps such as VN Pathfinder) look at the key state late, so a burst loses
+/// Shift and merges or drops keys. 8 ms still allows about 60 keys a second.
+fn paced(input: INPUT) {
+    send(&[input]);
+    std::thread::sleep(std::time::Duration::from_millis(8));
+}
+
+/// Types text. Characters with a key on the PC's keyboard layout go as real
+/// key presses (Shift added when needed), which is what games expect. The rest
+/// go as Unicode characters. Everything is paced: a Unicode key event's
+/// character is read when the window handles it, so a busy window given
+/// several at once shows the last one several times.
+fn type_text(s: &str) {
+    let caps = unsafe { GetKeyState(VK_CAPITAL.0 as i32) } & 1 != 0;
+    for ch in s.chars() {
+        let mut units = [0u16; 2];
+        let units = ch.encode_utf16(&mut units);
+        let scanned = if ch == '\n' { VK_RETURN.0 as i16 } else if units.len() == 1 { unsafe { VkKeyScanW(units[0]) } } else { -1 };
+        let (vk, mods) = ((scanned & 0xff) as u16, ((scanned >> 8) & 0xff) as u8);
+        // Only plain or Shift keys; Ctrl/Alt combinations (AltGr) go as Unicode.
+        if scanned != -1 && mods & !1 == 0 {
+            let mut shift = mods & 1 != 0;
+            if caps && (0x41..=0x5A).contains(&vk) {
+                shift = !shift; // Caps Lock on the PC flips letters
             }
-            send(&inputs);
+            let scan = unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) } as u16;
+            let shift_scan = unsafe { MapVirtualKeyW(VK_SHIFT.0 as u32, MAPVK_VK_TO_VSC) } as u16;
+            if shift {
+                paced(key(VK_SHIFT, shift_scan, KEYBD_EVENT_FLAGS(0)));
+            }
+            paced(key(VIRTUAL_KEY(vk), scan, KEYBD_EVENT_FLAGS(0)));
+            paced(key(VIRTUAL_KEY(vk), scan, KEYEVENTF_KEYUP));
+            if shift {
+                paced(key(VK_SHIFT, shift_scan, KEYEVENTF_KEYUP));
+            }
+        } else {
+            for &unit in units.iter() {
+                paced(key(VIRTUAL_KEY(0), unit, KEYEVENTF_UNICODE));
+                paced(key(VIRTUAL_KEY(0), unit, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP));
+            }
         }
     }
 }
@@ -112,7 +152,10 @@ fn point_at(hwnd: HWND, x: f64, y: f64) -> bool {
 }
 
 /// Puts the game in front. Windows only lets a background program do that
-/// right after it sent input, so tap Alt first (the usual workaround).
+/// right after it sent input, so send a key that means nothing first.
+/// Key code 0xE8: unassigned.
+const VK_UNASSIGNED: VIRTUAL_KEY = VIRTUAL_KEY(0xE8);
+
 fn focus(hwnd: HWND) -> bool {
     unsafe {
         if GetForegroundWindow() == hwnd {
@@ -121,7 +164,10 @@ fn focus(hwnd: HWND) -> bool {
         if IsIconic(hwnd).as_bool() {
             let _ = ShowWindow(hwnd, SW_RESTORE);
         }
-        send(&[key(VK_MENU, 0, KEYBD_EVENT_FLAGS(0)), key(VK_MENU, 0, KEYEVENTF_KEYUP)]);
+        // Any injected input counts, so use a key code Windows leaves
+        // unassigned. Alt (the usual trick) opens the window's menu bar, and
+        // the keys after it then act as menu shortcuts.
+        send(&[key(VK_UNASSIGNED, 0, KEYBD_EVENT_FLAGS(0)), key(VK_UNASSIGNED, 0, KEYEVENTF_KEYUP)]);
         let _ = SetForegroundWindow(hwnd);
         std::thread::sleep(std::time::Duration::from_millis(40));
         GetForegroundWindow() == hwnd
