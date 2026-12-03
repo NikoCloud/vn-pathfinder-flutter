@@ -8,7 +8,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
@@ -66,6 +66,8 @@ pub struct Director {
     start: Instant,
     /// The window on screen, which input goes to (0 when none).
     pub hwnd: Arc<AtomicIsize>,
+    /// The app's process, whose sound (and its games') is captured (0 when closed).
+    pub home_pid: Arc<AtomicU32>,
     /// Every viewer's input channel, for sending the state back.
     pub channels: Mutex<Vec<Arc<Mutex<Option<DataChannel>>>>>,
 }
@@ -90,6 +92,7 @@ impl Director {
             last,
             start,
             hwnd: Arc::new(AtomicIsize::new(0)),
+            home_pid: Arc::new(AtomicU32::new(0)),
             channels: Mutex::new(Vec::new()),
         }
     }
@@ -136,6 +139,7 @@ impl Director {
         if home_pid != inner.home_pid {
             inner.started.clear();
             inner.home_pid = home_pid;
+            self.home_pid.store(home_pid, Ordering::Relaxed);
         }
         if home_pid != 0 {
             let alive: HashSet<u32> = procs.keys().copied().collect();

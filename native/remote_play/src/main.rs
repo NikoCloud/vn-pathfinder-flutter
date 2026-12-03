@@ -12,6 +12,7 @@
 //!             (the page's ?codec= decides, since the offer order wins)
 //!   RP_FPS    frame rate cap, default 15
 
+mod audio;
 mod capture;
 mod director;
 mod input;
@@ -39,6 +40,9 @@ use libwebrtc::stats::RtcStats;
 use libwebrtc::session_description::{SdpType, SessionDescription};
 use libwebrtc::video_source::VideoResolution;
 use libwebrtc::video_source::native::NativeVideoSource;
+use libwebrtc::audio_source::AudioSourceOptions;
+use libwebrtc::audio_source::native::NativeAudioSource;
+use libwebrtc::audio_track::RtcAudioTrack;
 use libwebrtc::video_track::RtcVideoTrack;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -53,6 +57,7 @@ const PAGE: &str = include_str!("page.html");
 struct App {
     factory: PeerConnectionFactory,
     track: RtcVideoTrack,
+    audio: RtcAudioTrack,
     director: Arc<director::Director>,
     commands: Mutex<mpsc::Sender<director::Cmd>>,
     /// Connections and their input channels, kept alive while open.
@@ -126,7 +131,12 @@ async fn main() -> anyhow::Result<()> {
 
     let factory = PeerConnectionFactory::default();
     let track = factory.create_video_track("game", source);
-    let app = Arc::new(App { factory, track, director, commands: Mutex::new(tx), peers: Mutex::new(Vec::new()) });
+    // Game sound as it is: no voice processing.
+    let options = AudioSourceOptions { echo_cancellation: false, noise_suppression: false, auto_gain_control: false };
+    let sound = NativeAudioSource::new(options, audio::RATE, audio::CHANNELS, 100);
+    audio::spawn(sound.clone(), director.home_pid.clone(), tokio::runtime::Handle::current());
+    let audio = factory.create_audio_track("sound", sound);
+    let app = Arc::new(App { factory, track, audio, director, commands: Mutex::new(tx), peers: Mutex::new(Vec::new()) });
 
     // Capture rate once a second, and drop closed connections.
     {
@@ -247,6 +257,7 @@ async fn answer(app: &App, offer: Offer) -> anyhow::Result<String> {
     pc.set_remote_description(SessionDescription::parse(&offer.sdp, SdpType::Offer)?).await?;
 
     let sender = pc.add_track(MediaStreamTrack::Video(app.track.clone()), &["game"])?;
+    pc.add_track(MediaStreamTrack::Audio(app.audio.clone()), &["game"])?;
     prefer_codec(app, &pc);
     // Keep text sharp: drop frame rate before resolution when the network dips,
     // and cap the frame rate so spare capacity goes to picture quality.

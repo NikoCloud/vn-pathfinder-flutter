@@ -88,6 +88,10 @@ function toFraction(clientX, clientY) {
   return { x, y };
 }
 
+// Browsers only allow sound after the viewer touches the page, so the video
+// starts muted and the first touch turns the sound on.
+addEventListener('pointerdown', () => { if (video.muted) { video.muted = false; video.play().catch(() => {}); } }, { capture: true });
+
 // Gestures: tap = click, long press = right click (menu), vertical drag = wheel.
 let press = null;
 stage.addEventListener('pointerdown', e => {
@@ -226,6 +230,7 @@ async function connect() {
   statusEl.textContent = 'Connecting…';
   pc = new RTCPeerConnection();
   const transceiver = pc.addTransceiver('video', { direction: 'recvonly' });
+  pc.addTransceiver('audio', { direction: 'recvonly' });
   // The codec used is the first one in this page's offer that the PC can
   // encode, so put the wanted one first (?codec=vp8|vp9|av1|h264, default vp9).
   const want = ('video/' + (new URLSearchParams(location.search).get('codec') || 'vp9')).toUpperCase();
@@ -238,7 +243,8 @@ async function connect() {
   dc.onopen = sendHello;
   dc.onmessage = e => { try { const m = JSON.parse(e.data); if (m.t === 'state') onState(m); } catch (_) {} };
   pc.ontrack = e => {
-    video.srcObject = e.streams[0] || new MediaStream([e.track]);
+    if (!video.srcObject) video.srcObject = e.streams[0] || new MediaStream();
+    if (!e.streams[0]) video.srcObject.addTrack(e.track);
     video.play().catch(() => {});
   };
   pc.onconnectionstatechange = () => {
@@ -251,7 +257,10 @@ async function connect() {
     } else statusEl.textContent = s + '…';
   };
   try {
-    await pc.setLocalDescription(await pc.createOffer());
+    // Ask for stereo Opus at music quality (browsers offer mono speech by default).
+    const offer = await pc.createOffer();
+    offer.sdp = offer.sdp.replace(/(a=fmtp:\d+ .*useinbandfec=1)/, '$1;stereo=1;sprop-stereo=1;maxaveragebitrate=128000');
+    await pc.setLocalDescription(offer);
     await waitForGathering(pc, 1500);
     const res = await fetch('/offer', {
       method: 'POST',

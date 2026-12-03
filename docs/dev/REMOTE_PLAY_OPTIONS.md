@@ -258,3 +258,10 @@ The host now streams VN Pathfinder (the window titled "VN Pathfinder" or "VN Pat
 - **The page gets the state from the host** (app, game or nothing) over the input channel. It shows App/Game to switch at any time and Close game, which asks first and then ends the game's processes. Ren'Py's buttons (Back, Skip, Auto, Hide) are hidden while the app is on screen, and Skip's held Ctrl is let go on every switch.
 - **When nothing is streaming** (the app is closed), the picture is dimmed and the page says it's waiting for VN Pathfinder, so a frozen last frame no longer looks live.
 - Checked with a stand-in app window that starts Baking With Chocolate as its child, as the app does: launch followed, switching both ways, Close game ending the game and returning to the app, and the waiting state.
+
+### Sound (2026-12-03)
+
+- **Captured per process tree:** Windows 10 version 2004 and later can capture one process together with the processes it started (`wasapi` crate, MIT, `new_application_loopback_client` with the tree included). The host points it at VN Pathfinder's process, so the app and every game it launches are covered by one capture that never switches, and other programs' sound (music, calls, notifications) stays out.
+- **Sent as stereo Opus at up to 128 kbps** on the same call. Browsers offer mono speech by default, so the page asks for stereo and a music bitrate in its offer. Voice processing (echo cancelling, noise suppression, gain control) is off.
+- **Browsers only play sound after a touch**, so the video starts muted and the first touch anywhere on the page turns sound on.
+- Checked in a browser on the PC: audio and video arrive together, Opus negotiated as two channels. Listening on the phone is the real test. Not done yet: muting the PC's own speakers while streaming.
