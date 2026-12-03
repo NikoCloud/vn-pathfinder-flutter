@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../services/fetch_merge.dart' show tagKey;
 import 'screenshot_gallery.dart';
+import 'read_progress_view.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../models/feed_item.dart';
 import '../../models/game_group.dart';
@@ -169,6 +170,7 @@ class _GameViewState extends ConsumerState<GameView> {
     final selected = _node ?? latest;
     final notes = changes.where((c) => sameVersion(c.version, selected)).firstOrNull?.notes ?? const <String>[];
 
+    final progress = g == null ? null : ref.watch(readProgressProvider(g)).valueOrNull;
     final main = <Widget>[
       if (g != null) ...[
         for (final other in (ref.watch(duplicatesProvider)[g.baseKey] ?? const <GameGroup>[]).take(1))
@@ -206,6 +208,7 @@ class _GameViewState extends ConsumerState<GameView> {
       if (g != null && (ref.watch(gameScreenshotsProvider(g)).valueOrNull?.isNotEmpty ?? false)) GameScreenshots(group: g),
       if (fetchedTags.isNotEmpty || g != null)
         _Section(title: 'Tags', child: _Tags(group: g, fetched: fetchedTags)),
+      if (g != null && progress != null) _Section(title: 'Your progress', child: ReadProgressView(group: g, progress: progress)),
       if (g != null && showsVersionStats(g, ref.watch(userDataProvider.select((u) => u.versionStats[g.baseKey]))))
         _Section(title: "What's in it", child: VersionStatsView(group: g)),
       if (g != null && (ref.watch(keptDownloadsProvider(g.baseKey)).valueOrNull?.isNotEmpty ?? false))
