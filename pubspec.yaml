@@ -12,29 +12,15 @@ dependencies:
 
   # State management
   flutter_riverpod: ^2.6.1
-  riverpod_annotation: ^2.6.1
-
-  # Routing
-  go_router: ^14.8.1
 
   # Window management (custom chrome, always-on-top, etc.)
   window_manager: ^0.4.3
-
-  # File picking (library directory, exe override, custom art)
-  file_picker: ^8.3.7
-
-  # JSON serialisation
-  json_annotation: ^4.9.0
 
   # Path utilities
   path: ^1.9.1
 
   # Native calls on Windows (free space per library drive)
   ffi: ^2.1.0
-  path_provider: ^2.1.5
-
-  # Image loading & caching
-  cached_network_image: ^3.4.1
 
   # HTTP client (metadata scraping)
   http: ^1.3.0
@@ -53,9 +39,6 @@ dependencies:
   # Archive extraction (zip)
   archive: ^4.0.4
 
-  # Shared preferences (lightweight settings that don't need full JSON)
-  shared_preferences: ^2.3.5
-
   # Intl (date formatting)
   intl: ^0.20.2
 
@@ -65,21 +48,15 @@ dependencies:
   # Crypto (file hashing for dedup, if needed)
   crypto: ^3.0.6
 
-  # Equatable (value equality on models)
-  equatable: ^2.0.7
-
   tray_manager: ^0.5.3
+
+  # File and folder dialogs
   file_selector: ^1.1.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
-  build_runner: ^2.4.15
-  riverpod_generator: ^2.6.5
-  json_serializable: ^6.9.4
-  custom_lint: ^0.7.5
-  riverpod_lint: ^2.6.5
 
 flutter:
   uses-material-design: true

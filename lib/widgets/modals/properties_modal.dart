@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -12,6 +11,7 @@ import '../../providers/library_provider.dart';
 import '../../services/gallery_service.dart';
 import '../../services/scanner_service.dart';
 import '../common/kit.dart' show TapTarget;
+import '../../services/folder_picker.dart';
 
 // ── Entry point ───────────────────────────────────────────────────────────────
 
@@ -594,15 +594,9 @@ class _LaunchPanelState extends ConsumerState<_LaunchPanel> {
   }
 
   Future<void> _pickExe(GameVersion? v) async {
-    final result = await FilePicker.platform.pickFiles(
-      dialogTitle: 'Select executable',
-      type: FileType.custom,
-      allowedExtensions: ['exe'],
-      lockParentWindow: true,
-      initialDirectory: v?.folderPath.path,
-    );
-    if (result != null && result.files.single.path != null) {
-      final path = result.files.single.path!;
+    final picked = await pickFile(label: 'Programs', extensions: ['exe'], initialDirectory: v?.folderPath.path);
+    if (picked != null) {
+      final path = picked;
       if (v != null) {
         final meta = Map<String, dynamic>.from(v.metadata)
           ..['exe_override'] = path;
@@ -1238,14 +1232,9 @@ class _ArtPanel extends ConsumerWidget {
   }
 
   Future<void> _pickArt(BuildContext context, WidgetRef ref) async {
-    final result = await FilePicker.platform.pickFiles(
-      dialogTitle: 'Select cover art',
-      type: FileType.image,
-      lockParentWindow: true,
-    );
-    if (result != null && result.files.single.path != null) {
-      ref.read(userDataProvider.notifier)
-          .setCustomArt(group.baseKey, result.files.single.path!);
+    final picked = await pickFile(label: 'Images', extensions: imageExtensions);
+    if (picked != null) {
+      ref.read(userDataProvider.notifier).setCustomArt(group.baseKey, picked);
     }
   }
 }
@@ -1271,13 +1260,7 @@ class _GalleryEditorState extends ConsumerState<_GalleryEditor> {
   }
 
   Future<void> _add(Directory dir) async {
-    final result = await FilePicker.platform.pickFiles(
-      dialogTitle: 'Add images',
-      type: FileType.image,
-      allowMultiple: true,
-      lockParentWindow: true,
-    );
-    final files = result?.paths.whereType<String>().map(File.new).toList() ?? [];
+    final files = (await pickFiles(label: 'Images', extensions: imageExtensions)).map(File.new).toList();
     if (files.isEmpty) return;
     GalleryService.add(dir, files);
     await _changed();

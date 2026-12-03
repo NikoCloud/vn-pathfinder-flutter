@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'package:file_picker/file_picker.dart';
 import '../../services/folder_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -238,15 +237,10 @@ class _AddGameModalState extends ConsumerState<AddGameModal> {
   }
 
   Future<void> _pickArchive() async {
-    final result = await FilePicker.platform.pickFiles(
-      dialogTitle: 'Select game archive',
-      type: FileType.custom,
-      allowedExtensions: ['zip', 'rar', 'tar', 'gz'],
-      lockParentWindow: true,
-    );
-    if (result == null || result.files.single.path == null) return;
+    final picked = await pickFile(label: 'Game archives', extensions: ['zip', 'rar', 'tar', 'gz']);
+    if (picked == null) return;
 
-    final file = File(result.files.single.path!);
+    final file = File(picked);
     setState(() {
       _selectedFile = file;
       _selectedDir = null;
