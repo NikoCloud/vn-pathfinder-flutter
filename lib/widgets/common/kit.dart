@@ -479,10 +479,15 @@ class VpField extends StatefulWidget {
   final bool autofocus;
   final FocusNode? focusNode;
 
+  /// The text, for a box whose value can also change elsewhere (the Feed's
+  /// search, set from Add link). Without a [controller] only.
+  final String? value;
+
   const VpField({
     super.key,
     required this.hint,
     this.icon,
+    this.value,
     this.controller,
     this.onChanged,
     this.onSubmitted,
@@ -497,7 +502,16 @@ class VpField extends StatefulWidget {
 
 class _VpFieldState extends State<VpField> {
   late final _focus = widget.focusNode ?? FocusNode();
+  late final TextEditingController? _own =
+      widget.controller == null && widget.value != null ? TextEditingController(text: widget.value) : null;
   bool _focused = false;
+
+  @override
+  void didUpdateWidget(VpField old) {
+    super.didUpdateWidget(old);
+    final own = _own, value = widget.value;
+    if (own != null && value != null && value != own.text) own.text = value;
+  }
 
   @override
   void initState() {
@@ -511,6 +525,7 @@ class _VpFieldState extends State<VpField> {
   void dispose() {
     _focus.removeListener(_onFocus);
     if (widget.focusNode == null) _focus.dispose();
+    _own?.dispose();
     super.dispose();
   }
 
@@ -533,7 +548,7 @@ class _VpFieldState extends State<VpField> {
           ],
           Expanded(
             child: TextField(
-              controller: widget.controller,
+              controller: widget.controller ?? _own,
               focusNode: _focus,
               autofocus: widget.autofocus,
               onChanged: widget.onChanged,

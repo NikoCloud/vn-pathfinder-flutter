@@ -376,6 +376,7 @@ class _Shelves extends ConsumerWidget {
           VpField(
             hint: 'Search the Feed',
             icon: Icons.search,
+            value: filter.query,
             width: MediaQuery.sizeOf(context).width < 1100 ? 150 : 220,
             onChanged: (v) => set((f) => f.copyWith(query: v)),
           ),

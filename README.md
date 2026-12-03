@@ -120,6 +120,7 @@ Updates come from the Feed, which reads all three sites, and from F95Zone's vers
 - Browse the ZIP, RAR, RPA and RPY files in your library folders
 - Downloads from the Feed and files that match a game you have show as cards with their art. Anything else is a plain row
 - Extract ZIP, RAR and 7z archives from inside the app, with real speed and time left, and cancel at any point. Files are written as they unpack, so a large game doesn't have to fit in memory
+- **Add link**: paste a download link, a file host page or a game's page; the app reads what it can about the game, you tick what to keep, and the download goes to your library like any other
 - If an extraction fails, Archive tells you why
 - Run several extractions at once (**Settings → Archives**)
 - Extracted games are named from the best of the archive's name and the folder inside it

@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:webview_windows/webview_windows.dart';
 import '../../models/feed_item.dart';
@@ -14,6 +17,9 @@ import '../../models/game_status.dart' show isClearlyNewer;
 import '../../services/update_check_service.dart' show UpdateCheckService;
 import '../../services/archive_cards.dart';
 import '../../services/thread_parser.dart';
+import '../../services/link_details.dart';
+import '../../providers/feed_provider.dart' show siteSearchProvider;
+import '../../providers/shell_provider.dart';
 import '../../services/redirect_guard.dart' show siteOf;
 import '../../theme.dart';
 import '../../utils/formatters.dart';
@@ -34,29 +40,15 @@ Future<void> showGetSheet(
   RawFeedItem? item,
   GameGroup? group,
   String version = '',
+  ThreadSource? thread,
 }) async {
   final notify = ref.read(notificationProvider.notifier);
-  final settings = ref.read(settingsProvider);
-  if (settings.lockdown) {
-    notify.info('Go online to download. Lockdown is on.');
-    return;
-  }
-  if (settings.libraryDir.isEmpty) {
-    notify.info('Choose a library folder in Settings first.');
-    return;
-  }
-  // Downloads go to the first folder. If its drive is unplugged or its
-  // network share is off, say so rather than quietly saving somewhere else.
-  // Asked in the background with a time limit: an offline share would
-  // otherwise freeze the window while Windows waits on it (#62).
-  if (!await FolderReach.exists(settings.libraryDir)) {
-    notify.info("Downloads go to ${settings.libraryDir}, which isn't reachable. "
-        "Connect that drive or turn on the computer it's on, or move another folder to the top in Settings → General.");
-    return;
-  }
-  if (!context.mounted) return;
+  if (!await _readyToDownload(ref) || !context.mounted) return;
 
-  final sources = threadSources(item, group, ref);
+  final sources = [
+    ?thread,
+    for (final s in threadSources(item, group, ref)) if (thread == null || s.source != thread.source) s,
+  ];
   if (sources.isEmpty) {
     notify.info('No site is linked to this game yet. Fetch its metadata first.');
     return;
@@ -79,6 +71,31 @@ Future<void> showGetSheet(
     ),
   );
   ref.read(downloadsProvider.notifier).panelClosed();
+}
+
+/// Whether a download can start: online, with a library folder that's
+/// reachable. Says why not.
+Future<bool> _readyToDownload(WidgetRef ref) async {
+  final notify = ref.read(notificationProvider.notifier);
+  final settings = ref.read(settingsProvider);
+  if (settings.lockdown) {
+    notify.info('Go online to download. Lockdown is on.');
+    return false;
+  }
+  if (settings.libraryDir.isEmpty) {
+    notify.info('Choose a library folder in Settings first.');
+    return false;
+  }
+  // Downloads go to the first folder. If its drive is unplugged or its
+  // network share is off, say so rather than quietly saving somewhere else.
+  // Asked in the background with a time limit: an offline share would
+  // otherwise freeze the window while Windows waits on it (#62).
+  if (!await FolderReach.exists(settings.libraryDir)) {
+    notify.info("Downloads go to ${settings.libraryDir}, which isn't reachable. "
+        "Connect that drive or turn on the computer it's on, or move another folder to the top in Settings → General.");
+    return false;
+  }
+  return true;
 }
 
 /// A thread a game can be got from, on one site.
@@ -632,6 +649,292 @@ class _SitePanel extends ConsumerWidget {
             ),
           ),
         ),
+      ],
+    );
+  }
+}
+
+
+// ═══════════════════════════════════════════════════════════════════
+// ADD LINK (#50)
+// ═══════════════════════════════════════════════════════════════════
+
+/// Archive's **Add link**: paste a download or mirror link, a host page or a
+/// game's page. A thread on a site the app reads goes to the Get sheet.
+/// Anything else is read for what it says about the game, shown with where
+/// each value came from to tick what to keep, and then opens in the in-app
+/// browser, where the download is started by whoever is at the keyboard, as
+/// in the Get sheet. The file lands in the library and extracts by itself;
+/// the ticked details go with it.
+Future<void> showAddLinkSheet(BuildContext context, WidgetRef ref) async {
+  if (!await _readyToDownload(ref) || !context.mounted) return;
+  final thread = await showGeneralDialog<PastedLink>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'Close',
+    barrierColor: const Color(0x80040509),
+    transitionDuration: AppMotion.of(context, const Duration(milliseconds: 220)),
+    pageBuilder: (context, _, _) => const Align(alignment: Alignment.centerRight, child: _LinkSheet()),
+    transitionBuilder: (context, animation, _, child) => SlideTransition(
+      position: Tween(begin: const Offset(0.06, 0), end: Offset.zero)
+          .animate(CurvedAnimation(parent: animation, curve: Curves.easeOut)),
+      child: FadeTransition(opacity: animation, child: child),
+    ),
+  );
+  ref.read(downloadsProvider.notifier).panelClosed();
+  // A forum thread: the Get sheet knows its links and details.
+  if (thread != null && context.mounted) {
+    await showGetSheet(context, ref,
+        title: titleFromThreadUrl(thread.url), thread: (source: thread.source, url: thread.url));
+  }
+}
+
+/// Reads a page for [detailsFromPage]. Null when it can't be read; a page
+/// that needs a browser (most file hosts build theirs in script) gives little
+/// and that's fine: the file name comes when the download starts.
+Future<String?> _readPage(String url) async {
+  try {
+    final resp = await http.get(Uri.parse(url), headers: {
+      'User-Agent': 'VN-Pathfinder/2.0 (https://github.com/NikoCloud/vn-pathfinder-flutter)',
+      'Accept': 'text/html,application/xhtml+xml',
+    }).timeout(const Duration(seconds: 15));
+    final type = resp.headers['content-type'] ?? '';
+    if (resp.statusCode != 200 || !type.contains('html')) return null;
+    return resp.body.length > 3000000 ? resp.body.substring(0, 3000000) : resp.body;
+  } catch (_) {
+    return null;
+  }
+}
+
+class _LinkSheet extends ConsumerStatefulWidget {
+  const _LinkSheet();
+
+  @override
+  ConsumerState<_LinkSheet> createState() => _LinkSheetState();
+}
+
+class _LinkSheetState extends ConsumerState<_LinkSheet> {
+  final _field = TextEditingController();
+  PastedLink? _link;
+  bool _reading = false;
+  String? _error;
+  Map<FoundField, List<Found>> _choices = const {};
+
+  /// The value picked for each field; a field missing here isn't used.
+  final _picked = <FoundField, Found>{};
+  bool _inSite = false;
+  int _jobsAtStart = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _jobsAtStart = ref.read(downloadsProvider).length;
+  }
+
+  @override
+  void dispose() {
+    _field.dispose();
+    super.dispose();
+  }
+
+  Future<void> _read() async {
+    final link = readPastedLink(_field.text);
+    if (link == null) {
+      setState(() => _error = "That isn't a web address.");
+      return;
+    }
+    if (link.kind == LinkKind.thread) {
+      Navigator.of(context).pop(link);
+      return;
+    }
+    setState(() {
+      _link = link;
+      _reading = true;
+      _error = null;
+    });
+    final found = <Found>[];
+    if (link.kind != LinkKind.file) {
+      final html = await _readPage(link.url);
+      if (html != null) found.addAll(detailsFromPage(html, link.url));
+    } else {
+      found.addAll(detailsFromFileName(Uri.decodeComponent(Uri.parse(link.url).pathSegments.last)));
+    }
+    if (!mounted) return;
+    final choices = choicesOf(found);
+    setState(() {
+      _reading = false;
+      _choices = choices;
+      _picked
+        ..clear()
+        ..addAll({for (final e in choices.entries) e.key: e.value.first});
+    });
+  }
+
+  String get _title => _picked[FoundField.title]?.value ?? '';
+
+  void _download() {
+    final link = _link!;
+    final settings = ref.read(settingsProvider);
+    final downloads = ref.read(downloadsProvider.notifier);
+    String pick(FoundField f) => _picked[f]?.value ?? '';
+    final title = pick(FoundField.title);
+    final meta = <String, dynamic>{
+      if (title.isNotEmpty) 'title': title,
+      if (pick(FoundField.developer).isNotEmpty) 'developer': pick(FoundField.developer),
+      if (pick(FoundField.synopsis).isNotEmpty) 'synopsis': pick(FoundField.synopsis),
+      'source_url': link.url,
+    };
+    downloads.intent = DownloadIntent(
+      title: title.isNotEmpty ? title : siteOf(link.url),
+      cover: pick(FoundField.cover),
+      version: pick(FoundField.version),
+      // Without a title the card has nothing to name the folder by; the
+      // archive's own name does it then.
+      card: title.isEmpty
+          ? null
+          : ArchiveCardDraft(metadata: meta, version: pick(FoundField.version), coverUrl: pick(FoundField.cover)),
+    );
+    downloads.browserPanelOpen = true;
+    ref.read(siteBrowserProvider).open(link.url, downloadFolder: settings.libraryDir);
+    setState(() => _inSite = true);
+  }
+
+  /// Looks the title up on the sites, as the Feed's Search sources does.
+  void _searchSites() {
+    final title = _title;
+    ref.read(feedFilterProvider.notifier).update((f) => f.copyWith(query: title, shelf: FeedShelf.all));
+    ref.read(siteSearchProvider.notifier).search(title, ref.read(siteSearchSitesProvider));
+    ref.read(activeTabProvider.notifier).state = AppTab.feed;
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(downloadsProvider, (_, jobs) {
+      if (jobs.length > _jobsAtStart && Navigator.of(context).canPop()) Navigator.of(context).pop();
+    });
+    final width = MediaQuery.sizeOf(context).width;
+    return Material(
+      color: AppColors.bgCard,
+      child: AnimatedContainer(
+        duration: AppMotion.of(context, const Duration(milliseconds: 250)),
+        curve: Curves.easeOut,
+        width: (_inSite ? 980.0 : 480.0).clamp(0.0, width),
+        height: double.infinity,
+        decoration: BoxDecoration(border: Border(left: BorderSide(color: AppColors.border))),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.border))),
+              child: Row(children: [
+                Expanded(child: Text('Add link', style: AppText.display(fontSize: 18, height: 1.15, color: AppColors.textPrimary))),
+                VpIconButton(icon: Icons.close, tooltip: 'Close', onTap: () => Navigator.of(context).pop()),
+              ]),
+            ),
+            Expanded(child: _inSite ? const _SitePanel() : _form()),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _form() {
+    Widget heading(String text) => Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Text(text, style: AppText.body(fontWeight: FontWeight.w600)),
+        );
+    const names = {
+      FoundField.title: 'Title',
+      FoundField.version: 'Version',
+      FoundField.developer: 'Developer',
+      FoundField.cover: 'Cover',
+      FoundField.synopsis: 'Description',
+    };
+    final link = _link;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text('Paste a download or mirror link, a file host page, or a game\'s page. A thread on F95Zone, LewdCorner or '
+            "Azkosel's Corner opens the usual Get sheet.",
+            style: AppText.meta(color: AppColors.textMuted)),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(
+            child: VpField(
+              hint: 'https://…',
+              icon: Icons.link,
+              controller: _field,
+              autofocus: true,
+              onSubmitted: (_) => _read(),
+            ),
+          ),
+          const SizedBox(width: 8),
+          VpButton(label: 'Read link', small: true, tone: link == null ? VpTone.primary : VpTone.quiet, onTap: _reading ? null : _read),
+        ]),
+        if (_error != null) ...[
+          const SizedBox(height: 8),
+          Text(_error!, style: AppText.meta(color: AppColors.danger)),
+        ],
+        if (_reading) ...[
+          const SizedBox(height: 18),
+          Text('Reading the page', style: AppText.body(color: AppColors.textMuted)),
+        ],
+        if (link != null && !_reading) ...[
+          const SizedBox(height: 18),
+          Text(
+            switch (link.kind) {
+              LinkKind.host => 'A file host. The file\'s name will also name the game when it arrives.',
+              LinkKind.file => 'A file. It downloads as soon as it opens.',
+              _ => 'A page the app doesn\'t know. Below is what it says about the game.',
+            },
+            style: AppText.meta(color: AppColors.textMuted),
+          ),
+          const SizedBox(height: 12),
+          if (_choices.isEmpty)
+            Text('The page gave nothing about the game. The archive\'s name will be used, and Fetch Metadata can fill in the rest once it\'s in your library.',
+                style: AppText.body(color: AppColors.textSecondary)),
+          for (final field in FoundField.values)
+            if (_choices[field] case final options?) ...[
+              Row(children: [
+                Expanded(child: heading(names[field]!)),
+                Text('Use', style: AppText.meta(color: AppColors.textMuted)),
+                Checkbox(
+                  value: _picked.containsKey(field),
+                  onChanged: (v) => setState(() => v == true ? _picked[field] = options.first : _picked.remove(field)),
+                ),
+              ]),
+              for (final o in options.take(4))
+                _Radio(
+                  label: field == FoundField.cover
+                      ? 'Image (${o.from.label})'
+                      : '${o.value.length > 90 ? '${o.value.substring(0, 90)}…' : o.value}  ·  ${o.from.label}',
+                  on: _picked[field] == o,
+                  onTap: () => setState(() => _picked[field] = o),
+                ),
+              if (field == FoundField.cover && _picked[field] != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: SizedBox(
+                    height: 90,
+                    child: ClipRRect(borderRadius: AppRadius.borderXs, child: GameArt(source: _picked[field]!.value, decodeWidth: 240)),
+                  ),
+                ),
+              const SizedBox(height: 10),
+            ],
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            VpButton(label: 'Download', icon: Icons.download, tone: VpTone.primary, onTap: _download),
+            if (_title.isNotEmpty) VpButton(label: 'Search the sites for "$_title"', icon: Icons.search, tone: VpTone.quiet, onTap: _searchSites),
+          ]),
+          const SizedBox(height: 14),
+          Text(
+            'The page opens here; start the download on it as usual. The file goes to your library folder and extracts by '
+            'itself, with the details you ticked. Fetch Metadata on the game page can find more once it\'s in.',
+            style: AppText.meta(color: AppColors.textMuted),
+          ),
+        ],
       ],
     );
   }

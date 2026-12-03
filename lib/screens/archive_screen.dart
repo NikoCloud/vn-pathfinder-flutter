@@ -22,6 +22,7 @@ import '../widgets/common/art_card.dart';
 import '../widgets/common/kit.dart';
 import '../widgets/game/game_actions.dart';
 import '../widgets/get/download_dock.dart';
+import '../widgets/get/get_sheet.dart' show showAddLinkSheet;
 import '../widgets/modals/orphan_scanner_modal.dart';
 
 // ═══════════════════════════════════════════════════════════════════
@@ -295,6 +296,7 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
                 : 'Clean Up (${removable.length}, ${fmtBytes(removable.fold<int>(0, (s, a) => s + (a.sizeBytes ?? 0)))})',
             onCleanUp: () => _showCleanUp(removable),
             onOrphans: () => showOrphanScannerModal(context),
+            onAddLink: () => showAddLinkSheet(context, ref),
             hiddenCount: hiddenCount,
             showHidden: showHidden,
             onToggleHidden: () => setState(() => _showHidden = !showHidden),
@@ -1034,6 +1036,7 @@ class _ArchiveHeader extends StatefulWidget {
   final String cleanUpLabel;
   final VoidCallback onCleanUp;
   final VoidCallback onOrphans;
+  final VoidCallback onAddLink;
   final int hiddenCount;
   final bool showHidden;
   final VoidCallback onToggleHidden;
@@ -1049,6 +1052,7 @@ class _ArchiveHeader extends StatefulWidget {
     required this.cleanUpLabel,
     required this.onCleanUp,
     required this.onOrphans,
+    required this.onAddLink,
     required this.hiddenCount,
     required this.showHidden,
     required this.onToggleHidden,
@@ -1153,6 +1157,11 @@ class _ArchiveHeaderState extends State<_ArchiveHeader> {
             ),
             const SizedBox(width: 6),
           ],
+          _HeaderBtn(
+            label: 'Add link',
+            onTap: widget.onAddLink,
+          ),
+          const SizedBox(width: 6),
           _HeaderBtn(
             label: 'Orphans',
             onTap: widget.onOrphans,

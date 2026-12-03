@@ -101,6 +101,12 @@ class ThreadParser {
     return links;
   }
 
+  /// A file host the app knows (Mega, Pixeldrain, ...), for a pasted link (#50).
+  static bool isFileHost(String url) {
+    final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
+    return host.isNotEmpty && _hosts.any(host.contains);
+  }
+
   static bool _isDownload(String url) {
     final uri = Uri.tryParse(url);
     if (uri == null || !uri.hasScheme) return false;
