@@ -157,6 +157,8 @@ class SiteBrowser extends ChangeNotifier {
   void forward() => _controller?.goForward();
   void reload() => _controller?.reload();
   void cancelDownload(int id) => _controller?.cancelDownload(id);
+  void pauseDownload(int id) => _controller?.pauseDownload(id);
+  void resumeDownload(int id) => _controller?.resumeDownload(id);
 
   /// Stops the page but keeps the browser, so downloads carry on.
   void leave() => _controller?.loadUrl('about:blank');

@@ -44,7 +44,9 @@ class LibraryCard extends ConsumerWidget {
 
     final chip = job != null
         ? VpBadge(
-            label: job.stage == JobStage.extracting
+            label: job.stage == JobStage.asking
+          ? 'Paused'
+          : job.stage == JobStage.extracting
                 ? 'Extracting'
                 : job.progress == null
                     ? 'Downloading'

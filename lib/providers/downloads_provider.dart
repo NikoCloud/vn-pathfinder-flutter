@@ -18,7 +18,17 @@ import '../services/screenshots.dart';
 import '../services/safe_remove.dart';
 import 'notification_provider.dart';
 
-enum JobStage { downloading, waiting, extracting, ready, saved, failed }
+/// [asking]: a program file, paused until the user says to download it.
+enum JobStage { asking, downloading, waiting, extracting, ready, saved, failed }
+
+/// Files that run when opened, not game archives. A site (or an ad on it)
+/// can start one by itself, so the dock asks before downloading it.
+const programExtensions = {
+  '.exe', '.msi', '.msix', '.msixbundle', '.appx', '.appxbundle', '.bat', '.cmd', '.com', '.ps1', '.vbs', '.vbe',
+  '.js', '.jse', '.wsf', '.wsh', '.scr', '.pif', '.lnk', '.url', '.hta', '.cpl', '.reg', '.jar',
+};
+
+bool isProgramFile(String path) => programExtensions.contains(p.extension(path).toLowerCase());
 
 /// A game on its way into the library.
 class DownloadJob {
@@ -76,7 +86,8 @@ class DownloadJob {
           ? (received / total).clamp(0.0, 1.0)
           : null;
 
-  bool get active => stage == JobStage.downloading || stage == JobStage.waiting || stage == JobStage.extracting;
+  bool get active =>
+      stage == JobStage.asking || stage == JobStage.downloading || stage == JobStage.waiting || stage == JobStage.extracting;
 
   DownloadJob copyWith({
     JobStage? stage,
@@ -228,6 +239,8 @@ class DownloadsNotifier extends StateNotifier<List<DownloadJob>> {
     switch (d.state) {
       case WebviewDownloadState.started:
         final i = intent;
+        final asking = isProgramFile(d.path);
+        if (asking) _ref.read(siteBrowserProvider).pauseDownload(d.id);
         state = [
           ...state,
           DownloadJob(
@@ -241,6 +254,7 @@ class DownloadsNotifier extends StateNotifier<List<DownloadJob>> {
             keepVersion: i?.keepVersion ?? '',
             total: d.total,
             path: d.path,
+            stage: asking ? JobStage.asking : JobStage.downloading,
           ),
         ];
         final draft = i?.card;
@@ -401,7 +415,7 @@ class DownloadsNotifier extends StateNotifier<List<DownloadJob>> {
 
   void _releaseBrowser() {
     final browser = _ref.read(siteBrowserProvider);
-    if (!browserPanelOpen && !state.any((j) => j.stage == JobStage.downloading)) {
+    if (!browserPanelOpen && !state.any((j) => j.stage == JobStage.downloading || j.stage == JobStage.asking)) {
       browser.shutDown();
     }
   }
@@ -418,6 +432,16 @@ class DownloadsNotifier extends StateNotifier<List<DownloadJob>> {
     for (final e in _jobOf.entries) {
       if (e.value == job.id) return _ref.read(siteBrowserProvider).cancelDownload(e.key);
     }
+  }
+
+  /// The user's answer for a program file: download it after all, or not.
+  void answer(DownloadJob job, {required bool download}) {
+    if (job.stage != JobStage.asking) return;
+    if (!download) return cancel(job);
+    for (final e in _jobOf.entries) {
+      if (e.value == job.id) _ref.read(siteBrowserProvider).resumeDownload(e.key);
+    }
+    _update(job.id, (j) => j.copyWith(stage: JobStage.downloading));
   }
 
   /// Takes it out of the dock. It stays in Archive's Downloads list.

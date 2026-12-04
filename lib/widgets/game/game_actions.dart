@@ -137,7 +137,9 @@ class FeedPrimaryButton extends ConsumerWidget {
 Widget? feedRelationChip(FeedRow row, DownloadJob? job) {
   if (job != null) {
     return VpBadge(
-      label: job.stage == JobStage.extracting
+      label: job.stage == JobStage.asking
+          ? 'Paused'
+          : job.stage == JobStage.extracting
           ? 'Extracting'
           : job.progress == null
               ? 'Downloading'

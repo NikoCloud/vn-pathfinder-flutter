@@ -205,6 +205,16 @@ bool Webview::CancelDownload(int id) {
   return it != downloads_.end() && SUCCEEDED(it->second->Cancel());
 }
 
+bool Webview::PauseDownload(int id) {
+  const auto it = downloads_.find(id);
+  return it != downloads_.end() && SUCCEEDED(it->second->Pause());
+}
+
+bool Webview::ResumeDownload(int id) {
+  const auto it = downloads_.find(id);
+  return it != downloads_.end() && SUCCEEDED(it->second->Resume());
+}
+
 void Webview::RegisterEventHandlers() {
   if (!webview_) {
     return;
@@ -433,6 +443,16 @@ void Webview::RegisterEventHandlers() {
                 const auto slash = name.find_last_of(L"\\/");
                 if (slash != std::wstring::npos) {
                   name = name.substr(slash + 1);
+                }
+                // No ":" (it would write to a hidden stream of another
+                // file) or control characters.
+                for (auto& c : name) {
+                  if (c == L':' || c < 0x20) {
+                    c = L'_';
+                  }
+                }
+                if (name.empty()) {
+                  name = L"download";
                 }
 
                 // Never replace a file that's already there.

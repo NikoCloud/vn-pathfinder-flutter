@@ -188,6 +188,8 @@ class Webview {
   // are reported through OnDownloadEvent. Empty restores the default.
   void SetDownloadFolder(const std::string& folder);
   bool CancelDownload(int id);
+  bool PauseDownload(int id);
+  bool ResumeDownload(int id);
 
   void OnUrlChanged(UrlChangedCallback callback) {
     url_changed_callback_ = std::move(callback);

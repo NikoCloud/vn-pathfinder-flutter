@@ -47,6 +47,8 @@ constexpr auto kMethodSetPopupWindowPolicy = "setPopupWindowPolicy";
 constexpr auto kMethodSetFpsLimit = "setFpsLimit";
 constexpr auto kMethodSetDownloadFolder = "setDownloadFolder";
 constexpr auto kMethodCancelDownload = "cancelDownload";
+constexpr auto kMethodPauseDownload = "pauseDownload";
+constexpr auto kMethodResumeDownload = "resumeDownload";
 
 constexpr auto kEventType = "type";
 constexpr auto kEventValue = "value";
@@ -471,6 +473,22 @@ void WebviewBridge::HandleMethodCall(
   if (method_name.compare(kMethodCancelDownload) == 0) {
     if (const auto id = std::get_if<int32_t>(method_call.arguments())) {
       return result->Success(flutter::EncodableValue(webview_->CancelDownload(*id)));
+    }
+    return result->Error(kErrorInvalidArgs);
+  }
+
+  // pauseDownload: int
+  if (method_name.compare(kMethodPauseDownload) == 0) {
+    if (const auto id = std::get_if<int32_t>(method_call.arguments())) {
+      return result->Success(flutter::EncodableValue(webview_->PauseDownload(*id)));
+    }
+    return result->Error(kErrorInvalidArgs);
+  }
+
+  // resumeDownload: int
+  if (method_name.compare(kMethodResumeDownload) == 0) {
+    if (const auto id = std::get_if<int32_t>(method_call.arguments())) {
+      return result->Success(flutter::EncodableValue(webview_->ResumeDownload(*id)));
     }
     return result->Error(kErrorInvalidArgs);
   }

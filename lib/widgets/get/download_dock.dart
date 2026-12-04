@@ -37,6 +37,7 @@ class DownloadJobRow extends ConsumerWidget {
     final version = job.version.isEmpty ? 'It' : fmtVersion(job.version);
     final amount = job.progress == null ? fmtBytes(job.received) : '${(job.progress! * 100).round()}%';
     return switch (job.stage) {
+      JobStage.asking => 'This is a program, not a game archive. Download it?',
       JobStage.downloading => job.tries > 1 ? 'Connection dropped. Try ${job.tries}, $amount' : 'Downloading $amount',
       JobStage.waiting => 'Waiting to extract',
       JobStage.extracting => 'Extracting to your library',
@@ -82,10 +83,19 @@ class DownloadJobRow extends ConsumerWidget {
                 Text(job.title,
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.body(fontWeight: FontWeight.w600)),
                 Text(_status,
-                    maxLines: 1,
+                    maxLines: job.stage == JobStage.asking ? 2 : 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppText.meta(color: job.stage == JobStage.failed ? AppColors.danger : AppColors.textSecondary)),
-                if (job.active) ...[
+                if (job.stage == JobStage.asking) ...[
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      VpButton(label: 'Download', small: true, onTap: () => downloads.answer(job, download: true)),
+                      const SizedBox(width: 6),
+                      VpButton(label: 'Cancel', small: true, tone: VpTone.quiet, onTap: () => downloads.answer(job, download: false)),
+                    ],
+                  ),
+                ] else if (job.active) ...[
                   const SizedBox(height: 6),
                   ClipRRect(
                     borderRadius: const BorderRadius.all(Radius.circular(2)),

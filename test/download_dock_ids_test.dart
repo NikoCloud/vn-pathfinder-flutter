@@ -59,4 +59,42 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(c.read(downloadsProvider), isEmpty);
   });
+
+  test('a program file waits for the user before downloading', () async {
+    final events = StreamController<WebviewDownload>();
+    final c = ProviderContainer(overrides: [
+      downloadsProvider.overrideWith((ref) => DownloadsNotifier(ref, downloads: events.stream)),
+    ]);
+    addTearDown(() {
+      c.dispose();
+      events.close();
+    });
+    final dock = c.read(downloadsProvider.notifier);
+    Future<void> send(WebviewDownload e) async {
+      events.add(e);
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    expect(isProgramFile(r'C:\lib\Setup.EXE'), isTrue);
+    expect(isProgramFile('game.zip'), isFalse);
+    expect(isProgramFile('game-1.0-pc.rar'), isFalse);
+
+    await send(_event(1, WebviewDownloadState.started, path: 'Setup.exe'));
+    await send(_event(2, WebviewDownloadState.started, path: 'game.zip'));
+    var jobs = c.read(downloadsProvider);
+    expect(jobs[0].stage, JobStage.asking);
+    expect(jobs[0].active, isTrue);
+    expect(jobs[1].stage, JobStage.downloading);
+
+    dock.answer(jobs[0], download: true);
+    expect(c.read(downloadsProvider)[0].stage, JobStage.downloading);
+
+    await send(_event(3, WebviewDownloadState.started, path: 'free_gift.scr'));
+    jobs = c.read(downloadsProvider);
+    expect(jobs[2].stage, JobStage.asking);
+    dock.answer(jobs[2], download: false);
+    // Cancelled in the browser, which then reports it interrupted.
+    await send(_event(3, WebviewDownloadState.interrupted, path: 'free_gift.scr'));
+    expect(c.read(downloadsProvider)[2].stage, JobStage.failed);
+  });
 }

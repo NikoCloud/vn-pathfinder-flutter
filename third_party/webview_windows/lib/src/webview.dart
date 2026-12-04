@@ -342,6 +342,24 @@ class WebviewController extends ValueNotifier<WebviewValue> {
     return _methodChannel.invokeMethod('cancelDownload', id);
   }
 
+  /// Pauses a download reported by [downloads], until [resumeDownload].
+  Future<void> pauseDownload(int id) async {
+    if (_isDisposed) {
+      return;
+    }
+    assert(value.isInitialized);
+    return _methodChannel.invokeMethod('pauseDownload', id);
+  }
+
+  /// Carries on with a download paused by [pauseDownload].
+  Future<void> resumeDownload(int id) async {
+    if (_isDisposed) {
+      return;
+    }
+    assert(value.isInitialized);
+    return _methodChannel.invokeMethod('resumeDownload', id);
+  }
+
   /// Loads the given [url].
   Future<void> loadUrl(String url) async {
     if (_isDisposed) {
