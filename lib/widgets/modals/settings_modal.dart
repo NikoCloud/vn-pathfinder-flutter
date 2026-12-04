@@ -17,6 +17,7 @@ import '../../services/metadata_service.dart';
 import '../../services/scraping_service.dart';
 import 'orphan_scanner_modal.dart';
 import 'local_fill_dialog.dart';
+import 'remote_play_panel.dart';
 import '../../services/library_local_fetch.dart' show libraryLocalFetchReady;
 import '../../services/crash_log.dart';
 import '../../utils/app_paths.dart';
@@ -34,7 +35,7 @@ void showSettingsModal(BuildContext context) {
 
 // ── Tab enum ──────────────────────────────────────────────────────────────────
 
-enum _Tab { general, network, appearance, archives, feed, about }
+enum _Tab { general, network, remotePlay, appearance, archives, feed, about }
 
 // ── Root modal widget ─────────────────────────────────────────────────────────
 
@@ -100,6 +101,7 @@ class _SettingsModalState extends ConsumerState<SettingsModal> {
     return switch (_tab) {
       _Tab.general    => const _GeneralPanel(),
       _Tab.network    => const _NetworkPanel(),
+      _Tab.remotePlay => const RemotePlayPanel(),
       _Tab.appearance => const _AppearancePanel(),
       _Tab.archives   => const _ArchivesPanel(),
       _Tab.feed       => const _FeedPanel(),
@@ -192,6 +194,7 @@ class _TabSidebar extends StatelessWidget {
   static const _tabs = [
     (_Tab.general,    Icons.tune_outlined,        'General'),
     (_Tab.network,    Icons.wifi_outlined,         'Network'),
+    (_Tab.remotePlay, Icons.phone_android_outlined, 'Remote play'),
     (_Tab.appearance, Icons.palette_outlined,      'Appearance'),
     (_Tab.archives,   Icons.folder_zip_outlined,   'Archives'),
     (_Tab.feed,       Icons.rss_feed_outlined,     'Feed'),
@@ -1005,6 +1008,15 @@ class _NetworkPanel extends ConsumerWidget {
           trailing: _ToggleSwitch(
             value: settings.allowDownloadLinks,
             onChanged: notifier.setAllowDownloadLinks,
+            disabled: locked,
+          ),
+        ),
+        _SettingRow(
+          label: 'Remote play',
+          subtitle: 'Play on your phone while games run on this PC. Pair phones and get the link in the Remote play tab',
+          trailing: _ToggleSwitch(
+            value: settings.remotePlay,
+            onChanged: notifier.setRemotePlay,
             disabled: locked,
           ),
         ),

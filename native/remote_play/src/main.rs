@@ -1,30 +1,37 @@
-//! Remote play test build (#49): streams one game window to a browser page
-//! over WebRTC and takes taps back. Windows only for now.
+//! Remote play (#49): streams VN Pathfinder, and the games it starts, to a
+//! browser page on a paired phone over WebRTC, and takes taps back. Windows
+//! only for now.
 //!
-//! Usage:
-//!   remote_play                 stream VN Pathfinder, and any game it starts
-//!   remote_play "<title part>"  the same, with another window as the app
-//!   remote_play --list          list windows
-//!   remote_play --encoders      list video encoders
+//! It runs only when VN Pathfinder starts it (`--serve`, see control.rs): its
+//! parent must be the app from the same folder, it streams only the app's
+//! window and the games the app started, and only paired phones get in.
 //!
-//! Test settings (environment variables):
+//! Development builds (`--features dev`) also run by hand, unpaired:
+//!   remote_play --test                 stream VN Pathfinder, and any game it starts
+//!   remote_play --test "<title part>"  the same, with another window as the app
+//!   remote_play --list                 list windows
+//!   remote_play --encoders             list video encoders
+//! and read two settings from the environment:
 //!   RP_CODEC  vp9 (default), h264, vp8 or av1: the codec this side prefers
-//!             (the page's ?codec= decides, since the offer order wins)
 //!   RP_FPS    frame rate cap, default 15
 
 mod audio;
+mod auth;
 mod capture;
+mod control;
 mod director;
 mod input;
 
+use std::collections::{HashMap, HashSet};
 use std::net::{SocketAddr, UdpSocket};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use axum::extract::State;
-use axum::http::StatusCode;
+use axum::extract::{ConnectInfo, Request, State};
+use axum::http::{HeaderMap, StatusCode};
+use axum::middleware::{self, Next};
 use axum::response::{Html, IntoResponse};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -35,6 +42,7 @@ use libwebrtc::peer_connection_factory::native::PeerConnectionFactoryExt;
 use libwebrtc::peer_connection_factory::{PeerConnectionFactory, RtcConfiguration};
 use libwebrtc::MediaType;
 use libwebrtc::rtp_parameters::DegradationPreference;
+#[cfg(feature = "dev")]
 use libwebrtc::rtp_sender::VideoEncoderBackend;
 use libwebrtc::stats::RtcStats;
 use libwebrtc::session_description::{SdpType, SessionDescription};
@@ -49,6 +57,7 @@ use serde::{Deserialize, Serialize};
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
 };
+#[cfg(feature = "dev")]
 use windows_capture::window::Window;
 
 const PORT: u16 = 8777;
@@ -60,8 +69,18 @@ struct App {
     audio: RtcAudioTrack,
     director: Arc<director::Director>,
     commands: Mutex<mpsc::Sender<director::Cmd>>,
-    /// Connections and their input channels, kept alive while open.
-    peers: Mutex<Vec<(PeerConnection, Arc<Mutex<Option<DataChannel>>>)>>,
+    /// Connections, the phone each belongs to, and their input channels, kept
+    /// alive while open.
+    peers: Mutex<Vec<Peer>>,
+    auth: auth::Auth,
+    /// Unpaired test run (development builds only).
+    open: bool,
+}
+
+struct Peer {
+    pc: PeerConnection,
+    device: String,
+    _channel: Arc<Mutex<Option<DataChannel>>>,
 }
 
 #[derive(Deserialize)]
@@ -72,6 +91,15 @@ struct Offer {
 #[derive(Serialize)]
 struct Answer {
     sdp: String,
+    /// The PC's signature over the answer, so the phone knows it's genuine.
+    sig: String,
+}
+
+#[derive(Deserialize)]
+struct PairAsk {
+    device: String,
+    name: String,
+    proof: String,
 }
 
 /// Page messages that aren't game input.
@@ -86,6 +114,14 @@ enum Control {
     Close,
 }
 
+enum Mode {
+    /// Started by the app: the app's process.
+    Serve(u32),
+    /// Development test run: the app's window title, if not VN Pathfinder.
+    #[cfg(feature = "dev")]
+    Test(Option<String>),
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info,libwebrtc=off")).init();
@@ -94,26 +130,47 @@ async fn main() -> anyhow::Result<()> {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
 
-    if std::env::args().nth(1).as_deref() == Some("--encoders") {
-        let factory = PeerConnectionFactory::default();
-        for backend in VideoEncoderBackend::list_available() {
-            println!("{backend:?}: {:?}", factory.video_encoder_codecs(backend));
+    let arg = std::env::args().nth(1);
+    let mode = match arg.as_deref() {
+        Some("--serve") => match control::parent_app(&director::processes()) {
+            Some(pid) => Mode::Serve(pid),
+            None => {
+                eprintln!("Remote play is part of VN Pathfinder. Turn it on in the app: Settings, Network.");
+                std::process::exit(2);
+            }
+        },
+        #[cfg(feature = "dev")]
+        Some("--encoders") => {
+            let factory = PeerConnectionFactory::default();
+            for backend in VideoEncoderBackend::list_available() {
+                println!("{backend:?}: {:?}", factory.video_encoder_codecs(backend));
+            }
+            return Ok(());
         }
-        return Ok(());
-    }
-
-    if std::env::args().nth(1).as_deref() == Some("--list") {
-        println!("Windows you can stream (pass part of a title):");
-        for w in Window::enumerate()? {
-            if let Ok(t) = w.title() {
-                if !t.trim().is_empty() {
-                    println!("  {t}");
+        #[cfg(feature = "dev")]
+        Some("--list") => {
+            println!("Windows you can stream (pass part of a title):");
+            for w in Window::enumerate()? {
+                if let Ok(t) = w.title() {
+                    if !t.trim().is_empty() {
+                        println!("  {t}");
+                    }
                 }
             }
+            return Ok(());
         }
-        return Ok(());
-    }
-    let home_title = std::env::args().nth(1);
+        #[cfg(feature = "dev")]
+        Some("--test") => Mode::Test(std::env::args().nth(2)),
+        _ => {
+            eprintln!("Remote play is part of VN Pathfinder. Turn it on in the app: Settings, Network.");
+            std::process::exit(2);
+        }
+    };
+    let (home_title, home_process, open) = match &mode {
+        Mode::Serve(pid) => (None, Some(*pid), false),
+        #[cfg(feature = "dev")]
+        Mode::Test(title) => (title.clone(), None, true),
+    };
 
     // is_screencast: tuned for screen content, keeping detail over motion.
     let source = NativeVideoSource::new(VideoResolution { width: 1920, height: 1080 }, true);
@@ -122,7 +179,7 @@ async fn main() -> anyhow::Result<()> {
     let start = Instant::now();
     capture::spawn_repeater(source.clone(), last.clone(), start);
 
-    let director = Arc::new(director::Director::new(home_title, source.clone(), stats.clone(), last, start));
+    let director = Arc::new(director::Director::new(home_title, home_process, source.clone(), stats.clone(), last, start));
     let (tx, rx) = mpsc::channel();
     {
         let director = director.clone();
@@ -136,44 +193,85 @@ async fn main() -> anyhow::Result<()> {
     let sound = NativeAudioSource::new(options, audio::RATE, audio::CHANNELS, 100);
     audio::spawn(sound.clone(), director.home_pid.clone(), tokio::runtime::Handle::current());
     let audio = factory.create_audio_track("sound", sound);
-    let app = Arc::new(App { factory, track, audio, director, commands: Mutex::new(tx), peers: Mutex::new(Vec::new()) });
+    let app = Arc::new(App {
+        factory,
+        track,
+        audio,
+        director,
+        commands: Mutex::new(tx),
+        peers: Mutex::new(Vec::new()),
+        auth: auth::Auth::default(),
+        open,
+    });
 
-    // Capture rate once a second, and drop closed connections.
+    let serve_pid = match mode {
+        Mode::Serve(pid) => Some(pid),
+        #[cfg(feature = "dev")]
+        Mode::Test(_) => None,
+    };
+    if let Some(pid) = serve_pid {
+        control::exit_with(pid);
+        // The app's orders, on their own thread; closing stdin ends the host.
+        let app = app.clone();
+        std::thread::Builder::new().name("orders".into()).spawn(move || {
+            control::read_lines(|msg| on_order(&app, msg));
+            log::info!("VN Pathfinder closed the link; stopping");
+            std::process::exit(0);
+        })?;
+    }
+
+    // Once a second: drop closed connections, tell the app who's connected,
+    // and log the capture rate.
     {
         let app = app.clone();
         tokio::spawn(async move {
             let (mut last, mut last_r, mut last_c, mut last_s) = (0, 0, 0, 0);
+            let mut told: Option<Vec<String>> = None;
             loop {
                 tokio::time::sleep(Duration::from_secs(1)).await;
                 let now = stats.frames.load(Ordering::Relaxed);
-                let peers = {
+                let (peers, connected) = {
                     let mut peers = app.peers.lock();
-                    peers.retain(|(pc, _)| {
-                        !matches!(pc.connection_state(), PeerConnectionState::Closed | PeerConnectionState::Failed)
+                    peers.retain(|p| {
+                        !matches!(p.pc.connection_state(), PeerConnectionState::Closed | PeerConnectionState::Failed)
                     });
-                    peers.len()
+                    let mut connected: Vec<String> = peers
+                        .iter()
+                        .filter(|p| p.pc.connection_state() == PeerConnectionState::Connected)
+                        .map(|p| p.device.clone())
+                        .collect::<HashSet<_>>()
+                        .into_iter()
+                        .collect();
+                    connected.sort();
+                    (peers.len(), connected)
                 };
+                if !app.open && told.as_ref() != Some(&connected) {
+                    control::send(&control::ToApp::Connected { devices: connected.clone() });
+                    told = Some(connected);
+                }
                 let (r, c, s) = (
                     stats.read_us.load(Ordering::Relaxed),
                     stats.convert_us.load(Ordering::Relaxed),
                     stats.send_us.load(Ordering::Relaxed),
                 );
                 let n = (now - last).max(1);
-                log::info!(
-                    "capture {} fps at {}x{}, per frame: read {} ms, convert {} ms, send {} ms; {} viewer(s)",
-                    now - last,
-                    stats.width.load(Ordering::Relaxed),
-                    stats.height.load(Ordering::Relaxed),
-                    (r - last_r) / n / 1000,
-                    (c - last_c) / n / 1000,
-                    (s - last_s) / n / 1000,
-                    peers
-                );
+                if peers > 0 {
+                    log::info!(
+                        "capture {} fps at {}x{}, per frame: read {} ms, convert {} ms, send {} ms; {} viewer(s)",
+                        now - last,
+                        stats.width.load(Ordering::Relaxed),
+                        stats.height.load(Ordering::Relaxed),
+                        (r - last_r) / n / 1000,
+                        (c - last_c) / n / 1000,
+                        (s - last_s) / n / 1000,
+                        peers
+                    );
+                }
                 (last, last_r, last_c, last_s) = (now, r, c, s);
 
                 // Encoder side, every other second: what it's sending and what limits it.
-                if now % 2 == 0 {
-                    let pcs: Vec<PeerConnection> = app.peers.lock().iter().map(|(pc, _)| pc.clone()).collect();
+                if app.open && now % 2 == 0 {
+                    let pcs: Vec<PeerConnection> = app.peers.lock().iter().map(|p| p.pc.clone()).collect();
                     for pc in pcs {
                         log_encoder(&pc).await;
                     }
@@ -184,24 +282,125 @@ async fn main() -> anyhow::Result<()> {
 
     let router = Router::new()
         .route("/", get(|| async { Html(PAGE) }))
+        .route("/time", get(|State(app): State<Arc<App>>| async move { Json(serde_json::json!({ "now": auth::now_ms(), "open": app.open })) }))
+        .route("/pair", post(pair))
         .route("/offer", post(offer))
-        .with_state(app);
+        .layer(middleware::from_fn(local_only))
+        .with_state(app.clone());
 
     let addr = SocketAddr::from(([0, 0, 0, 0], PORT));
-    let listener = tokio::net::TcpListener::bind(addr).await?;
-    println!("Open on this PC:    http://localhost:{PORT}");
-    if let Some(ip) = local_ip() {
-        println!("Open on your phone: http://{ip}:{PORT}");
+    let listener = match tokio::net::TcpListener::bind(addr).await {
+        Ok(l) => l,
+        Err(e) => {
+            let message = format!("Port {PORT} is in use by another program ({e})");
+            if app.open {
+                eprintln!("{message}");
+            } else {
+                control::send(&control::ToApp::Error { message });
+            }
+            std::process::exit(3);
+        }
+    };
+    let lan = local_ip().map(|ip| ip.to_string());
+    if app.open {
+        println!("Open on this PC:    http://localhost:{PORT}");
+        if let Some(ip) = &lan {
+            println!("Open on your phone: http://{ip}:{PORT}");
+        }
+    } else {
+        control::send(&control::ToApp::Ready { port: PORT, lan });
     }
-    axum::serve(listener, router).await?;
+    axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>()).await?;
     Ok(())
+}
+
+/// Refuses anything that isn't from this PC, the home network or the tailnet.
+async fn local_only(ConnectInfo(from): ConnectInfo<SocketAddr>, req: Request, next: Next) -> axum::response::Response {
+    if !auth::is_local(from.ip()) {
+        log::warn!("refused a connection from {}", from.ip());
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    next.run(req).await
+}
+
+fn on_order(app: &App, msg: control::FromApp) {
+    use control::FromApp::*;
+    match msg {
+        Init { devices } => {
+            let map: HashMap<String, Vec<u8>> =
+                devices.into_iter().filter_map(|d| hex::decode(&d.key).ok().map(|k| (d.id, k))).collect();
+            log::info!("{} paired phone(s)", map.len());
+            app.auth.set_devices(map);
+        }
+        Pair { secret, code, seconds } => {
+            log::info!("pairing open for {seconds} s");
+            app.auth.open_pairing(secret, code, seconds);
+        }
+        PairCancel => app.auth.close_pairing(),
+        Allow { device } => app.auth.answer(&device, true),
+        Deny { device } => app.auth.answer(&device, false),
+        Revoke { device } => {
+            app.auth.remove_device(&device);
+            for p in app.peers.lock().iter().filter(|p| p.device == device) {
+                p.pc.close();
+            }
+        }
+    }
+}
+
+/// A phone pairing: checks its proof, then waits up to two minutes for the
+/// user to allow it on the PC.
+async fn pair(State(app): State<Arc<App>>, Json(ask): Json<PairAsk>) -> impl IntoResponse {
+    let device = ask.device.trim();
+    let name: String = ask.name.chars().filter(|c| !c.is_control()).take(60).collect();
+    if device.len() < 16 || device.len() > 64 || !device.chars().all(|c| c.is_ascii_hexdigit()) {
+        return (StatusCode::BAD_REQUEST, "bad device id").into_response();
+    }
+    match app.auth.try_pair(device, &ask.proof) {
+        auth::PairResult::Closed => {
+            (StatusCode::GONE, "No pairing is open. On the PC, press Pair a phone first.").into_response()
+        }
+        auth::PairResult::Wrong => (StatusCode::FORBIDDEN, "That code isn't right.").into_response(),
+        auth::PairResult::CalledOff => {
+            control::send(&control::ToApp::PairFailed { reason: "too many wrong codes" });
+            (StatusCode::FORBIDDEN, "Too many wrong codes. Start pairing again on the PC.").into_response()
+        }
+        auth::PairResult::Matched(key) => {
+            let answer = app.auth.wait_for_answer(device);
+            control::send(&control::ToApp::PairRequest { device, name: &name, key: hex::encode(&key) });
+            match tokio::time::timeout(Duration::from_secs(120), answer).await {
+                Ok(Ok(true)) => {
+                    app.auth.add_device(device.to_string(), key);
+                    Json(serde_json::json!({ "ok": true })).into_response()
+                }
+                Ok(_) => (StatusCode::FORBIDDEN, "Not allowed on the PC.").into_response(),
+                Err(_) => {
+                    app.auth.answer(device, false);
+                    (StatusCode::FORBIDDEN, "Nobody answered on the PC in time.").into_response()
+                }
+            }
+        }
+    }
 }
 
 /// The handshake: the page sends its offer, we answer with every local address
 /// already gathered (no trickle), so one request sets the call up.
-async fn offer(State(app): State<Arc<App>>, Json(offer): Json<Offer>) -> impl IntoResponse {
-    match answer(&app, offer).await {
-        Ok(sdp) => Ok(Json(Answer { sdp })),
+async fn offer(State(app): State<Arc<App>>, headers: HeaderMap, body: String) -> impl IntoResponse {
+    let signed = match headers.get("x-vnpf-auth").and_then(|h| h.to_str().ok()) {
+        Some(h) => app.auth.check(h, "POST", "/offer", &body),
+        None => None,
+    };
+    let (device, key, nonce) = match signed {
+        Some(s) => s,
+        None if app.open => ("test".to_string(), Vec::new(), String::new()),
+        None => return Err((StatusCode::UNAUTHORIZED, "This phone isn't paired, or its pairing was removed.".to_string())),
+    };
+    let offer: Offer = serde_json::from_str(&body).map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
+    match answer(&app, offer, device).await {
+        Ok(sdp) => {
+            let sig = if key.is_empty() { String::new() } else { hex::encode(auth::mac(&key, &format!("answer\n{nonce}\n{sdp}"))) };
+            Ok(Json(Answer { sdp, sig }))
+        }
         Err(e) => {
             log::error!("handshake failed: {e:#}");
             Err((StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")))
@@ -209,7 +408,7 @@ async fn offer(State(app): State<Arc<App>>, Json(offer): Json<Offer>) -> impl In
     }
 }
 
-async fn answer(app: &App, offer: Offer) -> anyhow::Result<String> {
+async fn answer(app: &App, offer: Offer, device: String) -> anyhow::Result<String> {
     let pc = app.factory.create_peer_connection(RtcConfiguration::default())?;
 
     let (gathered_tx, gathered_rx) = tokio::sync::oneshot::channel::<()>();
@@ -265,7 +464,7 @@ async fn answer(app: &App, offer: Offer) -> anyhow::Result<String> {
     // and cap the frame rate so spare capacity goes to picture quality.
     let mut params = sender.parameters();
     params.set_degradation_preference(DegradationPreference::MaintainResolution);
-    let fps: f64 = std::env::var("RP_FPS").ok().and_then(|v| v.parse().ok()).unwrap_or(15.0);
+    let fps: f64 = test_setting("RP_FPS").and_then(|v| v.parse().ok()).unwrap_or(15.0);
     for encoding in params.encodings.iter_mut() {
         encoding.max_framerate = Some(fps);
     }
@@ -281,14 +480,14 @@ async fn answer(app: &App, offer: Offer) -> anyhow::Result<String> {
         .current_local_description()
         .ok_or_else(|| anyhow::anyhow!("no local description"))?
         .to_string();
-    app.peers.lock().push((pc, channel));
+    app.peers.lock().push(Peer { pc, device, _channel: channel });
     Ok(sdp)
 }
 
 /// Puts the chosen codec (RP_CODEC) first in the video codecs this side offers,
 /// so the answer picks it when the browser supports it.
 fn prefer_codec(app: &App, pc: &PeerConnection) {
-    let want = match std::env::var("RP_CODEC").unwrap_or_default().to_ascii_lowercase().as_str() {
+    let want = match test_setting("RP_CODEC").unwrap_or_default().to_ascii_lowercase().as_str() {
         "vp8" => "video/VP8",
         "h264" => "video/H264",
         "av1" => "video/AV1",
@@ -338,4 +537,9 @@ fn local_ip() -> Option<std::net::IpAddr> {
     let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
     socket.connect("192.0.2.1:9").ok()?;
     socket.local_addr().ok().map(|a| a.ip())
+}
+
+/// A test setting from the environment; development builds only.
+fn test_setting(name: &str) -> Option<String> {
+    if cfg!(feature = "dev") { std::env::var(name).ok() } else { None }
 }

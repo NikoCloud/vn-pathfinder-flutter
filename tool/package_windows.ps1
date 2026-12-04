@@ -31,6 +31,19 @@ if (-not $SkipBuild) {
   if ($LASTEXITCODE -ne 0) { throw 'flutter build failed' }
 }
 
+# Remote play's host (native\remote_play, Rust). Built without the dev
+# feature even for -Dev: the shipped host only runs when the app starts it.
+$rpTarget = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $repo 'native\remote_play\target' }
+$rpExe = Join-Path $rpTarget 'release\remote_play.exe'
+if (-not $SkipBuild) {
+  Push-Location 'native\remote_play'
+  cargo build --release
+  $ok = $LASTEXITCODE -eq 0
+  Pop-Location
+  if (-not $ok) { throw 'remote play build failed' }
+}
+if (-not (Test-Path $rpExe)) { throw "No remote play host at $rpExe (build it with cargo build --release in native\remote_play)" }
+
 $release = 'build\windows\x64\runner\Release'
 if (-not (Test-Path "$release\vn_pathfinder.exe")) { throw "No build found at $release" }
 
@@ -39,6 +52,7 @@ $app = Join-Path $dist 'app'
 if (Test-Path $app) { Remove-Item $app -Recurse -Force }
 New-Item -ItemType Directory -Force $app | Out-Null
 Copy-Item "$release\*" $app -Recurse
+Copy-Item $rpExe $app
 
 # Flutter apps need the Visual C++ runtime, which not every PC has. These three
 # files sit next to the exe so the app runs without a separate install.

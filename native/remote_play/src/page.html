@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>VN Pathfinder Remote Play (test)</title>
+<title>VN Pathfinder Remote Play</title>
 <style>
   :root { color-scheme: dark; --btn: #222; --line: #333; --accent: #3a5; --main: #2b3a55; }
   html, body { margin: 0; height: 100%; background: #000; color: #ddd; font: 14px system-ui, sans-serif; overflow: hidden; }
@@ -61,6 +61,15 @@
   #kb { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; }
   #stats { position: absolute; top: max(6px, env(safe-area-inset-top)); left: max(6px, env(safe-area-inset-left)); background: #000a; padding: 4px 8px; border-radius: 6px; font: 12px ui-monospace, monospace; white-space: pre; pointer-events: none; display: none; }
   body.showstats #stats { display: block; }
+  /* Pairing: the only thing an unpaired phone sees. */
+  #pair { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; background: #0b0b0b; z-index: 10; text-align: center; box-sizing: border-box; }
+  body.unpaired #pair { display: flex; }
+  #pair h1 { font-size: 20px; margin: 0; color: #eee; }
+  #pair p { margin: 0; max-width: 340px; color: #aaa; line-height: 1.4; }
+  #pair input { width: 220px; max-width: 80vw; box-sizing: border-box; background: #1a1a1a; color: #eee; border: 1px solid var(--line); border-radius: 10px; padding: 12px; font: 16px system-ui, sans-serif; text-align: center; }
+  #pairCode { font: 600 24px ui-monospace, monospace !important; letter-spacing: 6px; }
+  #pairBtn { background: var(--accent); color: #000; border: 0; border-radius: 12px; padding: 14px 36px; font: 600 17px system-ui, sans-serif; }
+  #pairMsg { min-height: 1.4em; color: #fc8; }
   #status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; pointer-events: none; }
 </style>
 </head>
@@ -91,6 +100,14 @@
     </div>
   </div>
 </div>
+<div id="pair">
+  <h1>Pair this phone with VN Pathfinder</h1>
+  <p>On the PC, open Settings, Remote play, and press <b>Pair a phone</b>. Scan the QR code, or type the 6-digit code here.</p>
+  <input id="pairName" type="text" maxlength="60" placeholder="This phone's name" aria-label="This phone's name">
+  <input id="pairCode" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="000000" autocomplete="one-time-code" aria-label="6-digit code">
+  <button id="pairBtn">Pair</button>
+  <div id="pairMsg"></div>
+</div>
 <div id="scrim"></div>
 <div id="drawer" aria-label="Controls">
   <div class="head"><span>Remote play</span><button id="drawerClose" aria-label="Close">✕</button></div>
@@ -110,6 +127,122 @@ const statusEl = document.getElementById('status');
 const statsEl = document.getElementById('stats');
 let dc = null;
 let pc = null;
+
+// ── Pairing and signing (see the host's auth.rs) ──────────────────────────
+// Plain HTTP pages get no WebCrypto, so SHA-256 and HMAC are done here.
+function sha256(bytes) {
+  const K = new Uint32Array([0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]);
+  const H = new Uint32Array([0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]);
+  const len = bytes.length, total = ((len + 9 + 63) >> 6) << 6;
+  const m = new Uint8Array(total); m.set(bytes); m[len] = 0x80;
+  const bits = len * 8; const dv = new DataView(m.buffer);
+  dv.setUint32(total - 8, Math.floor(bits / 0x100000000)); dv.setUint32(total - 4, bits >>> 0);
+  const w = new Uint32Array(64);
+  const r = (x, n) => (x >>> n) | (x << (32 - n));
+  for (let o = 0; o < total; o += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(o + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const s0 = r(w[i-15], 7) ^ r(w[i-15], 18) ^ (w[i-15] >>> 3), s1 = r(w[i-2], 17) ^ r(w[i-2], 19) ^ (w[i-2] >>> 10);
+      w[i] = (w[i-16] + s0 + w[i-7] + s1) >>> 0;
+    }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++) {
+      const t1 = (h + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) >>> 0;
+      const t2 = ((r(a, 2) ^ r(a, 13) ^ r(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    H[0] += a; H[1] += b; H[2] += c; H[3] += d; H[4] += e; H[5] += f; H[6] += g; H[7] += h;
+  }
+  const out = new Uint8Array(32); const ov = new DataView(out.buffer);
+  for (let i = 0; i < 8; i++) ov.setUint32(i * 4, H[i]);
+  return out;
+}
+const utf8 = s => new TextEncoder().encode(s);
+const toHex = b => Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+const fromHex = h => new Uint8Array((h.match(/../g) || []).map(x => parseInt(x, 16)));
+function hmac(key, msg) {
+  if (key.length > 64) key = sha256(key);
+  const k = new Uint8Array(64); k.set(key);
+  const inner = new Uint8Array(64 + msg.length), outer = new Uint8Array(96);
+  for (let i = 0; i < 64; i++) { inner[i] = k[i] ^ 0x36; outer[i] = k[i] ^ 0x5c; }
+  inner.set(msg, 64); outer.set(sha256(inner), 64);
+  return sha256(outer);
+}
+const randomHex = n => toHex(crypto.getRandomValues(new Uint8Array(n)));
+
+const STORE = 'vnpf-remote-device';
+function loadDevice() { try { return JSON.parse(localStorage.getItem(STORE)); } catch (_) { return null; } }
+function saveDevice(d) { try { d ? localStorage.setItem(STORE, JSON.stringify(d)) : localStorage.removeItem(STORE); } catch (_) {} }
+let device = loadDevice();
+let openHost = false; // a development test run that takes unpaired phones
+let clockOffset = 0;
+
+async function syncClock() {
+  const t0 = Date.now();
+  const res = await fetch('/time', { cache: 'no-store' });
+  const { now, open } = await res.json();
+  clockOffset = now - (t0 + Date.now()) / 2;
+  openHost = !!open;
+}
+
+// A signed request: the key never leaves the phone.
+async function signedPost(path, body) {
+  const time = Math.round(Date.now() + clockOffset), nonce = randomHex(16);
+  const headers = { 'content-type': 'application/json' };
+  if (device) {
+    const sig = toHex(hmac(fromHex(device.key), utf8(`POST\n${path}\n${time}\n${nonce}\n${body}`)));
+    headers['x-vnpf-auth'] = `${device.id}.${time}.${nonce}.${sig}`;
+  }
+  return { res: await fetch(path, { method: 'POST', headers, body }), nonce };
+}
+
+function guessName() {
+  const ua = navigator.userAgent;
+  const m = ua.match(/Android [\d.]+; ([^;)]+?)(?: Build|\))/);
+  if (m && !/^K$/.test(m[1])) return m[1].trim();
+  if (/iPhone/.test(ua)) return 'iPhone';
+  if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'iPad';
+  if (/Android/.test(ua)) return 'Android phone';
+  return 'Browser';
+}
+
+function showPairing(message) {
+  wantConnected = false;
+  document.body.classList.add('unpaired');
+  document.getElementById('pairMsg').textContent = message || '';
+  const name = document.getElementById('pairName');
+  if (!name.value) name.value = guessName();
+  statusEl.textContent = '';
+}
+
+async function pairWith(material) {
+  const msg = document.getElementById('pairMsg'), btn = document.getElementById('pairBtn');
+  const id = randomHex(16);
+  const key = hmac(utf8(material), utf8('vnpf-pair:' + id));
+  const proof = toHex(hmac(key, utf8('proof:' + id)));
+  const name = document.getElementById('pairName').value.trim() || guessName();
+  btn.disabled = true;
+  msg.textContent = 'Waiting for the PC to allow this phone…';
+  try {
+    const res = await fetch('/pair', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: id, name, proof }) });
+    if (!res.ok) { msg.textContent = await res.text(); return; }
+    device = { id, key: toHex(key) };
+    saveDevice(device);
+    history.replaceState(null, '', location.pathname + location.search);
+    document.body.classList.remove('unpaired');
+    wantConnected = true;
+    connect();
+  } catch (e) {
+    msg.textContent = 'Could not reach the PC: ' + e.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+document.getElementById('pairBtn').onclick = () => {
+  const code = document.getElementById('pairCode').value.replace(/\D/g, '');
+  if (code.length !== 6) { document.getElementById('pairMsg').textContent = 'Type the 6 digits shown on the PC.'; return; }
+  pairWith(code);
+};
 
 function send(msg) {
   if (dc && dc.readyState === 'open') dc.send(JSON.stringify(msg));
@@ -367,6 +500,12 @@ document.getElementById('connectBtn').onclick = () => {
 async function connect() {
   if (!wantConnected) return;
   statusEl.textContent = 'Connecting…';
+  try { await syncClock(); } catch (e) {
+    statusEl.textContent = 'Could not reach the PC.\nRetrying…';
+    retry(3000);
+    return;
+  }
+  if (!device && !openHost) { showPairing(); return; }
   pc = new RTCPeerConnection();
   const me = pc;
   const transceiver = pc.addTransceiver('video', { direction: 'recvonly' });
@@ -406,13 +545,20 @@ async function connect() {
     offer.sdp = offer.sdp.replace(/(a=fmtp:\d+ .*useinbandfec=1)/, '$1;stereo=1;sprop-stereo=1;maxaveragebitrate=128000');
     await pc.setLocalDescription(offer);
     await waitForGathering(pc, 1500);
-    const res = await fetch('/offer', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ sdp: pc.localDescription.sdp }),
-    });
+    const { res, nonce } = await signedPost('/offer', JSON.stringify({ sdp: pc.localDescription.sdp }));
+    if (res.status === 401) {
+      me.close();
+      if (pc === me) { pc = null; dc = null; }
+      device = null; saveDevice(null);
+      showPairing("This phone's pairing was removed on the PC. Pair it again.");
+      return;
+    }
     if (!res.ok) throw new Error(await res.text());
-    const { sdp } = await res.json();
+    const { sdp, sig } = await res.json();
+    // The PC signs its answer: a changed answer could put someone in between.
+    if (device && sig !== toHex(hmac(fromHex(device.key), utf8(`answer\n${nonce}\n${sdp}`)))) {
+      throw new Error("the PC's answer wasn't signed by it");
+    }
     await pc.setRemoteDescription({ type: 'answer', sdp });
   } catch (err) {
     if (pc !== me) return; // disconnected meanwhile
@@ -444,7 +590,15 @@ setInterval(async () => {
     `lost ${inbound.packetsLost || 0}`;
 }, 1000);
 
-connect();
+{
+  const secret = new URLSearchParams(location.hash.slice(1)).get('p');
+  if (secret) {
+    showPairing();
+    pairWith(secret);
+  } else {
+    connect();
+  }
+}
 </script>
 </body>
 </html>

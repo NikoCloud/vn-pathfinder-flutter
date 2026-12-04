@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../providers/feed_images_provider.dart';
 import '../providers/filter_provider.dart';
 import '../providers/library_provider.dart';
+import '../providers/remote_play_provider.dart';
 import '../providers/play_tracker_provider.dart';
 import '../providers/settings_provider.dart';
 import '../providers/shell_provider.dart';
@@ -69,6 +70,7 @@ class AppShell extends ConsumerWidget {
     ref.watch(libraryScanProvider); // activates auto-scan listener
     ref.watch(_appUpdateCheckProvider);
     ref.watch(_pruneFeedImagesProvider);
+    ref.watch(remotePlayProvider.select((s) => s.status)); // starts remote play with the app when it's on
     TrayService.instance.setEnabled(ref.watch(settingsProvider.select((s) => s.minimizeToTray)));
     final tab = ref.watch(activeTabProvider);
     final page = ref.watch(gamePageProvider);

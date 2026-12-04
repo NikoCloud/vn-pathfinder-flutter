@@ -52,6 +52,7 @@ dependencies:
 
   # File and folder dialogs
   file_selector: ^1.1.0
+  qr: ^4.0.0
 
 dev_dependencies:
   flutter_test:

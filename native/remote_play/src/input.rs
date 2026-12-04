@@ -58,6 +58,10 @@ pub fn handle(hwnd: isize, data: &[u8]) {
             }
         }
         Msg::Key { vk, down } => {
+            if !allowed_key(vk) {
+                log::warn!("key {vk:#x} isn't sent to the PC");
+                return;
+            }
             let flags = if down { KEYBD_EVENT_FLAGS(0) } else { KEYEVENTF_KEYUP };
             // Games built on SDL (Ren'Py among them) read the scan code, not the
             // virtual key, so a key sent without one arrives as "unknown".
@@ -66,6 +70,20 @@ pub fn handle(hwnd: isize, data: &[u8]) {
         }
         Msg::Text { s } => type_text(&s),
     }
+}
+
+/// The keys the phone may press: what games and the app use. Never the
+/// Windows keys, Alt (Alt+Tab, Alt+Esc) or Escape with Ctrl held (Start menu,
+/// Task Manager), so input can't leave the streamed window for the rest of
+/// the PC.
+fn allowed_key(vk: u16) -> bool {
+    let ok = matches!(vk,
+        0x08 | 0x09 | 0x0D | 0x10 | 0x11 | 0x1B | 0x20..=0x28 | 0x2E | 0x30..=0x39 | 0x41..=0x5A | 0x70..=0x7B
+        | 0xA0 | 0xA1 | 0xA2 | 0xA3 | 0xBA..=0xC0 | 0xDB..=0xDE);
+    if vk == 0x1B && unsafe { GetKeyState(0x11) } < 0 {
+        return false;
+    }
+    ok
 }
 
 /// Sends one key event, then gives the window a moment. Programs that read

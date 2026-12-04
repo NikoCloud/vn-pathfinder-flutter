@@ -61,6 +61,9 @@ struct Game {
 
 pub struct Director {
     home_title: Option<String>,
+    /// The app that started the host: its windows are the app's. When unset
+    /// (dev test runs), the app is found by its title.
+    home_process: Option<u32>,
     source: NativeVideoSource,
     stats: Stats,
     last: Last,
@@ -85,9 +88,10 @@ struct Inner {
 }
 
 impl Director {
-    pub fn new(home_title: Option<String>, source: NativeVideoSource, stats: Stats, last: Last, start: Instant) -> Self {
+    pub fn new(home_title: Option<String>, home_process: Option<u32>, source: NativeVideoSource, stats: Stats, last: Last, start: Instant) -> Self {
         Self {
             home_title,
+            home_process,
             source,
             stats,
             last,
@@ -133,7 +137,14 @@ impl Director {
     fn tick(&self, inner: &mut Inner, force_send: bool) {
         let windows = top_windows(false);
         // The app may be minimised or hidden in the tray, so look at every window.
-        let home = top_windows(true).into_iter().find(|w| self.is_home(&w.title));
+        let home = match self.home_process {
+            // Its main window: the one titled VN Pathfinder, else its biggest.
+            Some(pid) => {
+                let mine: Vec<TopWindow> = top_windows(true).into_iter().filter(|w| w.pid == pid).collect();
+                mine.iter().find(|w| w.title.starts_with("VN Pathfinder")).cloned().or_else(|| mine.into_iter().max_by_key(|w| w.area))
+            }
+            None => top_windows(true).into_iter().find(|w| self.is_home(&w.title)),
+        };
 
         // Follow the app's processes.
         let procs = processes();
@@ -329,7 +340,7 @@ fn top_windows(all: bool) -> Vec<TopWindow> {
 }
 
 /// Every running process and its parent.
-fn processes() -> HashMap<u32, u32> {
+pub fn processes() -> HashMap<u32, u32> {
     let mut map = HashMap::new();
     unsafe {
         let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return map };

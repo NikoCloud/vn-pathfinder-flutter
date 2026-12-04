@@ -167,6 +167,13 @@ Updates come from the Feed, which reads all three sites, and from F95Zone's vers
 - **Download a Version…** in a game page's ⋯ menu gets any version of a game you have, even when no update is detected
 - If a connection drops, the download retries by itself and shows which try it's on. It picks up where it stopped if the host allows that, and otherwise starts again. If it gives up, it tells you why
 
+### Remote play
+
+- Play VN Pathfinder and your games on your phone while they run on your PC. The phone opens a page in its browser; nothing to install, and your games and saves stay on the PC
+- Turn it on in **Settings → Network**, then open **Settings → Remote play** for the link and **Pair a phone** (scan the QR code, or type the 6-digit code). Each phone pairs once
+- Works on your home network, and anywhere with [Tailscale](https://tailscale.com) installed on the PC and the phone. Nothing is reachable from outside your network or tailnet
+- Only paired phones get in, and only VN Pathfinder's window and the games it starts are streamed. Windows asks once whether remote play may use the network: allow it on private networks
+
 ## Requirements
 
 - Windows 10 or 11, 64-bit (developed and tested on Windows 11)
@@ -203,6 +210,7 @@ Update alerts and ratings start on their own once Lockdown Mode is off.
 - **Your data stays on your PC.** App data is in `%APPDATA%\VN Pathfinder\`, including the version records and thumbnails behind What changed, and each game's metadata and images are in a `.vnpf` folder inside the game. All fonts ship with the app, so nothing is fetched just to draw text.
 - **The app only contacts the services you use.** Fetch Metadata, the Feed and game pages contact the sites you've chosen. Update checks send F95Zone the forum thread IDs of your fetched games once a day, 50 to a request, plus a one-time title search for each fetched game without a saved link. Ratings come from the Feed and Fetch Metadata, with no searches of their own. To stop that, turn off Game Update Checks. Update Checks asks GitHub for the list of VN Pathfinder releases when the app starts. To stop that, turn off Update Checks. Updates are only downloaded when you choose Update now.
 - **Stored without encryption.** Forum sessions are kept on your PC as plain files.
+- **Remote play stays between your devices.** The stream goes straight from the PC to your paired phone over your home network or Tailscale, never through a server of ours. Paired phones' keys are kept in `remote_play.json` in the app's data folder.
 
 ## Known issues
 
@@ -240,6 +248,7 @@ You'll need:
 - [Flutter](https://flutter.dev/docs/get-started/install) 3.41.6
 - Visual Studio 2022 with the **Desktop development with C++** workload
 - Windows Developer Mode turned on
+- [Rust](https://rustup.rs) (stable, MSVC), for remote play's host in `native/remote_play`
 
 ```bash
 git clone https://github.com/NikoCloud/vn-pathfinder-flutter.git
@@ -250,7 +259,7 @@ flutter build windows --release
 
 The app is built to `build\windows\x64\runner\Release\vn_pathfinder.exe`.
 
-To package it, run `powershell -File tool\package_windows.ps1`. That builds the app and puts a portable ZIP in `dist\`, plus an installer if [Inno Setup 6](https://jrsoftware.org/isinfo.php) is installed.
+To package it, run `powershell -File tool\package_windows.ps1`. That builds the app and remote play's host and puts a portable ZIP in `dist\`, plus an installer if [Inno Setup 6](https://jrsoftware.org/isinfo.php) is installed.
 
 Run the tests with `flutter test`. Developer notes are in [docs/dev](docs/dev).
 
