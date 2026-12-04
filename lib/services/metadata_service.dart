@@ -8,6 +8,7 @@ import 'package:html/parser.dart' as html_parser;
 import '../models/feed_item.dart';
 import 'package:path/path.dart' as p;
 import '../utils/formatters.dart';
+import 'redirect_guard.dart';
 import 'scraping_service.dart';
 import 'update_check_service.dart';
 
@@ -1969,6 +1970,12 @@ class MetadataService {
       debugPrint('Image HTTP fetch error ($url): $e');
       if (scraping == null) return null;
     }
+
+    // The signed-in browser only fetches the forums' own images. A post can
+    // link a picture from anywhere, and the browser shouldn't be sent to an
+    // unknown site with your sign-ins on board; the 2026-12 logs had every
+    // fallback on the forums anyway.
+    if (!isForumSite(siteOf(url))) return null;
 
     // Fallback: use the WebView which carries session cookies.
     // IMPORTANT: we evaluate JS on the SAME ORIGIN as the image URL so the
