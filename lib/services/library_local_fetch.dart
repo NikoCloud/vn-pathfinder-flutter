@@ -73,6 +73,20 @@ class FillChange {
 const _vnpf = '.vnpf';
 const _metadata = 'metadata.json';
 
+/// Whether [folder]'s game was fetched online (it has a source page). A run
+/// skips those without opening the game: what came from the site is kept,
+/// even with "Also replace".
+bool fetchedOnline(String folder) {
+  final f = File(p.join(folder, _vnpf, _metadata));
+  if (!f.existsSync()) return false;
+  try {
+    final meta = jsonDecode(f.readAsStringSync());
+    return meta is Map && (meta['source_url'] as String? ?? '').trim().isNotEmpty;
+  } catch (_) {
+    return false;
+  }
+}
+
 /// The files a fill can change, in a game's `.vnpf` folder.
 bool _touched(String name) {
   final n = name.toLowerCase();

@@ -44,7 +44,8 @@ class _LocalFillDialogState extends ConsumerState<_LocalFillDialog> {
               const SizedBox(height: 6),
               Text(
                 "Runs Local fetch on every Ren'Py game ($games in the library): the name, version and main menu art from "
-                "its own files. Nothing goes online. A game it reads nothing from is left alone, and every change can be undone.",
+                "its own files. Nothing goes online. Games already fetched online are skipped, a game it reads nothing from "
+                "is left alone, and every change can be undone.",
                 style: AppText.ui(fontSize: 12, color: AppColors.textMuted),
               ),
               const SizedBox(height: 4),
@@ -62,7 +63,7 @@ class _LocalFillDialogState extends ConsumerState<_LocalFillDialog> {
                   ),
                   Expanded(
                     child: Text(
-                      'Also replace a title, version or cover a game already has',
+                      'Also replace a title, version or cover a game already has (not on games fetched online)',
                       style: AppText.ui(fontSize: 12, color: AppColors.textSecondary),
                     ),
                   ),
@@ -86,7 +87,7 @@ class _LocalFillDialogState extends ConsumerState<_LocalFillDialog> {
                   backgroundColor: AppColors.bgInput,
                 ),
                 const SizedBox(height: 4),
-                Text('${run.done} of ${run.total} read · ${run.changes.length} filled in', style: AppText.ui(fontSize: 11, color: AppColors.textMuted)),
+                Text('${run.done} of ${run.total} read · ${run.changes.length} filled in · ${run.skipped} skipped (fetched online)', style: AppText.ui(fontSize: 11, color: AppColors.textMuted)),
               ],
               const SizedBox(height: 14),
               Row(

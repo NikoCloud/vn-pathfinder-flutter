@@ -19,6 +19,9 @@ class LocalFillRun {
   final bool stopping;
   final int done;
   final int total;
+
+  /// Games skipped because they were fetched online.
+  final int skipped;
   final bool replace;
   final List<FillChange> changes;
   final String runDir;
@@ -27,16 +30,18 @@ class LocalFillRun {
     this.stopping = false,
     this.done = 0,
     this.total = 0,
+    this.skipped = 0,
     this.replace = false,
     this.changes = const [],
     this.runDir = '',
   });
 
-  LocalFillRun copyWith({bool? running, bool? stopping, int? done, List<FillChange>? changes}) => LocalFillRun(
+  LocalFillRun copyWith({bool? running, bool? stopping, int? done, int? skipped, List<FillChange>? changes}) => LocalFillRun(
     running: running ?? this.running,
     stopping: stopping ?? this.stopping,
     done: done ?? this.done,
     total: total,
+    skipped: skipped ?? this.skipped,
     replace: replace,
     changes: changes ?? this.changes,
     runDir: runDir,
@@ -69,7 +74,7 @@ class LocalFillNotifier extends StateNotifier<LocalFillRun> {
     final runDir = p.join(localFillRoot, DateTime.now().toIso8601String().replaceAll(RegExp(r'[:.]'), '-'));
     state = LocalFillRun(running: true, total: todo.length, replace: replace, runDir: runDir);
     final changes = <FillChange>[];
-    var next = 0, done = 0;
+    var next = 0, done = 0, skipped = 0;
     Future<void> worker() async {
       while (next < todo.length && !state.stopping) {
         final i = next++;
@@ -77,11 +82,14 @@ class LocalFillNotifier extends StateNotifier<LocalFillRun> {
         final folder = v.folderPath.path, name = g.effectiveTitle, version = v.versionStr;
         final backup = p.join(runDir, '$i');
         try {
-          final c = await Isolate.run(() => fillOne(folder, name: name, folderVersion: version, backupDir: backup, replace: replace));
+          final (online, c) = await Isolate.run(
+            () => fetchedOnline(folder) ? (true, null) : (false, fillOne(folder, name: name, folderVersion: version, backupDir: backup, replace: replace)),
+          );
+          if (online) skipped++;
           if (c != null) changes.add(c);
         } catch (_) {} // a game it can't read is left as it was
         done++;
-        if (mounted) state = state.copyWith(done: done, changes: List.of(changes));
+        if (mounted) state = state.copyWith(done: done, skipped: skipped, changes: List.of(changes));
       }
     }
 
@@ -95,6 +103,7 @@ class LocalFillNotifier extends StateNotifier<LocalFillRun> {
         .read(notificationProvider.notifier)
         .success(
           '${stopped ? 'Stopped. ' : ''}Filled in ${changes.length} game${changes.length == 1 ? '' : 's'} from their files'
+          '${skipped == 0 ? '' : ', skipped $skipped fetched online'}'
           '${changes.isEmpty ? '' : '; Settings → General shows what changed'}',
         );
   }

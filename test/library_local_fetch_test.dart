@@ -61,4 +61,19 @@ void main() {
     expect(fillOne(root.path, name: 'x', folderVersion: '', backupDir: p.join(root.path, 'b')), isNull);
     expect(Directory(p.join(root.path, '.vnpf')).existsSync(), isFalse);
   });
+  test('games fetched online are recognised so a run skips them', () {
+    final root = Directory.systemTemp.createTempSync('vnpf_fill_online');
+    try {
+      expect(fetchedOnline(root.path), isFalse, reason: 'no metadata');
+      final f = File(p.join(root.path, '.vnpf', 'metadata.json'))..createSync(recursive: true);
+      f.writeAsStringSync(jsonEncode({'title': 'From files', 'local_fetched': 'x'}));
+      expect(fetchedOnline(root.path), isFalse, reason: 'only filled from game files');
+      f.writeAsStringSync(jsonEncode({'title': 'From the site', 'source_url': 'https://example.com/t/1'}));
+      expect(fetchedOnline(root.path), isTrue);
+      f.writeAsStringSync('not json');
+      expect(fetchedOnline(root.path), isFalse);
+    } finally {
+      root.deleteSync(recursive: true);
+    }
+  });
 }
