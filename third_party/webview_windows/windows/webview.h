@@ -7,6 +7,7 @@
 #include <winrt/base.h>
 
 #include <functional>
+#include <memory>
 #include <map>
 #include <vector>
 #include <string>
@@ -31,7 +32,15 @@ enum class WebviewPermissionKind {
 
 enum class WebviewPermissionState { Default, Allow, Deny };
 
-enum class WebviewPopupWindowPolicy { Allow, Deny, ShowInSameWindow };
+// Background: a popup, or the page leaving the sites set by SetStayOn, opens
+// in a hidden, muted tab instead. A download it starts is reported like any
+// other; anything else in it is closed after a while.
+enum class WebviewPopupWindowPolicy {
+  Allow,
+  Deny,
+  ShowInSameWindow,
+  Background
+};
 
 enum class WebviewHostResourceAccessKind { Deny, Allow, DenyCors };
 
@@ -110,6 +119,7 @@ struct EventRegistrations {
   EventRegistrationToken new_windows_requested_token_{};
   EventRegistrationToken contains_fullscreen_element_changed_token_{};
   EventRegistrationToken download_starting_token_{};
+  EventRegistrationToken navigation_starting_token_{};
 };
 
 class Webview {
@@ -140,6 +150,11 @@ class Webview {
   typedef std::function<void(bool contains_fullscreen_element)>
       ContainsFullScreenElementChangedCallback;
   typedef std::function<void(const WebviewDownloadEvent&)> DownloadEventCallback;
+  // kind: "shown" (a popup moved into this view), "hidden" (a page loading
+  // in a hidden tab), "redirect" (this view was kept from leaving its sites;
+  // the page went to a hidden tab) or "dropped" (too many hidden tabs).
+  typedef std::function<void(const std::string& kind, const std::string& url)>
+      PopupEventCallback;
 
   ~Webview();
 
@@ -191,6 +206,10 @@ class Webview {
   bool PauseDownload(int id);
   bool ResumeDownload(int id);
 
+  // The sites (as "example.com") this view stays on under the Background
+  // popup policy. Empty: it goes anywhere, and popups show in it.
+  void SetStayOn(std::vector<std::string> sites);
+
   void OnUrlChanged(UrlChangedCallback callback) {
     url_changed_callback_ = std::move(callback);
   }
@@ -239,6 +258,10 @@ class Webview {
     download_event_callback_ = std::move(callback);
   }
 
+  void OnPopupEvent(PopupEventCallback callback) {
+    popup_event_callback_ = std::move(callback);
+  }
+
   void OnContainsFullScreenElementChanged(
       ContainsFullScreenElementChangedCallback callback) {
     contains_fullscreen_element_changed_callback_ = std::move(callback);
@@ -281,6 +304,21 @@ class Webview {
   ContainsFullScreenElementChangedCallback
       contains_fullscreen_element_changed_callback_;
   DownloadEventCallback download_event_callback_;
+  PopupEventCallback popup_event_callback_;
+
+  // Hidden tabs (see WebviewPopupWindowPolicy::Background).
+  struct Sink {
+    wil::com_ptr<ICoreWebView2Controller> controller;
+    wil::com_ptr<ICoreWebView2> webview;
+    ULONGLONG opened = 0;
+    bool done = false;  // its page moved into this view
+  };
+  std::map<int, Sink> sinks_;
+  int next_sink_id_ = 1;
+  std::map<int, int> download_sinks_;  // download id -> the tab it came from
+  std::vector<std::string> stay_on_;
+  UINT_PTR sweep_timer_ = 0;
+  std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 
   std::wstring download_folder_;
   int next_download_id_ = 1;
@@ -305,4 +343,14 @@ class Webview {
   void SendScroll(double offset, bool horizontal);
   void EmitDownloadEvent(int id, WebviewDownloadState state,
                          ICoreWebView2DownloadOperation* operation);
+  HRESULT HandleDownloadStarting(ICoreWebView2DownloadStartingEventArgs* args,
+                                 int sink);
+  void HandleNewWindow(ICoreWebView2NewWindowRequestedEventArgs* args);
+  bool StaysOn(const std::wstring& url) const;
+  void OpenSink(const std::wstring& url, const std::wstring& referrer,
+                std::function<void(ICoreWebView2*)> ready);
+  void AttachSink(int id);
+  void SweepSinks(bool all);
+  void EmitPopupEvent(const char* kind, const std::wstring& url);
+  static void CALLBACK SweepProc(HWND, UINT, UINT_PTR timer, DWORD);
 };

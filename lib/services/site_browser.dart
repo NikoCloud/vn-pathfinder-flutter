@@ -17,7 +17,8 @@ import 'redirect_guard.dart';
 /// last download has finished.
 class SiteBrowser extends ChangeNotifier {
   WebviewController? _controller;
-  StreamSubscription? _urlSub, _loadingSub, _downloadSub, _historySub, _titleSub;
+  StreamSubscription? _urlSub, _loadingSub, _downloadSub, _historySub, _titleSub, _popupSub;
+  List<String> _stayOn = const [];
 
   String url = '';
   bool loading = false;
@@ -59,11 +60,18 @@ class SiteBrowser extends ChangeNotifier {
         c = WebviewController();
         await c.initialize();
         await c.setBackgroundColor(const Color(0xFFFFFFFF));
-        await c.setPopupWindowPolicy(WebviewPopupWindowPolicy.sameWindow);
+        // Ads that open in a new tab, or in place of the host's page, go to
+        // hidden tabs; a download one of them starts still lands here.
+        await c.setPopupWindowPolicy(WebviewPopupWindowPolicy.background);
+        _popupSub = c.popups.listen(_onPopup);
         _urlSub = c.url.listen((u) {
           url = u;
           final back = _guard.onUrl(u);
-          if (back != null) _controller?.loadUrl(back);
+          if (back != null) {
+            debugPrint('Site browser: sent back from $u');
+            _controller?.loadUrl(back);
+          }
+          _syncStayOn();
           if (isMegaSite(siteOf(u))) _watchFolder();
           notifyListeners();
         });
@@ -78,12 +86,18 @@ class SiteBrowser extends ChangeNotifier {
         });
         _titleSub = c.title.listen((_) {});
         _downloadSub = c.downloads.listen((d) {
+          if (d.state == WebviewDownloadState.started && _guard.blocked != null) {
+            // The page kept out of sight was the file itself.
+            _guard.blocked = null;
+            notifyListeners();
+          }
           _reported.add(p.normalize(d.path).toLowerCase());
           _downloads.add(d);
         });
         _controller = c;
       }
       await c.setDownloadFolder(downloadFolder);
+      await _syncStayOn();
       await c.loadUrl(address);
     } catch (e) {
       debugPrint('Site browser: $e');
@@ -97,8 +111,24 @@ class SiteBrowser extends ChangeNotifier {
     final target = _guard.blocked;
     if (target == null) return;
     _guard.allow(target);
-    _controller?.loadUrl(target);
+    _syncStayOn().then((_) => _controller?.loadUrl(target));
     notifyListeners();
+  }
+
+  /// Tells the browser which sites to keep to, when that changed.
+  Future<void> _syncStayOn() async {
+    final sites = _guard.stayOn;
+    if (sites.length == _stayOn.length && sites.every(_stayOn.contains)) return;
+    _stayOn = sites;
+    await _controller?.setStayOn(sites);
+  }
+
+  void _onPopup(WebviewPopupEvent e) {
+    debugPrint('Site browser: popup ${e.kind} ${e.url}');
+    if (e.kind == 'redirect') {
+      _guard.stopped(e.url);
+      notifyListeners();
+    }
   }
 
   void dismissBlocked() {
@@ -173,6 +203,8 @@ class SiteBrowser extends ChangeNotifier {
     await _historySub?.cancel();
     await _titleSub?.cancel();
     await _downloadSub?.cancel();
+    await _popupSub?.cancel();
+    _stayOn = const [];
     url = '';
     loading = false;
     canGoBack = canGoForward = false;

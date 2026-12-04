@@ -159,7 +159,7 @@ Updates come from the Feed, which reads all three sites, and from F95Zone's vers
 ### Getting games
 
 - Download or Update from a card or a game's page
-- Pick the site, platform and file host, and the site's own page opens in the app, exactly as it is on the site, with any check, wait or ad. You finish it there. If an ad tries to send the page to another site, it's brought back to the host, and you can still go there if you meant to
+- Pick the site, platform and file host, and the site's own page opens in the app, exactly as it is on the site, with any check, wait or ad. You finish it there. Ads that open a new tab, or try to send the page to another site, open out of sight instead, so the host's page and its countdown stay put; a note says where the page tried to go, and you can still go there if you meant to. A download that starts from one of those hidden pages is caught like any other
 - Mega downloads are caught too: the file shows in the dock and unpacks like any other
 - The file lands in your first library folder, then Pathfinder extracts it, adds it to your library and shows it as ready to play. ZIP, RAR and 7z archives are extracted for you; anything else stays in the folder for you to handle
 - The game arrives already fetched: its cover, screenshots, description, tags and thread link come with it, and update alerts work from the start

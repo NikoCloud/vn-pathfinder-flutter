@@ -29,7 +29,12 @@ enum WebviewPermissionDecision { none, allow, deny }
 /// [allow] allows popups and will create new windows.
 /// [deny] suppresses popups.
 /// [sameWindow] displays popup contents in the current WebView.
-enum WebviewPopupWindowPolicy { allow, deny, sameWindow }
+/// [background] opens popups, and pages that would take the WebView off the
+/// sites given to [WebviewController.setStayOn], in hidden, muted tabs. A
+/// download one starts is reported in [WebviewController.downloads]; anything
+/// else in them is closed after a while. A popup on one of those sites shows
+/// in the current WebView.
+enum WebviewPopupWindowPolicy { allow, deny, sameWindow, background }
 
 /// The kind of cross origin resource access for virtual hosts
 ///

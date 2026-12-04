@@ -50,6 +50,18 @@ void main() {
     expect(g.onUrl('https://filebarn.example/f/abc'), 'https://other-host.example/d/abc');
   });
 
+  test('the browser keeps to the host and the forums once a host is home', () {
+    final g = RedirectGuard()..reset('https://f95zone.to/masked/abc');
+    expect(g.stayOn, isEmpty, reason: 'forum pages pass you on to any host');
+    g.onUrl('https://dl2.filebarn.example/f/abc');
+    expect(g.stayOn, ['filebarn.example', ...forumSites]);
+    g.stopped('https://win-a-prize.example/');
+    expect(g.blocked, 'https://win-a-prize.example/');
+    g.allow('https://other-host.example/d/abc');
+    expect(g.stayOn.first, 'other-host.example');
+    expect(RedirectGuard().stayOn, isEmpty);
+  });
+
   test('Mega is recognised for the folder watch', () {
     expect(isMegaSite(siteOf('https://mega.nz/file/abc#key')), isTrue);
     expect(isMegaSite(siteOf('https://filebarn.example')), isFalse);

@@ -1,6 +1,7 @@
 /// Keeps the download browser on the file host (#47). Most hosts' Download
-/// button also fires an ad, which takes over the page; once a host page is
-/// showing, a jump to an unrelated site is sent back to the last host page.
+/// button also fires an ad, in a new tab or in place of the page. The browser
+/// opens those out of sight ([stayOn]); a jump that gets past that is sent
+/// back to the last host page.
 /// The forums' own pages (a masked link, say) pass you on to whatever host
 /// they lead to. Kept free of the browser so it can be tested on its own.
 class RedirectGuard {
@@ -40,6 +41,14 @@ class RedirectGuard {
     return _lastGood;
   }
 
+  /// The sites the browser itself keeps to: the host and the forums. Empty
+  /// (anywhere) while the forums are the home, since their pages pass you on.
+  List<String> get stayOn =>
+      _home.isEmpty || isForumSite(_home) ? const [] : [_home, ...forumSites];
+
+  /// The browser kept itself from going to [url] and opened it out of sight.
+  void stopped(String url) => blocked = url;
+
   /// "Go there anyway": [url]'s site becomes the one to stay on.
   void allow(String url) {
     _home = siteOf(url);
@@ -65,7 +74,9 @@ String siteOf(String url) {
 }
 
 /// The forums whose pages hand you on to a file host.
-bool isForumSite(String site) => site == 'f95zone.to' || site == 'lewdcorner.com' || site == 'azkoselscorner.com';
+const forumSites = ['f95zone.to', 'lewdcorner.com', 'azkoselscorner.com'];
+
+bool isForumSite(String site) => forumSites.contains(site);
 
 /// Mega's site saves files from inside the page, so the browser never reports
 /// them as downloads; the download folder is watched instead.

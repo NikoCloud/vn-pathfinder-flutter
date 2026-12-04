@@ -15,11 +15,30 @@ event, so this copy passes it through.
   `pauseDownload`, `resumeDownload` and the `WebviewDownload` class in
   `lib/src/webview.dart`.
 
+File hosts open ads in new tabs, or send the page to one, when you press their
+Download button. So there's a fourth popup policy, `background`: a popup, or a
+navigation of the main page to a site not in `setStayOn`, opens in a hidden,
+muted tab (a windowed controller from the same environment, never shown) instead
+of replacing the page. Downloads in those tabs go through the same handler and
+ids as the main view's, and a tab stays open while one of its downloads runs.
+Any other hidden tab closes 30 seconds after it opened, and at most six are
+open. A popup, or a hidden tab's page, on a stayed-on site moves into the main
+view. Each of these is reported as a `popupEvent` (`WebviewController.popups`).
+
+- `WebviewPopupWindowPolicy::Background`, `Webview::SetStayOn`, the hidden-tab
+  code (`HandleNewWindow`, `OpenSink`, `AttachSink`, `SweepSinks`) and a
+  `NavigationStarting` handler in `windows/webview.cc`; the download handler
+  is now `HandleDownloadStarting`, shared with the hidden tabs.
+- The `setStayOn` method, policy index 3 and the `popupEvent` event in
+  `windows/webview_bridge.cc`.
+- `WebviewPopupWindowPolicy.background`, `WebviewController.setStayOn`,
+  `popups` and the `WebviewPopupEvent` class in `lib/src/`.
+
 The browser retries a dropped download by itself, resuming if the host allows
 it, and each try fires `DownloadStarting` again. So a download with the same
 address as one in progress keeps its id and file, and sends a `restarted` event.
 Earlier tries stay alive until the download ends, because releasing one silences
 the events of the try after it.
 
-Nothing changes unless a download folder is set. Everything else is the upstream
+Nothing changes unless a download folder is set or the `background` policy is chosen. Everything else is the upstream
 package, under its own licence in `LICENSE`.

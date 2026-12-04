@@ -91,6 +91,8 @@ Webview::Webview(
 }
 
 Webview::~Webview() {
+  *alive_ = false;
+  SweepSinks(true);
   if (owns_window_) {
     DestroyWindow(hwnd_);
   }
@@ -196,6 +198,322 @@ void Webview::EmitDownloadEvent(int id, WebviewDownloadState state,
   download_event_callback_(event);
 }
 
+namespace {
+
+constexpr size_t kMaxSinks = 6;
+// A hidden tab with no download is closed after this long.
+constexpr ULONGLONG kSinkLifetimeMs = 30000;
+
+std::map<UINT_PTR, Webview*>& SweepTimers() {
+  static std::map<UINT_PTR, Webview*> timers;
+  return timers;
+}
+
+// The site an address belongs to, as siteOf in lib/services/redirect_guard.dart
+// in the app: "dl3.example.com" -> "example.com", "a.example.co.uk" ->
+// "example.co.uk". Empty for anything that isn't http(s).
+std::string SiteOf(const std::wstring& wurl) {
+  std::string url = util::Utf8FromUtf16(wurl.c_str());
+  for (auto& c : url) {
+    c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+  }
+  size_t start;
+  if (url.rfind("http://", 0) == 0) {
+    start = 7;
+  } else if (url.rfind("https://", 0) == 0) {
+    start = 8;
+  } else {
+    return "";
+  }
+  auto end = url.find_first_of("/?#", start);
+  std::string host = url.substr(start, end == std::string::npos
+                                           ? std::string::npos
+                                           : end - start);
+  const auto at = host.rfind('@');
+  if (at != std::string::npos) {
+    host = host.substr(at + 1);
+  }
+  if (!host.empty() && host[0] == '[') {
+    return host.substr(0, host.find(']') + 1);
+  }
+  const auto colon = host.find(':');
+  if (colon != std::string::npos) {
+    host = host.substr(0, colon);
+  }
+  if (host.empty() ||
+      host.find_first_not_of("0123456789.") == std::string::npos) {
+    return host;
+  }
+  std::vector<std::string> labels;
+  size_t from = 0;
+  while (true) {
+    const auto dot = host.find('.', from);
+    labels.push_back(host.substr(from, dot == std::string::npos
+                                           ? std::string::npos
+                                           : dot - from));
+    if (dot == std::string::npos) break;
+    from = dot + 1;
+  }
+  if (labels.size() <= 2) {
+    return host;
+  }
+  const auto& second = labels[labels.size() - 2];
+  const bool country_pair =
+      labels.back().size() == 2 &&
+      (second == "co" || second == "com" || second == "net" ||
+       second == "org" || second == "ac" || second == "gov" ||
+       second == "edu");
+  const size_t keep = country_pair ? 3 : 2;
+  std::string site;
+  for (size_t i = labels.size() - keep; i < labels.size(); ++i) {
+    if (!site.empty()) site += '.';
+    site += labels[i];
+  }
+  return site;
+}
+
+}  // namespace
+
+void Webview::SetStayOn(std::vector<std::string> sites) {
+  stay_on_ = std::move(sites);
+}
+
+// Pages that aren't web pages (about:blank, blob:, data:) stay where they are.
+bool Webview::StaysOn(const std::wstring& url) const {
+  if (stay_on_.empty()) {
+    return true;
+  }
+  const auto site = SiteOf(url);
+  if (site.empty()) {
+    return true;
+  }
+  for (const auto& s : stay_on_) {
+    if (s == site) return true;
+  }
+  return false;
+}
+
+void Webview::EmitPopupEvent(const char* kind, const std::wstring& url) {
+  if (popup_event_callback_) {
+    popup_event_callback_(kind, util::Utf8FromUtf16(url.c_str()));
+  }
+}
+
+void Webview::HandleNewWindow(ICoreWebView2NewWindowRequestedEventArgs* args) {
+  switch (popup_window_policy_) {
+    case WebviewPopupWindowPolicy::Deny:
+      args->put_Handled(TRUE);
+      return;
+    case WebviewPopupWindowPolicy::ShowInSameWindow:
+      args->put_NewWindow(webview_.get());
+      args->put_Handled(TRUE);
+      return;
+    case WebviewPopupWindowPolicy::Background:
+      break;
+    default:
+      return;
+  }
+  wil::unique_cotaskmem_string uri;
+  args->get_Uri(&uri);
+  const std::wstring url = uri ? uri.get() : L"";
+  if (stay_on_.empty() || (!url.empty() && url != L"about:blank" &&
+                           StaysOn(url))) {
+    args->put_NewWindow(webview_.get());
+    args->put_Handled(TRUE);
+    if (!stay_on_.empty()) {
+      EmitPopupEvent("shown", url);
+    }
+    return;
+  }
+  if (sinks_.size() >= kMaxSinks) {
+    args->put_Handled(TRUE);
+    EmitPopupEvent("dropped", url);
+    return;
+  }
+  wil::com_ptr<ICoreWebView2Deferral> deferral;
+  if (FAILED(args->GetDeferral(deferral.put()))) {
+    args->put_Handled(TRUE);
+    return;
+  }
+  wil::com_ptr<ICoreWebView2NewWindowRequestedEventArgs> held(args);
+  OpenSink(L"", L"", [held, deferral](ICoreWebView2* sink) {
+    if (sink) {
+      held->put_NewWindow(sink);
+    }
+    held->put_Handled(TRUE);
+    deferral->Complete();
+  });
+}
+
+// Opens a hidden tab. With [url] it goes there (sending [referrer], as the
+// page that led there would have); otherwise [ready] is handed the new,
+// unused view, for a popup to open in. [ready] gets null when it fails.
+void Webview::OpenSink(const std::wstring& url, const std::wstring& referrer,
+                       std::function<void(ICoreWebView2*)> ready) {
+  auto webview2 = webview_.try_query<ICoreWebView2_2>();
+  wil::com_ptr<ICoreWebView2Environment> env;
+  if (sinks_.size() >= kMaxSinks || !webview2 ||
+      FAILED(webview2->get_Environment(env.put()))) {
+    if (ready) ready(nullptr);
+    if (!url.empty()) EmitPopupEvent("dropped", url);
+    return;
+  }
+  const int id = next_sink_id_++;
+  // Reserved now, so the limit counts tabs still opening.
+  sinks_[id].opened = GetTickCount64();
+  auto alive = alive_;
+  const auto hr = env->CreateCoreWebView2Controller(
+      hwnd_,
+      Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
+          [this, alive, id, url, referrer, ready, env](
+              HRESULT result, ICoreWebView2Controller* controller) -> HRESULT {
+            if (!*alive) {
+              if (controller) controller->Close();
+              if (ready) ready(nullptr);
+              return S_OK;
+            }
+            const auto it = sinks_.find(id);
+            wil::com_ptr<ICoreWebView2> webview;
+            if (FAILED(result) || !controller || it == sinks_.end() ||
+                FAILED(controller->get_CoreWebView2(webview.put()))) {
+              if (controller) controller->Close();
+              sinks_.erase(id);
+              if (ready) ready(nullptr);
+              return S_OK;
+            }
+            controller->put_IsVisible(FALSE);
+            it->second.controller = controller;
+            it->second.webview = webview;
+            AttachSink(id);
+            if (ready) {
+              ready(webview.get());
+            } else if (!url.empty()) {
+              auto env2 = env.try_query<ICoreWebView2Environment2>();
+              auto view2 = webview.try_query<ICoreWebView2_2>();
+              wil::com_ptr<ICoreWebView2WebResourceRequest> request;
+              const std::wstring headers =
+                  referrer.empty() ? L"" : L"Referer: " + referrer;
+              if (env2 && view2 && !referrer.empty() &&
+                  SUCCEEDED(env2->CreateWebResourceRequest(
+                      url.c_str(), L"GET", nullptr, headers.c_str(),
+                      request.put()))) {
+                view2->NavigateWithWebResourceRequest(request.get());
+              } else {
+                webview->Navigate(url.c_str());
+              }
+            }
+            return S_OK;
+          })
+          .Get());
+  if (FAILED(hr)) {
+    sinks_.erase(id);
+    if (ready) ready(nullptr);
+    return;
+  }
+  if (!sweep_timer_) {
+    sweep_timer_ = SetTimer(nullptr, 0, 5000, &Webview::SweepProc);
+    if (sweep_timer_) SweepTimers()[sweep_timer_] = this;
+  }
+}
+
+void Webview::AttachSink(int id) {
+  auto& sink = sinks_[id];
+  auto webview = sink.webview;
+  if (auto webview8 = webview.try_query<ICoreWebView2_8>()) {
+    webview8->put_IsMuted(TRUE);
+  }
+  wil::com_ptr<ICoreWebView2Settings> settings;
+  if (SUCCEEDED(webview->get_Settings(settings.put()))) {
+    // Nobody can see a hidden tab's alert() to close it.
+    settings->put_AreDefaultScriptDialogsEnabled(FALSE);
+    settings->put_AreDevToolsEnabled(FALSE);
+  }
+  EventRegistrationToken token;
+  // A hidden page that turns into one of the stayed-on sites' pages (a host
+  // opening its own next step in a new tab) moves into this view.
+  webview->add_NavigationStarting(
+      Callback<ICoreWebView2NavigationStartingEventHandler>(
+          [this, id](ICoreWebView2* sender,
+                     ICoreWebView2NavigationStartingEventArgs* args)
+              -> HRESULT {
+            wil::unique_cotaskmem_string uri;
+            if (FAILED(args->get_Uri(&uri)) || !uri) {
+              return S_OK;
+            }
+            const std::wstring url = uri.get();
+            if (SiteOf(url).empty()) {
+              return S_OK;
+            }
+            const auto it = sinks_.find(id);
+            if (!stay_on_.empty() && StaysOn(url)) {
+              args->put_Cancel(TRUE);
+              if (it != sinks_.end()) it->second.done = true;
+              webview_->Navigate(url.c_str());
+              EmitPopupEvent("shown", url);
+            } else {
+              EmitPopupEvent("hidden", url);
+            }
+            return S_OK;
+          })
+          .Get(),
+      &token);
+  webview->add_NewWindowRequested(
+      Callback<ICoreWebView2NewWindowRequestedEventHandler>(
+          [this](ICoreWebView2* sender,
+                 ICoreWebView2NewWindowRequestedEventArgs* args) -> HRESULT {
+            HandleNewWindow(args);
+            return S_OK;
+          })
+          .Get(),
+      &token);
+  if (auto webview4 = webview.try_query<ICoreWebView2_4>()) {
+    webview4->add_DownloadStarting(
+        Callback<ICoreWebView2DownloadStartingEventHandler>(
+            [this, id](ICoreWebView2* sender,
+                       ICoreWebView2DownloadStartingEventArgs* args)
+                -> HRESULT { return HandleDownloadStarting(args, id); })
+            .Get(),
+        &token);
+  }
+}
+
+// Closes hidden tabs that are done with: no download of theirs running, and
+// either moved into this view or open longer than kSinkLifetimeMs. [all]
+// closes every one.
+void Webview::SweepSinks(bool all) {
+  const auto now = GetTickCount64();
+  for (auto it = sinks_.begin(); it != sinks_.end();) {
+    bool downloading = false;
+    for (const auto& [download, sink] : download_sinks_) {
+      if (sink == it->first) downloading = true;
+    }
+    const bool closable =
+        it->second.controller &&
+        (all || (!downloading &&
+                 (it->second.done ||
+                  now - it->second.opened > kSinkLifetimeMs)));
+    if (closable) {
+      it->second.controller->Close();
+      it = sinks_.erase(it);
+    } else {
+      ++it;
+    }
+  }
+  if (sweep_timer_ && (all || sinks_.empty())) {
+    KillTimer(nullptr, sweep_timer_);
+    SweepTimers().erase(sweep_timer_);
+    sweep_timer_ = 0;
+  }
+}
+
+// static
+void CALLBACK Webview::SweepProc(HWND, UINT, UINT_PTR timer, DWORD) {
+  const auto it = SweepTimers().find(timer);
+  if (it != SweepTimers().end()) {
+    it->second->SweepSinks(false);
+  }
+}
+
 void Webview::SetDownloadFolder(const std::string& folder) {
   download_folder_ = util::Utf16FromUtf8(folder);
 }
@@ -213,6 +531,125 @@ bool Webview::PauseDownload(int id) {
 bool Webview::ResumeDownload(int id) {
   const auto it = downloads_.find(id);
   return it != downloads_.end() && SUCCEEDED(it->second->Resume());
+}
+
+HRESULT Webview::HandleDownloadStarting(
+    ICoreWebView2DownloadStartingEventArgs* args, int sink) {
+  if (download_folder_.empty()) {
+    return S_OK;
+  }
+
+  wil::com_ptr<ICoreWebView2DownloadOperation> operation;
+  if (FAILED(args->get_DownloadOperation(operation.put()))) {
+    return S_OK;
+  }
+
+  wil::unique_cotaskmem_string uri;
+  operation->get_Uri(&uri);
+  const std::wstring address = uri ? uri.get() : L"";
+
+  // The browser retries a dropped download by itself, and every
+  // try arrives here as a new operation. It's still the same
+  // download, so it keeps its id and its file.
+  const auto known = download_ids_.find(address);
+  const bool retry = known != download_ids_.end();
+  int id;
+  if (retry) {
+    id = known->second;
+    args->put_ResultFilePath(download_paths_[id].c_str());
+    earlier_tries_[id].push_back(downloads_[id]);
+  } else {
+    wil::unique_cotaskmem_string suggested;
+    args->get_ResultFilePath(&suggested);
+    std::wstring name = suggested.get();
+    const auto slash = name.find_last_of(L"\\/");
+    if (slash != std::wstring::npos) {
+      name = name.substr(slash + 1);
+    }
+    // No ":" (it would write to a hidden stream of another
+    // file) or control characters.
+    for (auto& c : name) {
+      if (c == L':' || c < 0x20) {
+        c = L'_';
+      }
+    }
+    if (name.empty()) {
+      name = L"download";
+    }
+
+    // Never replace a file that's already there.
+    const auto dot = name.find_last_of(L'.');
+    const auto stem = name.substr(0, dot);
+    const auto extension =
+        dot == std::wstring::npos ? L"" : name.substr(dot);
+    auto path = download_folder_ + L"\\" + name;
+    for (int n = 1; GetFileAttributesW(path.c_str()) !=
+                    INVALID_FILE_ATTRIBUTES;
+         ++n) {
+      path = download_folder_ + L"\\" + stem + L" (" +
+             std::to_wstring(n) + L")" + extension;
+    }
+    args->put_ResultFilePath(path.c_str());
+
+    id = next_download_id_++;
+    download_ids_[address] = id;
+    download_paths_[id] = path;
+  }
+  args->put_Handled(TRUE);
+  if (sink > 0) {
+    download_sinks_[id] = sink;
+  }
+
+  downloads_[id] = operation;
+  EmitDownloadEvent(id,
+                    retry ? WebviewDownloadState::Restarted
+                          : WebviewDownloadState::Started,
+                    operation.get());
+
+  auto last_tick = std::make_shared<ULONGLONG>(0);
+  EventRegistrationToken token;
+  operation->add_BytesReceivedChanged(
+      Callback<ICoreWebView2BytesReceivedChangedEventHandler>(
+          [this, id, last_tick](
+              ICoreWebView2DownloadOperation* sender,
+              IUnknown* args) -> HRESULT {
+            const auto now = GetTickCount64();
+            if (now - *last_tick >= 250) {
+              *last_tick = now;
+              EmitDownloadEvent(id, WebviewDownloadState::Progress,
+                                sender);
+            }
+            return S_OK;
+          })
+          .Get(),
+      &token);
+  operation->add_StateChanged(
+      Callback<ICoreWebView2StateChangedEventHandler>(
+          [this, id, address](
+              ICoreWebView2DownloadOperation* sender,
+              IUnknown* args) -> HRESULT {
+            COREWEBVIEW2_DOWNLOAD_STATE state;
+            sender->get_State(&state);
+            if (state ==
+                COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS) {
+              return S_OK;
+            }
+            EmitDownloadEvent(
+                id,
+                state == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED
+                    ? WebviewDownloadState::Completed
+                    : WebviewDownloadState::Interrupted,
+                sender);
+            downloads_.erase(id);
+            earlier_tries_.erase(id);
+            download_paths_.erase(id);
+            download_ids_.erase(address);
+              download_sinks_.erase(id);
+            return S_OK;
+          })
+          .Get(),
+      &token);
+  return S_OK;
 }
 
 void Webview::RegisterEventHandlers() {
@@ -391,16 +828,7 @@ void Webview::RegisterEventHandlers() {
       Callback<ICoreWebView2NewWindowRequestedEventHandler>(
           [this](ICoreWebView2* sender,
                  ICoreWebView2NewWindowRequestedEventArgs* args) -> HRESULT {
-            switch (popup_window_policy_) {
-              case WebviewPopupWindowPolicy::Deny:
-                args->put_Handled(TRUE);
-                break;
-              case WebviewPopupWindowPolicy::ShowInSameWindow:
-                args->put_NewWindow(webview_.get());
-                args->put_Handled(TRUE);
-                break;
-            }
-
+            HandleNewWindow(args);
             return S_OK;
           })
           .Get(),
@@ -413,121 +841,40 @@ void Webview::RegisterEventHandlers() {
         Callback<ICoreWebView2DownloadStartingEventHandler>(
             [this](ICoreWebView2* sender,
                    ICoreWebView2DownloadStartingEventArgs* args) -> HRESULT {
-              if (download_folder_.empty()) {
-                return S_OK;
-              }
-
-              wil::com_ptr<ICoreWebView2DownloadOperation> operation;
-              if (FAILED(args->get_DownloadOperation(operation.put()))) {
-                return S_OK;
-              }
-
-              wil::unique_cotaskmem_string uri;
-              operation->get_Uri(&uri);
-              const std::wstring address = uri ? uri.get() : L"";
-
-              // The browser retries a dropped download by itself, and every
-              // try arrives here as a new operation. It's still the same
-              // download, so it keeps its id and its file.
-              const auto known = download_ids_.find(address);
-              const bool retry = known != download_ids_.end();
-              int id;
-              if (retry) {
-                id = known->second;
-                args->put_ResultFilePath(download_paths_[id].c_str());
-                earlier_tries_[id].push_back(downloads_[id]);
-              } else {
-                wil::unique_cotaskmem_string suggested;
-                args->get_ResultFilePath(&suggested);
-                std::wstring name = suggested.get();
-                const auto slash = name.find_last_of(L"\\/");
-                if (slash != std::wstring::npos) {
-                  name = name.substr(slash + 1);
-                }
-                // No ":" (it would write to a hidden stream of another
-                // file) or control characters.
-                for (auto& c : name) {
-                  if (c == L':' || c < 0x20) {
-                    c = L'_';
-                  }
-                }
-                if (name.empty()) {
-                  name = L"download";
-                }
-
-                // Never replace a file that's already there.
-                const auto dot = name.find_last_of(L'.');
-                const auto stem = name.substr(0, dot);
-                const auto extension =
-                    dot == std::wstring::npos ? L"" : name.substr(dot);
-                auto path = download_folder_ + L"\\" + name;
-                for (int n = 1; GetFileAttributesW(path.c_str()) !=
-                                INVALID_FILE_ATTRIBUTES;
-                     ++n) {
-                  path = download_folder_ + L"\\" + stem + L" (" +
-                         std::to_wstring(n) + L")" + extension;
-                }
-                args->put_ResultFilePath(path.c_str());
-
-                id = next_download_id_++;
-                download_ids_[address] = id;
-                download_paths_[id] = path;
-              }
-              args->put_Handled(TRUE);
-
-              downloads_[id] = operation;
-              EmitDownloadEvent(id,
-                                retry ? WebviewDownloadState::Restarted
-                                      : WebviewDownloadState::Started,
-                                operation.get());
-
-              auto last_tick = std::make_shared<ULONGLONG>(0);
-              EventRegistrationToken token;
-              operation->add_BytesReceivedChanged(
-                  Callback<ICoreWebView2BytesReceivedChangedEventHandler>(
-                      [this, id, last_tick](
-                          ICoreWebView2DownloadOperation* sender,
-                          IUnknown* args) -> HRESULT {
-                        const auto now = GetTickCount64();
-                        if (now - *last_tick >= 250) {
-                          *last_tick = now;
-                          EmitDownloadEvent(id, WebviewDownloadState::Progress,
-                                            sender);
-                        }
-                        return S_OK;
-                      })
-                      .Get(),
-                  &token);
-              operation->add_StateChanged(
-                  Callback<ICoreWebView2StateChangedEventHandler>(
-                      [this, id, address](
-                          ICoreWebView2DownloadOperation* sender,
-                          IUnknown* args) -> HRESULT {
-                        COREWEBVIEW2_DOWNLOAD_STATE state;
-                        sender->get_State(&state);
-                        if (state ==
-                            COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS) {
-                          return S_OK;
-                        }
-                        EmitDownloadEvent(
-                            id,
-                            state == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED
-                                ? WebviewDownloadState::Completed
-                                : WebviewDownloadState::Interrupted,
-                            sender);
-                        downloads_.erase(id);
-                        earlier_tries_.erase(id);
-                        download_paths_.erase(id);
-                        download_ids_.erase(address);
-                        return S_OK;
-                      })
-                      .Get(),
-                  &token);
-              return S_OK;
+              return HandleDownloadStarting(args, 0);
             })
             .Get(),
         &event_registrations_.download_starting_token_);
   }
+
+  // Under the Background policy, a page that would leave the sites this view
+  // stays on (an ad taking over after a Download click) opens in a hidden tab
+  // instead, so the host's page and its countdown stay where they were.
+  webview_->add_NavigationStarting(
+      Callback<ICoreWebView2NavigationStartingEventHandler>(
+          [this](ICoreWebView2* sender,
+                 ICoreWebView2NavigationStartingEventArgs* args) -> HRESULT {
+            if (popup_window_policy_ != WebviewPopupWindowPolicy::Background ||
+                stay_on_.empty()) {
+              return S_OK;
+            }
+            wil::unique_cotaskmem_string uri;
+            if (FAILED(args->get_Uri(&uri)) || !uri) {
+              return S_OK;
+            }
+            const std::wstring url = uri.get();
+            if (StaysOn(url)) {
+              return S_OK;
+            }
+            args->put_Cancel(TRUE);
+            wil::unique_cotaskmem_string source;
+            sender->get_Source(&source);
+            OpenSink(url, source ? source.get() : L"", nullptr);
+            EmitPopupEvent("redirect", url);
+            return S_OK;
+          })
+          .Get(),
+      &event_registrations_.navigation_starting_token_);
 
   webview_->add_ContainsFullScreenElementChanged(
       Callback<ICoreWebView2ContainsFullScreenElementChangedEventHandler>(

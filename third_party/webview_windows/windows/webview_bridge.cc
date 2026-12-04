@@ -47,6 +47,7 @@ constexpr auto kMethodSetPopupWindowPolicy = "setPopupWindowPolicy";
 constexpr auto kMethodSetFpsLimit = "setFpsLimit";
 constexpr auto kMethodSetDownloadFolder = "setDownloadFolder";
 constexpr auto kMethodCancelDownload = "cancelDownload";
+constexpr auto kMethodSetStayOn = "setStayOn";
 constexpr auto kMethodPauseDownload = "pauseDownload";
 constexpr auto kMethodResumeDownload = "resumeDownload";
 
@@ -270,6 +271,20 @@ void WebviewBridge::RegisterEventHandlers() {
         {flutter::EncodableValue(kEventType),
          flutter::EncodableValue("securityStateChanged")},
         {flutter::EncodableValue(kEventValue), flutter::EncodableValue(json)}});
+    EmitEvent(event);
+  });
+
+  webview_->OnPopupEvent([this](const std::string& kind,
+                                 const std::string& url) {
+    const auto event = flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue(kEventType),
+         flutter::EncodableValue("popupEvent")},
+        {flutter::EncodableValue(kEventValue),
+         flutter::EncodableValue(flutter::EncodableMap{
+             {flutter::EncodableValue("kind"), flutter::EncodableValue(kind)},
+             {flutter::EncodableValue("url"), flutter::EncodableValue(url)},
+         })},
+    });
     EmitEvent(event);
   });
 
@@ -724,6 +739,22 @@ void WebviewBridge::HandleMethodCall(
     return result->Error(kErrorInvalidArgs);
   }
 
+  // setStayOn: List<String>
+  if (method_name.compare(kMethodSetStayOn) == 0) {
+    if (const auto list =
+            std::get_if<flutter::EncodableList>(method_call.arguments())) {
+      std::vector<std::string> sites;
+      for (const auto& item : *list) {
+        if (const auto site = std::get_if<std::string>(&item)) {
+          sites.push_back(*site);
+        }
+      }
+      webview_->SetStayOn(std::move(sites));
+      return result->Success();
+    }
+    return result->Error(kErrorInvalidArgs);
+  }
+
   // setPopupWindowPolicy: int
   if (method_name.compare(kMethodSetPopupWindowPolicy) == 0) {
     if (const auto index = std::get_if<int32_t>(method_call.arguments())) {
@@ -734,6 +765,9 @@ void WebviewBridge::HandleMethodCall(
         case 2:
           webview_->SetPopupWindowPolicy(
               WebviewPopupWindowPolicy::ShowInSameWindow);
+          break;
+        case 3:
+          webview_->SetPopupWindowPolicy(WebviewPopupWindowPolicy::Background);
           break;
         default:
           webview_->SetPopupWindowPolicy(WebviewPopupWindowPolicy::Allow);

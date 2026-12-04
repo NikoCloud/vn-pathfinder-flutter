@@ -102,6 +102,18 @@ class WebviewDownload {
       );
 }
 
+/// What the [WebviewPopupWindowPolicy.background] policy did with a page.
+///
+/// [kind] is "shown" (a popup moved into the WebView), "hidden" (a page
+/// loading in a hidden tab), "redirect" (the WebView was kept from leaving its
+/// sites; the page went to a hidden tab) or "dropped" (too many hidden tabs).
+class WebviewPopupEvent {
+  final String kind;
+  final String url;
+
+  const WebviewPopupEvent(this.kind, this.url);
+}
+
 class WebviewController extends ValueNotifier<WebviewValue> {
   /// Explicitly initializes the underlying WebView environment
   /// using  an optional [browserExePath], an optional [userDataPath]
@@ -197,6 +209,12 @@ class WebviewController extends ValueNotifier<WebviewValue> {
   /// What the webview is downloading. Needs [setDownloadFolder].
   Stream<WebviewDownload> get downloads => _downloadStreamController.stream;
 
+  final StreamController<WebviewPopupEvent> _popupStreamController =
+      StreamController<WebviewPopupEvent>.broadcast();
+
+  /// See [WebviewPopupEvent].
+  Stream<WebviewPopupEvent> get popups => _popupStreamController.stream;
+
   final StreamController<bool>
       _containsFullScreenElementChangedStreamController =
       StreamController<bool>.broadcast();
@@ -256,6 +274,11 @@ class WebviewController extends ValueNotifier<WebviewValue> {
             } catch (ex) {
               _webMessageStreamController.addError(ex);
             }
+            break;
+          case 'popupEvent':
+            final value = map['value'] as Map;
+            _popupStreamController.add(WebviewPopupEvent(
+                value['kind'] as String, value['url'] as String));
             break;
           case 'downloadEvent':
             _downloadStreamController
@@ -532,6 +555,16 @@ class WebviewController extends ValueNotifier<WebviewValue> {
     }
     assert(value.isInitialized);
     return _methodChannel.invokeMethod('setZoomFactor', zoomFactor);
+  }
+
+  /// The sites (as "example.com", no subdomain) the WebView stays on under
+  /// [WebviewPopupWindowPolicy.background]. Empty lets it go anywhere.
+  Future<void> setStayOn(List<String> sites) async {
+    if (_isDisposed) {
+      return;
+    }
+    assert(value.isInitialized);
+    return _methodChannel.invokeMethod('setStayOn', sites);
   }
 
   /// Sets the [WebviewPopupWindowPolicy].
