@@ -14,6 +14,9 @@ import '../utils/app_paths.dart';
 /// The port the host listens on.
 const remotePlayPort = 8777;
 
+/// HTTPS, over Tailscale with its certificate for this PC's name.
+const remotePlayHttpsPort = 8778;
+
 /// How long a pairing code stays valid.
 const pairingSeconds = 300;
 
@@ -104,14 +107,18 @@ class TailscaleInfo {
   /// Found through the tailscale command (false: only an adapter was seen).
   final bool fromCli;
 
-  const TailscaleInfo({this.name = '', this.ip = '', this.running = false, this.https = false, this.fromCli = false});
+  /// The tailscale command that answered, for `tailscale cert`.
+  final String exe;
+
+  const TailscaleInfo(
+      {this.name = '', this.ip = '', this.running = false, this.https = false, this.fromCli = false, this.exe = ''});
 
   /// The address a phone on the tailnet uses: the name when known, else the IP.
   String get host => name.isNotEmpty ? name : ip;
 }
 
 /// Reads `tailscale status --json`.
-TailscaleInfo? parseTailscaleStatus(String json) {
+TailscaleInfo? parseTailscaleStatus(String json, {String exe = ''}) {
   try {
     final j = jsonDecode(json);
     if (j is! Map) return null;
@@ -127,6 +134,7 @@ TailscaleInfo? parseTailscaleStatus(String json) {
       running: j['BackendState'] == 'Running',
       https: certs is List && certs.isNotEmpty,
       fromCli: true,
+      exe: exe,
     );
   } catch (_) {
     return null;
@@ -156,7 +164,7 @@ Future<TailscaleInfo?> detectTailscale() async {
     try {
       final r = await Process.run(exe, ['status', '--json']).timeout(const Duration(seconds: 5));
       // Exits non-zero when stopped or signed out, but still prints JSON.
-      final info = parseTailscaleStatus(r.stdout as String);
+      final info = parseTailscaleStatus(r.stdout as String, exe: exe);
       if (info != null) return info;
     } catch (_) {
       // Not this one.
@@ -173,13 +181,35 @@ Future<TailscaleInfo?> detectTailscale() async {
 }
 
 /// The link a phone opens. [useTailscale] switches to the tailnet address
-/// when Tailscale is there and connected.
-String? remotePlayLink({String? lan, TailscaleInfo? tailscale, required bool useTailscale}) {
+/// when Tailscale is there and connected; [https] (the host serves HTTPS with
+/// Tailscale's certificate) makes it a secure link by the PC's name.
+String? remotePlayLink({String? lan, TailscaleInfo? tailscale, required bool useTailscale, bool https = false}) {
   if (useTailscale && tailscale != null && tailscale.running && tailscale.host.isNotEmpty) {
+    if (https && tailscale.name.isNotEmpty) return 'https://${tailscale.name}:$remotePlayHttpsPort';
     return 'http://${tailscale.host}:$remotePlayPort';
   }
   if (lan == null || lan.isEmpty) return null;
   return 'http://$lan:$remotePlayPort';
+}
+
+/// The link for away from home through the router's forwarded port.
+String? remotePlayInternetLink(String? publicIp) =>
+    publicIp == null || publicIp.isEmpty ? null : 'http://$publicIp:$remotePlayPort';
+
+/// Asks Tailscale for this PC's HTTPS certificate (Let's Encrypt, for its
+/// tailnet name), written to the app's data folder. Tailscale keeps it and
+/// renews it when it's near its end. Returns the files, or throws with what
+/// Tailscale said.
+Future<(String, String)> fetchTailscaleCert(TailscaleInfo ts) async {
+  final dir = Directory(appDataPath('remote_play_tls'))..createSync(recursive: true);
+  final cert = p.join(dir.path, 'cert.pem'), key = p.join(dir.path, 'key.pem');
+  final r = await Process.run(ts.exe, ['cert', '--cert-file', cert, '--key-file', key, ts.name])
+      .timeout(const Duration(seconds: 90));
+  if (r.exitCode != 0 || !File(cert).existsSync() || !File(key).existsSync()) {
+    final said = '${r.stderr}'.trim().split('\n').first;
+    throw said.isEmpty ? 'tailscale cert failed (${r.exitCode})' : said;
+  }
+  return (cert, key);
 }
 
 /// The host program beside the app's own executable.

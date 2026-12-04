@@ -2,6 +2,7 @@ import 'dart:ffi';
 import 'dart:io';
 
 import 'package:ffi/ffi.dart';
+import 'package:path/path.dart' as p;
 
 /// Following a running game on Windows (#57): not just the program the app
 /// launched, but every process it starts. Many games hand over to another
@@ -45,6 +46,11 @@ final _processNext = _kernel32.lookupFunction<Int32 Function(IntPtr, Pointer<_Pr
 final _closeHandle = _kernel32.lookupFunction<Int32 Function(IntPtr), int Function(int)>('CloseHandle');
 final _openProcess = _kernel32.lookupFunction<IntPtr Function(Uint32, Int32, Uint32), int Function(int, int, int)>('OpenProcess');
 final _terminateProcess = _kernel32.lookupFunction<Int32 Function(IntPtr, Uint32), int Function(int, int)>('TerminateProcess');
+final _processTimes = _kernel32.lookupFunction<
+    Int32 Function(IntPtr, Pointer<Uint64>, Pointer<Uint64>, Pointer<Uint64>, Pointer<Uint64>),
+    int Function(int, Pointer<Uint64>, Pointer<Uint64>, Pointer<Uint64>, Pointer<Uint64>)>('GetProcessTimes');
+final _imageName = _kernel32.lookupFunction<Int32 Function(IntPtr, Uint32, Pointer<Utf16>, Pointer<Uint32>),
+    int Function(int, int, Pointer<Utf16>, Pointer<Uint32>)>('QueryFullProcessImageNameW');
 
 final _enumWindows = _user32.lookupFunction<Int32 Function(Pointer<NativeFunction<Int32 Function(IntPtr, IntPtr)>>, IntPtr),
     int Function(Pointer<NativeFunction<Int32 Function(IntPtr, IntPtr)>>, int)>('EnumWindows');
@@ -57,6 +63,7 @@ final _setForeground = _user32.lookupFunction<Int32 Function(IntPtr), int Functi
 
 const _snapProcess = 0x2;
 const _processTerminate = 0x0001;
+const _queryLimited = 0x1000;
 const _invalidHandle = -1;
 
 /// Every process Windows has: pid → (parent pid, exe name).
@@ -87,24 +94,128 @@ Map<int, (int, String)> _allProcesses() {
   return out;
 }
 
+/// When a process started, and the program it runs. Null when Windows won't
+/// say (it ended, or it belongs to the system).
+(DateTime, String)? _processInfo(int pid) {
+  final h = _openProcess(_queryLimited, 0, pid);
+  if (h == 0) return null;
+  final times = calloc<Uint64>(4);
+  final name = calloc<Uint16>(1024).cast<Utf16>();
+  final size = calloc<Uint32>()..value = 1024;
+  try {
+    if (_processTimes(h, times, times + 1, times + 2, times + 3) == 0) return null;
+    // FILETIME: 100 ns steps since 1601.
+    final started = DateTime.fromMillisecondsSinceEpoch(times.value ~/ 10000 - 11644473600000);
+    final path = _imageName(h, 0, name, size) != 0 ? name.toDartString(length: size.value) : '';
+    return (started, path);
+  } finally {
+    calloc.free(times);
+    calloc.free(name);
+    calloc.free(size);
+    _closeHandle(h);
+  }
+}
+
 /// The game's processes now: the ones in [known] still running, and every
 /// process started by one of them, however deep. A process whose launcher
 /// already exited stays counted, because it was seen as a child before.
-Set<int> gameProcesses(Set<int> known) {
+///
+/// Windows hands an ended process's number to the next program, and keeps a
+/// process's parent number after the parent ends, so numbers alone can join
+/// unrelated programs (system ones too) to the game. So a child counts only
+/// if it started after its parent; and with [born] (each process's start
+/// time, kept between calls), a known number now on a different process is
+/// dropped.
+///
+/// Many games start through a stub that launches the real game and exits,
+/// sometimes before the first look (#72). So with [since] (the launch), a
+/// process started after it whose parent is one of [seen] (every process the
+/// game ever had, ended or not) counts too; and with [folder], so does one
+/// started after it whose program is in the game's folder.
+Set<int> gameProcesses(Set<int> known,
+    {Set<int> seen = const {}, DateTime? since, String? folder, Map<int, DateTime>? born}) {
   final all = _allProcesses();
-  final tree = {for (final pid in known) if (all.containsKey(pid)) pid};
-  var grew = true;
-  while (grew) {
-    grew = false;
-    for (final MapEntry(key: pid, value: (parent, _)) in all.entries) {
-      if (!tree.contains(pid) && tree.contains(parent) && pid != parent) {
-        tree.add(pid);
-        grew = true;
+  _before.removeWhere((pid) => !all.containsKey(pid));
+  final info = <int, (DateTime, String)?>{};
+  (DateTime, String)? infoOf(int pid) => info.putIfAbsent(pid, () => _processInfo(pid));
+  // A little early, for clocks that round.
+  final after = since?.subtract(const Duration(seconds: 2));
+  bool startedAfter(int pid) {
+    if (after == null) return true;
+    final i = infoOf(pid);
+    return i != null && !i.$1.isBefore(after);
+  }
+
+  final tree = <int>{};
+  for (final pid in known) {
+    if (!all.containsKey(pid)) continue;
+    final was = born?[pid];
+    if (was != null) {
+      final now = infoOf(pid)?.$1;
+      if (now != null && now != was) continue; // the number moved on to another program
+    }
+    tree.add(pid);
+  }
+
+  // A child of [parent] that started after it (and after the launch).
+  bool childOf(int pid, int parent) {
+    final c = infoOf(pid);
+    if (c == null || !startedAfter(pid)) return false;
+    final pt = born?[parent] ?? infoOf(parent)?.$1;
+    return pt == null || !c.$1.isBefore(pt.subtract(const Duration(seconds: 1)));
+  }
+
+  void grow() {
+    var grew = true;
+    while (grew) {
+      grew = false;
+      for (final MapEntry(key: pid, value: (parent, _)) in all.entries) {
+        if (tree.contains(pid) || pid == parent || pid == pidSelf) continue;
+        final ours = (tree.contains(parent) && childOf(pid, parent)) ||
+            (after != null && seen.contains(parent) && !all.containsKey(parent) && startedAfter(pid));
+        if (ours) {
+          tree.add(pid);
+          grew = true;
+        }
       }
+    }
+  }
+
+  grow();
+  if (folder != null && after != null) {
+    final root = p.normalize(folder).toLowerCase();
+    var added = false;
+    for (final pid in all.keys) {
+      if (tree.contains(pid) || pid == 0 || pid == 4 || pid == pidSelf || _before.contains(pid)) continue;
+      if (!startedAfter(pid)) {
+        // Running since before the launch: never the game; not asked again.
+        if (infoOf(pid) != null) _before.add(pid);
+        continue;
+      }
+      final path = infoOf(pid)?.$2 ?? '';
+      if (path.isNotEmpty && p.isWithin(root, p.normalize(path).toLowerCase())) {
+        tree.add(pid);
+        added = true;
+      }
+    }
+    if (added) grow();
+  }
+  if (born != null) {
+    born.removeWhere((pid, _) => !all.containsKey(pid));
+    for (final pid in tree) {
+      final t = born[pid] ?? infoOf(pid)?.$1;
+      if (t != null) born[pid] = t;
     }
   }
   return tree;
 }
+
+/// Processes found running since before the launch being followed, so the
+/// folder search doesn't ask Windows about them on every look.
+final _before = <int>{};
+
+/// This app's own process, never part of a game.
+final pidSelf = pid;
 
 /// What the game's processes show on screen.
 class GameWindows {

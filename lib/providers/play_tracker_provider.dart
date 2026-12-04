@@ -72,6 +72,16 @@ String launchFailureMessage(Object error) {
 /// How long a game gets to open a window before the app says it hasn't.
 const noWindowAfter = Duration(seconds: 30);
 
+/// Checked twice a second for this long after launch, then every 2 seconds.
+const settleTime = Duration(seconds: 20);
+
+/// For this long after launch, a new process running a program from the
+/// game's folder counts as the game, however it was started (#72).
+const lookInFolderFor = Duration(seconds: 60);
+
+/// The game is over once none of its processes has run for this long.
+const goneAfter = Duration(seconds: 4);
+
 /// Ren'Py's error reports, written in the game's folder when it hits an
 /// exception, newest first. A report counts only if it's newer than [since].
 String? renpyErrorReport(String gameFolder, DateTime since) {
@@ -94,6 +104,15 @@ class PlayTrackerNotifier extends StateNotifier<PlayTrackerState> {
   final Ref _ref;
   Timer? _poll;
   Set<int> _pids = {};
+
+  /// Every process the game has had, ended ones too (#72).
+  final _seen = <int>{};
+
+  /// When each of the game's processes started, to notice a number Windows
+  /// gave to another program.
+  final _born = <int, DateTime>{};
+  DateTime? _emptySince;
+  int _ticks = 0;
   DateTime _launchedAt = DateTime.now();
   String _versionStr = '';
   String _folder = '';
@@ -131,13 +150,24 @@ class PlayTrackerNotifier extends StateNotifier<PlayTrackerState> {
         mode: ProcessStartMode.detached,
       );
       _pids = {proc.pid};
+      _seen
+        ..clear()
+        ..add(proc.pid);
+      _born.clear();
+      _emptySince = null;
+      _ticks = 0;
       _launchedAt = DateTime.now();
       _lastTick = null;
       _versionStr = version.versionStr;
       _folder = version.folderPath.path;
       _sawWindow = false;
       state = PlayTrackerState(runningBaseKey: baseKey);
-      _poll = Timer.periodic(const Duration(seconds: 2), (_) => _check());
+      // Often at first, to see a stub's game before the stub is gone (#72);
+      // every 2 seconds once it's settled.
+      _poll = Timer.periodic(const Duration(milliseconds: 500), (_) {
+        _ticks++;
+        if (DateTime.now().difference(_launchedAt) < settleTime || _ticks % 4 == 0) _check();
+      });
       return null;
     } catch (e) {
       return launchFailureMessage(e);
@@ -147,11 +177,21 @@ class PlayTrackerNotifier extends StateNotifier<PlayTrackerState> {
   void _check() {
     if (!mounted || !state.isRunning) return;
     final now = DateTime.now();
-    _pids = gameProcesses(_pids);
+    final early = now.difference(_launchedAt) < lookInFolderFor;
+    _pids = gameProcesses(_pids,
+        seen: _seen,
+        since: _launchedAt,
+        born: _born,
+        folder: early || _pids.isEmpty || _emptySince != null ? _folder : null);
+    _seen.addAll(_pids);
     if (_pids.isEmpty) {
-      _finish();
+      // A launcher can hand over with a moment between: only over once
+      // nothing of the game has run for a few seconds.
+      final since = _emptySince ??= now;
+      if (now.difference(since) >= goneAfter) _finish();
       return;
     }
+    _emptySince = null;
     final shown = windowsOf(_pids);
     if (shown.window) _sawWindow = true;
 
@@ -185,13 +225,16 @@ class PlayTrackerNotifier extends StateNotifier<PlayTrackerState> {
 
   int _dialog = 0;
 
+  /// The game's processes as last seen. Empty when no game is running.
+  Set<int> get pids => Set.unmodifiable(_pids);
+
   /// Brings the game's error dialog to the front, if it has one.
   void showProblem() => bringToFront(_dialog);
 
   /// Ends the game and everything it started. The session is recorded.
   void stop() {
     if (!state.isRunning) return;
-    endProcesses(gameProcesses(_pids));
+    endProcesses(gameProcesses(_pids, seen: _seen, since: _launchedAt, born: _born, folder: _folder));
     _finish();
   }
 
@@ -201,6 +244,9 @@ class PlayTrackerNotifier extends StateNotifier<PlayTrackerState> {
     final key = state.runningBaseKey;
     final seconds = state.elapsedSeconds;
     _pids = {};
+    _seen.clear();
+    _born.clear();
+    _emptySince = null;
     _dialog = 0;
     if (mounted) state = const PlayTrackerState();
     // Only record meaningful sessions (> 10 seconds to avoid accidental clicks)

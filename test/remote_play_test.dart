@@ -63,4 +63,15 @@ void main() {
         reason: 'not connected: falls back');
     expect(remotePlayLink(lan: null, tailscale: null, useTailscale: false), isNull);
   });
+
+  test('with HTTPS served, the Tailscale link is https by name', () {
+    const ts = TailscaleInfo(name: 'pc.tail1234.ts.net', ip: '100.101.102.103', running: true, https: true);
+    expect(remotePlayLink(lan: '192.168.1.5', tailscale: ts, useTailscale: true, https: true), 'https://pc.tail1234.ts.net:8778');
+    expect(remotePlayLink(lan: '192.168.1.5', tailscale: ts, useTailscale: false, https: true), 'http://192.168.1.5:8777',
+        reason: 'the home network link stays plain');
+    expect(
+        remotePlayLink(lan: '192.168.1.5', tailscale: const TailscaleInfo(ip: '100.101.102.103', running: true), useTailscale: true, https: true),
+        'http://100.101.102.103:8777',
+        reason: 'the certificate is for the name, not the address');
+  });
 }

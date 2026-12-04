@@ -39,6 +39,10 @@ pub enum Cmd {
     Close,
     /// A viewer connected: send everyone the current state.
     Hello,
+    /// The game's processes, as the app follows them. The app sees a game
+    /// that starts through a stub which exits at once; this host, looking
+    /// twice a second, can miss the stub and so the game under it (#72).
+    Game(Vec<u32>),
 }
 
 /// Sent to the page whenever what's on screen changes.
@@ -83,6 +87,8 @@ struct Inner {
     home_pid: u32,
     /// Processes started by the app, followed even after their parent exits.
     started: HashSet<u32>,
+    /// The game's processes the app last sent.
+    from_app: HashSet<u32>,
     game: Option<Game>,
     sent: Option<State>,
 }
@@ -110,6 +116,7 @@ impl Director {
             showing: 0,
             home_pid: 0,
             started: HashSet::new(),
+            from_app: HashSet::new(),
             game: None,
             sent: None,
         };
@@ -127,6 +134,7 @@ impl Director {
                     inner.want_game = false;
                 }
                 Ok(Cmd::Hello) => force_send = true,
+                Ok(Cmd::Game(pids)) => inner.from_app = pids.into_iter().collect(),
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
             }
@@ -157,6 +165,7 @@ impl Director {
         if home_pid != 0 {
             let alive: HashSet<u32> = procs.keys().copied().collect();
             inner.started.retain(|p| alive.contains(p));
+            inner.started.extend(inner.from_app.iter().filter(|p| alive.contains(p) && **p != home_pid));
             loop {
                 let before = inner.started.len();
                 for (&pid, &parent) in &procs {

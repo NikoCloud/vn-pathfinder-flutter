@@ -171,7 +171,8 @@ Updates come from the Feed, which reads all three sites, and from F95Zone's vers
 
 - Play VN Pathfinder and your games on your phone while they run on your PC. The phone opens a page in its browser; nothing to install, and your games and saves stay on the PC
 - Turn it on in **Settings → Network**, then open **Settings → Remote play** for the link and **Pair a phone** (scan the QR code, or type the 6-digit code). Each phone pairs once
-- Works on your home network, and anywhere with [Tailscale](https://tailscale.com) installed on the PC and the phone. Nothing is reachable from outside your network or tailnet. With **I use Tailscale** ticked and Tailscale connected, it answers only over Tailscale
+- Works on your home network, and anywhere with [Tailscale](https://tailscale.com) installed on the PC and the phone. With **I use Tailscale** ticked and Tailscale connected, it answers only over Tailscale. If HTTPS certificates are switched on for your tailnet, the link is `https://` (the phone can then keep its screen on and add the page to its home screen)
+- Without Tailscale, **open it through my router** asks your router (UPnP) to forward remote play to this PC, so it works away from home too. Forwards last an hour, are renewed while remote play is on and are removed when it's off. Routers with UPnP off, and connections your provider shares, can't do this; the panel says so. Otherwise nothing is reachable from outside your network or tailnet
 - Only paired phones get in. VN Pathfinder's window and what it opens are streamed, and a paired phone uses the app as you would at the PC, so pair only your own devices. Windows asks once whether remote play may use the network: allow it on private networks
 - On Windows 10 the phone hears all of the PC's sound, not only the game's
 
@@ -211,7 +212,7 @@ Update alerts and ratings start on their own once Lockdown Mode is off.
 - **Your data stays on your PC.** App data is in `%APPDATA%\VN Pathfinder\`, including the version records and thumbnails behind What changed, and each game's metadata and images are in a `.vnpf` folder inside the game. All fonts ship with the app, so nothing is fetched just to draw text.
 - **The app only contacts the services you use.** Fetch Metadata, the Feed and game pages contact the sites you've chosen. Update checks send F95Zone the forum thread IDs of your fetched games once a day, 50 to a request, plus a one-time title search for each fetched game without a saved link. Ratings come from the Feed and Fetch Metadata, with no searches of their own. To stop that, turn off Game Update Checks. Update Checks asks GitHub for the list of VN Pathfinder releases when the app starts. To stop that, turn off Update Checks. Updates are only downloaded when you choose Update now.
 - **Stored without encryption.** Forum sessions are kept on your PC as plain files.
-- **Remote play stays between your devices.** The stream goes straight from the PC to your paired phone over your home network or Tailscale, never through a server of ours. Paired phones' keys are kept in `remote_play.json` in the app's data folder.
+- **Remote play stays between your devices.** The stream goes straight from the PC to your paired phone over your home network, Tailscale or your router's forwarded port, never through a server of ours. Paired phones' keys are kept in `remote_play.json` in the app's data folder.
 
 ## Known issues
 

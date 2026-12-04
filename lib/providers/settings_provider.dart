@@ -46,6 +46,7 @@ class AppSettings {
   final bool tutorialDone;       // first-run tour finished or skipped
   final bool remotePlay;         // remote play on (#49); Lockdown still stops it
   final bool remotePlayTailscale; // the phone link uses the Tailscale address
+  final bool remotePlayRouter;   // the router forwards remote play's port (UPnP)
   final String? feedSeenAt;      // ISO time of the last "Mark all seen"
   final List<String> feedAddedTags; // tags kept in the Feed's tag list even when no release has them (#61)
   final List<String> favoriteTags; // starred tags: they lift games on Home (#69)
@@ -84,6 +85,7 @@ class AppSettings {
     this.tutorialDone = false,
     this.remotePlay = false,
     this.remotePlayTailscale = false,
+    this.remotePlayRouter = false,
     this.feedSeenAt,
     this.feedAddedTags = const [],
     this.favoriteTags = const [],
@@ -125,6 +127,7 @@ class AppSettings {
     tutorialDone: json['tutorial_done'] as bool? ?? false,
     remotePlay: json['remote_play'] as bool? ?? false,
     remotePlayTailscale: json['remote_play_tailscale'] as bool? ?? false,
+    remotePlayRouter: json['remote_play_router'] as bool? ?? false,
     feedSeenAt: json['feed_seen_at'] as String?,
     feedAddedTags: [for (final t in json['feed_added_tags'] as List? ?? const []) '$t'],
     favoriteTags: [for (final t in json['favorite_tags'] as List? ?? const []) '$t'],
@@ -177,6 +180,7 @@ class AppSettings {
     'tutorial_done': tutorialDone,
     'remote_play': remotePlay,
     'remote_play_tailscale': remotePlayTailscale,
+    'remote_play_router': remotePlayRouter,
     'feed_seen_at': feedSeenAt,
     'feed_added_tags': feedAddedTags,
     'favorite_tags': favoriteTags,
@@ -216,6 +220,7 @@ class AppSettings {
     bool? tutorialDone,
     bool? remotePlay,
     bool? remotePlayTailscale,
+    bool? remotePlayRouter,
     String? feedSeenAt,
     List<String>? feedAddedTags,
     List<String>? favoriteTags,
@@ -253,6 +258,7 @@ class AppSettings {
     tutorialDone: tutorialDone ?? this.tutorialDone,
     remotePlay: remotePlay ?? this.remotePlay,
     remotePlayTailscale: remotePlayTailscale ?? this.remotePlayTailscale,
+    remotePlayRouter: remotePlayRouter ?? this.remotePlayRouter,
     feedSeenAt: feedSeenAt ?? this.feedSeenAt,
     feedAddedTags: feedAddedTags ?? this.feedAddedTags,
     favoriteTags: favoriteTags ?? this.favoriteTags,
@@ -406,6 +412,7 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
   void setTutorialDone() => update((s) => s.copyWith(tutorialDone: true));
   void setRemotePlay(bool v) => update((s) => s.copyWith(remotePlay: v));
   void setRemotePlayTailscale(bool v) => update((s) => s.copyWith(remotePlayTailscale: v));
+  void setRemotePlayRouter(bool v) => update((s) => s.copyWith(remotePlayRouter: v));
   void setKeepOldVersion(bool v) => update((s) => s.copyWith(keepOldVersion: v));
   void saveView(String name, Map<String, dynamic> view) =>
       update((s) => s.copyWith(savedViews: {...s.savedViews, name: view}));

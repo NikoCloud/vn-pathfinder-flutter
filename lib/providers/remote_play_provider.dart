@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../services/remote_play_service.dart';
+import '../services/upnp_service.dart';
+import 'play_tracker_provider.dart';
 import 'settings_provider.dart';
 
 enum RemotePlayStatus { off, starting, running, failed }
@@ -39,6 +41,19 @@ class RemotePlayState {
   /// Tailscale has been looked for at least once.
   final bool tailscaleChecked;
 
+  /// The host serves HTTPS with Tailscale's certificate.
+  final bool https;
+
+  /// Why HTTPS isn't on, when it was tried and failed.
+  final String httpsNote;
+
+  /// The router forwards remote play's port: its internet address. Null when
+  /// it doesn't (or isn't asked to).
+  final String? publicIp;
+
+  /// What the router setup is doing, or why it failed.
+  final String routerNote;
+
   const RemotePlayState({
     this.status = RemotePlayStatus.off,
     this.error = '',
@@ -50,6 +65,10 @@ class RemotePlayState {
     this.pairNote = '',
     this.tailscale,
     this.tailscaleChecked = false,
+    this.https = false,
+    this.httpsNote = '',
+    this.publicIp,
+    this.routerNote = '',
   });
 
   RemotePlayState copyWith({
@@ -63,6 +82,10 @@ class RemotePlayState {
     String? pairNote,
     TailscaleInfo? Function()? tailscale,
     bool? tailscaleChecked,
+    bool? https,
+    String? httpsNote,
+    String? Function()? publicIp,
+    String? routerNote,
   }) =>
       RemotePlayState(
         status: status ?? this.status,
@@ -75,6 +98,10 @@ class RemotePlayState {
         pairNote: pairNote ?? this.pairNote,
         tailscale: tailscale != null ? tailscale() : this.tailscale,
         tailscaleChecked: tailscaleChecked ?? this.tailscaleChecked,
+        https: https ?? this.https,
+        httpsNote: httpsNote ?? this.httpsNote,
+        publicIp: publicIp != null ? publicIp() : this.publicIp,
+        routerNote: routerNote ?? this.routerNote,
       );
 }
 
@@ -85,6 +112,17 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
   Process? _host;
   Timer? _pairTimer;
   final _stderr = <String>[];
+  List<int> _gamePids = const [];
+
+  /// The name a certificate was asked for (or is being), so it's asked once.
+  String _certFor = '';
+  Timer? _certTimer;
+
+  /// The router forwarding remote play's port, and the ports it forwards.
+  UpnpRouter? _router;
+  final _mapped = <(int, String)>{};
+  Timer? _routerTimer;
+  bool _routerBusy = false;
 
   RemotePlayNotifier(this.ref) : super(RemotePlayState(devices: loadPairedDevices())) {
     ref.listen<(bool, bool)>(
@@ -92,8 +130,15 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
       (_, next) => _apply(next.$1 && !next.$2),
       fireImmediately: true,
     );
+    // The host follows the game too, but can miss one that starts through a
+    // stub; the app's list fills that in (#72).
+    ref.listen<PlayTrackerState>(playTrackerProvider, (_, _) => _sendGame());
+    ref.listen<bool>(settingsProvider.select((s) => s.remotePlayRouter), (_, on) {
+      unawaited(on ? _openRouter() : _closeRouter());
+    });
     ref.listen<bool>(settingsProvider.select((s) => s.remotePlayTailscale), (_, on) {
       _sendNetwork();
+      unawaited(_maybeHttps());
       if (on && !state.tailscaleChecked) unawaited(checkTailscale());
     });
   }
@@ -104,13 +149,23 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
   /// so the home network stays open. Also gives the host this PC's Tailscale
   /// name, the one name besides its addresses it answers to.
   void _sendNetwork() {
+    if (_host == null) return; // nothing to tell (and the app may be closing)
     final ts = state.tailscale;
     final useTailscale = ref.read(settingsProvider).remotePlayTailscale;
     _send({
       't': 'network',
       'tailscale_only': useTailscale && ts != null && ts.running,
       'names': [if (ts != null && ts.name.isNotEmpty) ts.name],
+      'internet': state.publicIp != null,
+      'public_ip': state.publicIp,
     });
+  }
+
+  void _sendGame({bool always = false}) {
+    final pids = ref.read(playTrackerProvider.notifier).pids.toList()..sort();
+    if (!always && pids.length == _gamePids.length && pids.every(_gamePids.contains)) return;
+    _gamePids = pids;
+    _send({'t': 'game', 'pids': pids});
   }
 
   void _apply(bool on) {
@@ -139,6 +194,7 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
       });
       _send({'t': 'init', 'devices': [for (final d in state.devices) {'id': d.id, 'key': d.key}]});
       _sendNetwork();
+      _sendGame(always: true);
       if (!state.tailscaleChecked) unawaited(checkTailscale());
       unawaited(proc.exitCode.then((code) => _onExit(proc, code)));
     } catch (e) {
@@ -151,19 +207,28 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
     final proc = _host;
     _host = null;
     _pairTimer?.cancel();
+    _certTimer?.cancel();
+    _certTimer = null;
+    _certFor = '';
+    unawaited(_closeRouter());
     if (proc != null) {
       // Closing its input ends it; kill in case it doesn't.
       unawaited(proc.stdin.close().catchError((_) {}));
       Future.delayed(const Duration(seconds: 2), () => proc.kill());
     }
     if (mounted) {
-      state = state.copyWith(status: RemotePlayStatus.off, error: '', connected: const {}, pairing: () => null, request: () => null);
+      state = state.copyWith(
+          status: RemotePlayStatus.off, error: '', connected: const {}, pairing: () => null, request: () => null, https: false, httpsNote: '');
     }
   }
 
   void _onExit(Process proc, int code) {
     if (_host != proc || !mounted) return; // stopped on purpose
     _host = null;
+    _certTimer?.cancel();
+    _certTimer = null;
+    _certFor = '';
+    unawaited(_closeRouter());
     final last = _stderr.isEmpty ? '' : ' (${_stderr.last})';
     state = state.copyWith(
       status: RemotePlayStatus.failed,
@@ -171,6 +236,7 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
       connected: const {},
       pairing: () => null,
       request: () => null,
+      https: false,
     );
   }
 
@@ -191,6 +257,14 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
     switch (m['t']) {
       case 'ready':
         state = state.copyWith(status: RemotePlayStatus.running, lan: m['lan'] as String?);
+        unawaited(_maybeHttps());
+        if (ref.read(settingsProvider).remotePlayRouter) unawaited(_openRouter());
+      case 'map_udp':
+        unawaited(_mapUdp([for (final p in (m['ports'] as List? ?? const [])) p as int]));
+      case 'https':
+        state = state.copyWith(https: true, httpsNote: '');
+      case 'https_failed':
+        state = state.copyWith(httpsNote: m['message'] as String? ?? 'HTTPS failed');
       case 'error':
         state = state.copyWith(error: m['message'] as String? ?? 'Remote play failed');
       case 'connected':
@@ -256,6 +330,103 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
     if (!mounted) return;
     state = state.copyWith(tailscale: () => info, tailscaleChecked: true);
     _sendNetwork();
+    unawaited(_maybeHttps());
+  }
+
+  /// Asks the router to forward remote play's port to this PC (UPnP), so a
+  /// phone can reach it from the internet without Tailscale. Forwards last an
+  /// hour and are renewed every half hour while remote play is on, so they
+  /// lapse by themselves if the app stops without removing them.
+  Future<void> _openRouter() async {
+    final lan = state.lan;
+    if (_routerBusy || state.status != RemotePlayStatus.running || lan == null || lan.isEmpty) return;
+    _routerBusy = true;
+    state = state.copyWith(routerNote: 'Looking for your router…');
+    try {
+      final router = _router ?? await findRouter();
+      if (router == null) {
+        throw const UpnpError(
+            "No router answered. Its UPnP setting may be off (it's usually under Advanced or NAT in the router's settings), "
+            "or it doesn't have one. Tailscale works without it.");
+      }
+      final ip = await externalIp(router);
+      if (isUnreachablePublicIp(ip)) {
+        throw UpnpError("Your router's internet address ($ip) is shared through your provider's network, so nothing "
+            "outside can reach it, whatever the router forwards. Tailscale works anyway.");
+      }
+      await addMapping(router, port: remotePlayPort, protocol: 'TCP', client: lan);
+      for (final (port, proto) in _mapped.toList()) {
+        await addMapping(router, port: port, protocol: proto, client: lan);
+      }
+      _router = router;
+      _mapped.add((remotePlayPort, 'TCP'));
+      _routerTimer ??= Timer.periodic(const Duration(minutes: 30), (_) => unawaited(_openRouter()));
+      if (!mounted) return;
+      state = state.copyWith(publicIp: () => ip, routerNote: '');
+      _sendNetwork();
+    } catch (e) {
+      if (mounted) state = state.copyWith(publicIp: () => null, routerNote: '$e');
+      _sendNetwork();
+    } finally {
+      _routerBusy = false;
+    }
+  }
+
+  /// The video's ports for a phone on the internet, as the host asks.
+  Future<void> _mapUdp(List<int> ports) async {
+    final router = _router, lan = state.lan;
+    if (router == null || lan == null || state.publicIp == null) return;
+    for (final port in ports) {
+      if (port <= 0 || port > 65535 || _mapped.contains((port, 'UDP'))) continue;
+      try {
+        await addMapping(router, port: port, protocol: 'UDP', client: lan);
+        _mapped.add((port, 'UDP'));
+      } catch (e) {
+        if (mounted) state = state.copyWith(routerNote: 'The router refused a video port: $e');
+      }
+    }
+  }
+
+  /// Takes every forward this app made off the router.
+  Future<void> _closeRouter() async {
+    _routerTimer?.cancel();
+    _routerTimer = null;
+    final router = _router;
+    final mapped = _mapped.toList();
+    _router = null;
+    _mapped.clear();
+    if (mounted) state = state.copyWith(publicIp: () => null, routerNote: '');
+    _sendNetwork();
+    if (router == null) return;
+    for (final (port, proto) in mapped) {
+      await deleteMapping(router, port: port, protocol: proto);
+    }
+  }
+
+  /// With "I use Tailscale" and HTTPS switched on for the tailnet, gets
+  /// Tailscale's certificate for this PC and has the host serve HTTPS too,
+  /// so the link can be https:// (the phone page can then keep the screen on
+  /// and be added to the home screen). Asked again daily, as Tailscale renews
+  /// it near its end. Plain HTTP keeps working either way.
+  Future<void> _maybeHttps({bool renew = false}) async {
+    final ts = state.tailscale;
+    final want = state.status == RemotePlayStatus.running &&
+        ref.read(settingsProvider).remotePlayTailscale &&
+        ts != null &&
+        ts.running &&
+        ts.https &&
+        ts.name.isNotEmpty &&
+        ts.exe.isNotEmpty;
+    if (!want || (!renew && _certFor == ts.name)) return;
+    _certFor = ts.name;
+    try {
+      final (cert, key) = await fetchTailscaleCert(ts);
+      if (!mounted || _host == null) return;
+      _send({'t': 'tls', 'cert': cert, 'key': key});
+      _certTimer ??= Timer.periodic(const Duration(hours: 24), (_) => unawaited(_maybeHttps(renew: true)));
+    } catch (e) {
+      if (mounted) state = state.copyWith(httpsNote: "Tailscale didn't give a certificate: $e");
+    }
   }
 
   @override

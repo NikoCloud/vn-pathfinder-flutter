@@ -37,7 +37,8 @@ class _RemotePlayPanelState extends ConsumerState<RemotePlayPanel> {
     final settings = ref.watch(settingsProvider);
     final on = settings.remotePlay && !settings.lockdown;
     final running = rp.status == RemotePlayStatus.running;
-    final link = remotePlayLink(lan: rp.lan, tailscale: rp.tailscale, useTailscale: settings.remotePlayTailscale);
+    final link =
+        remotePlayLink(lan: rp.lan, tailscale: rp.tailscale, useTailscale: settings.remotePlayTailscale, https: rp.https);
 
     return ColoredBox(
       color: AppColors.bgSecondary,
@@ -90,6 +91,7 @@ class _RemotePlayPanelState extends ConsumerState<RemotePlayPanel> {
               ),
             ),
             _TailscaleSection(rp: rp, useTailscale: settings.remotePlayTailscale, enabled: on),
+            _RouterSection(rp: rp, settings: settings, enabled: on),
           ]),
 
           _Group(title: 'PAIRING', children: [
@@ -283,6 +285,28 @@ class _TailscaleSection extends ConsumerWidget {
               style: AppText.ui(fontSize: 11, color: AppColors.textSecondary),
             ),
           ],
+          if (ticked && ts != null && ts.running && rp.https) ...[
+            const SizedBox(height: 6),
+            Text(
+              'The link is secure (HTTPS), so the phone can keep its screen on and add the page to its home screen. '
+              'A phone paired on the old http:// link pairs once more on this one.',
+              style: AppText.ui(fontSize: 11, color: AppColors.textSecondary),
+            ),
+          ],
+          if (ticked && ts != null && ts.running && !rp.https && rp.httpsNote.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(rp.httpsNote, style: AppText.ui(fontSize: 11, color: AppColors.warning)),
+          ],
+          if (ticked && ts != null && ts.running && ts.fromCli && !ts.https) ...[
+            const SizedBox(height: 6),
+            Text(
+              "Optional: switch on HTTPS Certificates in Tailscale's admin page (DNS settings), then Check again. The "
+              'link becomes https://, and the phone can keep its screen on and add the page to its home screen. Without '
+              "it, the link stays http://, still encrypted by Tailscale. As Tailscale's page says, certificates are "
+              "listed in public logs, so this PC's tailnet name becomes public (nothing else about it).",
+              style: AppText.ui(fontSize: 11, color: AppColors.textMuted),
+            ),
+          ],
           if (ticked && (ts == null || !ts.running)) ...[
             const SizedBox(height: 6),
             Text(
@@ -291,6 +315,121 @@ class _TailscaleSection extends ConsumerWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Away from home without Tailscale: the router forwards remote play's port
+/// (UPnP). Plain steps, with what it does underneath.
+class _RouterSection extends ConsumerStatefulWidget {
+  final RemotePlayState rp;
+  final AppSettings settings;
+  final bool enabled;
+  const _RouterSection({required this.rp, required this.settings, required this.enabled});
+
+  @override
+  ConsumerState<_RouterSection> createState() => _RouterSectionState();
+}
+
+class _RouterSectionState extends ConsumerState<_RouterSection> {
+  bool _details = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final rp = widget.rp;
+    final ticked = widget.settings.remotePlayRouter;
+    final tailscaleOnly = widget.settings.remotePlayTailscale && (rp.tailscale?.running ?? false);
+    final link = remotePlayInternetLink(rp.publicIp);
+    final small = AppText.ui(fontSize: 11, color: AppColors.textSecondary);
+    return _Dim(
+      enabled: widget.enabled,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: Checkbox(
+                    value: ticked,
+                    onChanged: (v) => ref.read(settingsProvider.notifier).setRemotePlayRouter(v ?? false),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text('Away from home without Tailscale: open it through my router',
+                      style: AppText.ui(fontSize: 13, color: AppColors.textPrimary)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Asks your router to pass remote play\'s connections from the internet to this PC. Tailscale is the better '
+              'way when you can use it; this is for when you can\'t.',
+              style: small,
+            ),
+            if (ticked && tailscaleOnly) ...[
+              const SizedBox(height: 6),
+              Text('While remote play answers only over Tailscale, the router\'s forward isn\'t used.',
+                  style: AppText.ui(fontSize: 11, color: AppColors.warning)),
+            ],
+            if (ticked && rp.routerNote.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(rp.routerNote, style: AppText.ui(fontSize: 11, color: rp.publicIp == null ? AppColors.warning : AppColors.textSecondary)),
+            ],
+            if (ticked && link != null) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: SelectableText(link,
+                        style: AppText.ui(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.accent)),
+                  ),
+                  VpButton(
+                    label: 'Copy',
+                    icon: Icons.copy,
+                    small: true,
+                    tone: VpTone.quiet,
+                    onTap: () => Clipboard.setData(ClipboardData(text: link)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'The link away from home. Pair the phone on this link once (on mobile data, or on your Wi-Fi if the '
+                'router allows it): a phone paired on the home link pairs again here. Your provider can change this '
+                'address now and then; the app shows the new one.',
+                style: AppText.ui(fontSize: 11, color: AppColors.textMuted),
+              ),
+            ],
+            const SizedBox(height: 6),
+            InkWell(
+              onTap: () => setState(() => _details = !_details),
+              child: Text(_details ? 'What this does ▴' : 'What this does ▾',
+                  style: AppText.ui(fontSize: 11, color: AppColors.accent)),
+            ),
+            if (_details) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Your router is asked (with UPnP, on your home network only) to forward port $remotePlayPort, and the '
+                'video\'s ports while a phone connects from outside, to this PC. Each forward lasts an hour and is '
+                'renewed while remote play is on; turning this off, or remote play, removes them, and they lapse on '
+                'their own if the app stops first. No server of ours is involved.\n\n'
+                'Only paired phones get in: everyone else sees the pairing page, which needs the code shown here. '
+                'The video and sound are encrypted, and a phone signs every request. The page itself travels '
+                'unencrypted (http), so on a network you don\'t trust, someone could alter it on the way. Tailscale '
+                'closes that.\n\n'
+                'To check: your router\'s settings list the forwards it holds (look for UPnP or port forwarding); '
+                'the ones from this app are named "VN Pathfinder remote play".',
+                style: small,
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

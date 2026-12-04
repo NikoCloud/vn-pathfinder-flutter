@@ -62,6 +62,12 @@ use windows::Win32::UI::HiDpi::{
 use windows_capture::window::Window;
 
 const PORT: u16 = 8777;
+/// HTTPS, once the app hands over a certificate (Tailscale's, for this PC's
+/// name). Browsers let a page on HTTPS keep the screen on and be installed.
+const HTTPS_PORT: u16 = 8778;
+
+/// Certificates from the app, for the HTTPS listener.
+static TLS_ORDERS: std::sync::OnceLock<tokio::sync::mpsc::UnboundedSender<(String, String)>> = std::sync::OnceLock::new();
 /// Streams at once, all phones together.
 const MAX_PEERS: usize = 4;
 /// A connection that hasn't come up by then never will.
@@ -100,6 +106,9 @@ struct Net {
     tailscale_only: bool,
     /// This PC's names besides its addresses (its Tailscale name).
     names: Vec<String>,
+    /// The router forwards remote play's port (the app's router setup), so
+    /// phones on the internet may connect, at this public address.
+    internet: Option<std::net::Ipv4Addr>,
 }
 
 #[derive(Deserialize)]
@@ -238,6 +247,8 @@ async fn main() -> anyhow::Result<()> {
         #[cfg(feature = "dev")]
         Mode::Test(_) => None,
     };
+    let (tls_tx, tls_rx) = tokio::sync::mpsc::unbounded_channel();
+    let _ = TLS_ORDERS.set(tls_tx);
     if let Some(pid) = serve_pid {
         control::exit_with(pid, input::release_all);
         // The app's orders, on their own thread; closing stdin ends the host.
@@ -346,8 +357,72 @@ async fn main() -> anyhow::Result<()> {
     } else {
         control::send(&control::ToApp::Ready { port: PORT, lan });
     }
+    tokio::spawn(serve_https(router.clone(), tls_rx));
     axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>()).await?;
     Ok(())
+}
+
+/// Loads a certificate and its key (PEM files) for the HTTPS listener.
+fn tls_acceptor(cert: &str, key: &str) -> anyhow::Result<tokio_rustls::TlsAcceptor> {
+    use rustls_pki_types::pem::PemObject;
+    use rustls_pki_types::{CertificateDer, PrivateKeyDer};
+    let certs = CertificateDer::pem_file_iter(cert)?.collect::<Result<Vec<_>, _>>()?;
+    let key = PrivateKeyDer::from_pem_file(key)?;
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let config = rustls::ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()?
+        .with_no_client_auth()
+        .with_single_cert(certs, key)?;
+    // HTTP/1.1 only: the Host check reads the Host header, which HTTP/2 doesn't send.
+    Ok(tokio_rustls::TlsAcceptor::from(Arc::new(config)))
+}
+
+/// The same pages over HTTPS on HTTPS_PORT, from the first certificate the
+/// app sends; a later one (renewed) replaces it.
+async fn serve_https(router: Router, mut orders: tokio::sync::mpsc::UnboundedReceiver<(String, String)>) {
+    let current: Arc<Mutex<Option<tokio_rustls::TlsAcceptor>>> = Arc::new(Mutex::new(None));
+    let mut listening = false;
+    while let Some((cert, key)) = orders.recv().await {
+        match tls_acceptor(&cert, &key) {
+            Ok(acceptor) => *current.lock() = Some(acceptor),
+            Err(e) => {
+                control::send(&control::ToApp::HttpsFailed { message: format!("The certificate couldn't be read ({e})") });
+                continue;
+            }
+        }
+        if listening {
+            log::info!("HTTPS certificate renewed");
+            continue;
+        }
+        let listener = match tokio::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], HTTPS_PORT))).await {
+            Ok(l) => l,
+            Err(e) => {
+                control::send(&control::ToApp::HttpsFailed { message: format!("Port {HTTPS_PORT} is in use by another program ({e})") });
+                continue;
+            }
+        };
+        listening = true;
+        log::info!("HTTPS on port {HTTPS_PORT}");
+        control::send(&control::ToApp::Https { port: HTTPS_PORT });
+        let router = router.clone();
+        let current = current.clone();
+        tokio::spawn(async move {
+            loop {
+                let Ok((stream, from)) = listener.accept().await else { continue };
+                let Some(acceptor) = current.lock().clone() else { continue };
+                let router = router.clone().layer(axum::Extension(ConnectInfo(from)));
+                tokio::spawn(async move {
+                    // A handshake that never finishes doesn't hold a task forever.
+                    let Ok(Ok(tls)) = tokio::time::timeout(Duration::from_secs(10), acceptor.accept(stream)).await else { return };
+                    let service = hyper_util::service::TowerToHyperService::new(router);
+                    let _ = hyper_util::server::conn::auto::Builder::new(hyper_util::rt::TokioExecutor::new())
+                        .http1_only()
+                        .serve_connection_with_upgrades(hyper_util::rt::TokioIo::new(tls), service)
+                        .await;
+                });
+            }
+        });
+    }
 }
 
 /// Refuses anything that isn't from this PC, the home network or the tailnet
@@ -365,7 +440,11 @@ async fn local_only(
         let headers = req.headers();
         let host = headers.get(header::HOST).and_then(|v| v.to_str().ok());
         let origin = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok());
-        let allowed = if net.tailscale_only { auth::is_tailnet(ip) } else { auth::is_local(ip) };
+        let allowed = if net.tailscale_only {
+            auth::is_tailnet(ip)
+        } else {
+            auth::is_local(ip) || net.internet.is_some()
+        };
         (allowed, auth::host_ok(host, &net.names) && auth::origin_ok(origin, host))
     };
     if !allowed {
@@ -402,9 +481,22 @@ fn on_order(app: &App, msg: control::FromApp) {
             }
             input::cancel(&app.input.lock());
         }
-        Network { tailscale_only, names } => {
-            log::info!("{}", if tailscale_only { "tailnet only" } else { "home network and tailnet" });
-            *app.net.lock() = Net { tailscale_only, names };
+        Network { tailscale_only, names, internet, public_ip } => {
+            let internet = if internet { public_ip.and_then(|ip| ip.parse().ok()) } else { None };
+            log::info!(
+                "{}{}",
+                if tailscale_only { "tailnet only" } else { "home network and tailnet" },
+                if internet.is_some() && !tailscale_only { ", and the internet through the router" } else { "" }
+            );
+            *app.net.lock() = Net { tailscale_only, names, internet };
+        }
+        Game { pids } => {
+            let _ = app.commands.lock().send(director::Cmd::Game(pids));
+        }
+        Tls { cert, key } => {
+            if let Some(tx) = TLS_ORDERS.get() {
+                let _ = tx.send((cert, key));
+            }
         }
     }
 }
@@ -591,12 +683,67 @@ async fn answer(app: &App, offer: Offer, device: String) -> anyhow::Result<Strin
     pc.set_local_description(answer).await?;
     let _ = tokio::time::timeout(Duration::from_secs(3), gathered_rx).await;
 
-    let sdp = pc
+    let mut sdp = pc
         .current_local_description()
         .ok_or_else(|| anyhow::anyhow!("no local description"))?
         .to_string();
+    // A phone on the internet reaches this PC at the router's public address,
+    // on the same ports the router forwards to it. No outside server: the
+    // phone's checks arrive through the router and are answered directly.
+    let public = app.net.lock().internet;
+    if let Some(public) = public {
+        let (with_public, ports) = add_public_candidates(&sdp, public, local_ip());
+        if !ports.is_empty() {
+            control::send(&control::ToApp::MapUdp { ports });
+            sdp = with_public;
+        }
+    }
     app.peers.lock().push(Peer { pc, device, since: Instant::now(), _channel: channel });
     Ok(sdp)
+}
+
+/// Adds, for each UDP candidate on this PC's home network address, the same
+/// port at the router's public address (as a server-reflexive candidate).
+/// Returns the new SDP and the ports to forward.
+fn add_public_candidates(sdp: &str, public: std::net::Ipv4Addr, lan: Option<std::net::IpAddr>) -> (String, Vec<u16>) {
+    let Some(lan) = lan else { return (sdp.to_string(), Vec::new()) };
+    let lan = lan.to_string();
+    let mut out = String::with_capacity(sdp.len() + 256);
+    let mut ports = Vec::new();
+    for line in sdp.split_inclusive('\n') {
+        out.push_str(line);
+        let l = line.trim_end();
+        let Some(rest) = l.strip_prefix("a=candidate:") else { continue };
+        // foundation component transport priority address port typ kind ...
+        let f: Vec<&str> = rest.split_whitespace().collect();
+        if f.len() < 8 || !f[2].eq_ignore_ascii_case("udp") || f[4] != lan || f[7] != "host" {
+            continue;
+        }
+        let Ok(port) = f[5].parse::<u16>() else { continue };
+        let priority = f[3].parse::<u32>().unwrap_or(2_000_000_000).saturating_sub(1_000_000);
+        out.push_str(&format!(
+            "a=candidate:{}9 {} udp {priority} {public} {port} typ srflx raddr {lan} rport {port}\r\n",
+            f[0], f[1]
+        ));
+        if !ports.contains(&port) {
+            ports.push(port);
+        }
+    }
+    (out, ports)
+}
+
+#[cfg(test)]
+mod sdp_tests {
+    #[test]
+    fn public_candidates() {
+        let sdp = "v=0\r\na=candidate:1 1 udp 2122260223 192.168.1.5 50000 typ host generation 0\r\n\
+                   a=candidate:2 1 udp 2122194687 172.20.0.1 50001 typ host generation 0\r\n\
+                   a=candidate:3 1 tcp 1518280447 192.168.1.5 9 typ host tcptype active\r\n";
+        let (out, ports) = super::add_public_candidates(sdp, "203.0.113.7".parse().unwrap(), Some("192.168.1.5".parse().unwrap()));
+        assert_eq!(ports, vec![50000]);
+        assert!(out.contains("a=candidate:19 1 udp 2121260223 203.0.113.7 50000 typ srflx raddr 192.168.1.5 rport 50000\r\n"));
+        assert_eq!(out.matches("srflx").count(), 1);
+    }
 }
 
 /// Puts the chosen codec (RP_CODEC) first in the video codecs this side offers,

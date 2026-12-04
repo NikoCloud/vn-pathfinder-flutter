@@ -14,17 +14,48 @@ void main() {
   test('a child process is followed, and ending the game ends it too', () async {
     final proc = await Process.start('cmd.exe', ['/c', 'ping', '-n', '30', '127.0.0.1'], mode: ProcessStartMode.detached);
     var tree = <int>{proc.pid};
+    final born = <int, DateTime>{};
     // Give cmd a moment to start ping.
     for (var i = 0; i < 20 && tree.length < 2; i++) {
       await Future.delayed(const Duration(milliseconds: 150));
-      tree = gameProcesses(tree);
+      tree = gameProcesses(tree, born: born);
     }
     expect(tree.length, greaterThanOrEqualTo(2), reason: 'cmd and the ping it started');
     expect(windowsOf(tree).dialog, isFalse);
 
     endProcesses(tree);
     await Future.delayed(const Duration(milliseconds: 500));
-    expect(gameProcesses(tree), isEmpty);
+    // Windows may already have given those numbers to other programs.
+    expect(gameProcesses(tree, born: born), isEmpty);
+  });
+
+  test("a stub's game is followed after the stub has exited (#72)", () async {
+    // cmd starts a second cmd and exits at once; the second runs ping.
+    final since = DateTime.now();
+    final stub = await Process.start('cmd.exe', ['/c', 'start', '/b', 'cmd.exe', '/c', 'ping -n 30 127.0.0.1 >nul'],
+        mode: ProcessStartMode.detached);
+    // Let the stub exit before the first look.
+    await Future.delayed(const Duration(milliseconds: 1500));
+    final lost = gameProcesses({stub.pid});
+    expect(lost, isEmpty, reason: 'the stub has gone, and the old way loses its child');
+    final tree = gameProcesses({stub.pid}, seen: {stub.pid}, since: since);
+    expect(tree, isNotEmpty, reason: "the stub's child, started after launch");
+    endProcesses(tree);
+  });
+
+  test("a program from the game's folder counts, however it was started (#72)", () async {
+    final dir = Directory.systemTemp.createTempSync('vnpf_game_');
+    final exe = File(p.join(dir.path, 'game.exe'));
+    File(p.join(Platform.environment['SystemRoot']!, 'System32', 'PING.EXE')).copySync(exe.path);
+    final since = DateTime.now();
+    await Process.start(exe.path, ['-n', '30', '127.0.0.1'], mode: ProcessStartMode.detached);
+    await Future.delayed(const Duration(milliseconds: 500));
+    final tree = gameProcesses({}, since: since, folder: dir.path);
+    expect(tree, hasLength(1));
+    expect(gameProcesses({}, since: since, folder: Directory.systemTemp.createTempSync('vnpf_other_').path), isEmpty);
+    endProcesses(tree);
+    await Future.delayed(const Duration(milliseconds: 500));
+    dir.deleteSync(recursive: true);
   });
 
   test('a process that has exited is gone from the game', () {

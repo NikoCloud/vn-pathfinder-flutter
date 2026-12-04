@@ -8,13 +8,24 @@
 //!   {"t":"pair_cancel"}
 //!   {"t":"allow","device"} / {"t":"deny","device"}
 //!   {"t":"revoke","device"}                  forget a phone and drop it
-//!   {"t":"network","tailscale_only","names"} who may connect, and the PC's
-//!                                            own names (its Tailscale name)
+//!   {"t":"network","tailscale_only","names",
+//!    "internet","public_ip"}                 who may connect, and the PC's
+//!                                            own names (its Tailscale name);
+//!                                            internet: the router forwards
+//!                                            the port, so the internet may too
+//!   {"t":"tls","cert","key"}                 PEM files (Tailscale's certificate
+//!                                            for this PC's name): also serve
+//!                                            HTTPS, on HTTPS_PORT
+//!   {"t":"game","pids":[...]}                the game's processes, as the app
+//!                                            follows them (empty: none)
 //! To the app:
 //!   {"t":"ready","port","lan"}
 //!   {"t":"pair_request","device","name","key"}   waiting for allow or deny
 //!   {"t":"pair_failed","reason"}
 //!   {"t":"connected","devices":[...]}
+//!   {"t":"https","port"} / {"t":"https_failed","message"}
+//!   {"t":"map_udp","ports":[...]}            a phone from the internet needs
+//!                                            these UDP ports forwarded
 //!   {"t":"error","message"}
 //! The host exits when the app closes stdin or exits.
 
@@ -44,7 +55,16 @@ pub enum FromApp {
     Allow { device: String },
     Deny { device: String },
     Revoke { device: String },
-    Network { tailscale_only: bool, names: Vec<String> },
+    Network {
+        tailscale_only: bool,
+        names: Vec<String>,
+        #[serde(default)]
+        internet: bool,
+        #[serde(default)]
+        public_ip: Option<String>,
+    },
+    Game { pids: Vec<u32> },
+    Tls { cert: String, key: String },
 }
 
 #[derive(Serialize)]
@@ -54,6 +74,9 @@ pub enum ToApp<'a> {
     PairRequest { device: &'a str, name: &'a str, key: String },
     PairFailed { reason: &'a str },
     Connected { devices: Vec<String> },
+    Https { port: u16 },
+    HttpsFailed { message: String },
+    MapUdp { ports: Vec<u16> },
     Error { message: String },
 }
 
