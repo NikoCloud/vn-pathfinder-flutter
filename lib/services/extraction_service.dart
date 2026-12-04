@@ -133,8 +133,9 @@ class ExtractionJob {
     final size = File(archive).lengthSync();
     // -p always: with no password given, 7-Zip would ask for one on its
     // input and wait there forever, at 0% (#67). Nothing is ever typed into
-    // it, so its input is closed as well.
-    final process = await Process.start(sevenZip, ['x', archive, '-o$destDir', '-y', '-p$password', '-bsp1', '-bb0']);
+    // it, so its input is closed as well. "--" before the archive: a file
+    // named like a switch (-x..., @list) is still just a file.
+    final process = await Process.start(sevenZip, ['x', '-o$destDir', '-y', '-p$password', '-bsp1', '-bb0', '--', archive]);
     _process = process;
     unawaited(process.stdin.close().catchError((_) {}));
     if (_cancelled) process.kill();

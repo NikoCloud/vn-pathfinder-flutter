@@ -2883,8 +2883,13 @@ class _AssignPatchDialogState extends ConsumerState<_AssignPatchDialog> {
       if (widget.item.type.needs7Zip) {
         final sevenZip = findSevenZip();
         if (sevenZip == null) throw '7-Zip not found. Install 7-Zip to assign RAR and 7z patches.';
-        final result = await Process.run(sevenZip, ['x', archive, '-o${tmp.path}', '-y']);
-        if (result.exitCode != 0) throw '7-Zip extraction failed:\n${result.stderr}';
+        // Through extractWith7Zip, which never lets 7-Zip wait for a
+        // password on its input (#67).
+        try {
+          await ExtractionJob().extractWith7Zip(sevenZip, archive, tmp.path, (_) {});
+        } on ExtractionNeedsPassword {
+          throw 'This patch has a password. Extract it in the Archive first (it asks for the password there).';
+        }
       } else {
         await ExtractionJob().extractZip(archive, tmp.path, (_) {});
       }

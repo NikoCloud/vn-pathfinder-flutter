@@ -30,7 +30,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use axum::extract::{ConnectInfo, Request, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{Html, IntoResponse};
 use axum::routing::{get, post};
@@ -61,6 +61,10 @@ use windows::Win32::UI::HiDpi::{
 use windows_capture::window::Window;
 
 const PORT: u16 = 8777;
+/// Streams at once, all phones together.
+const MAX_PEERS: usize = 4;
+/// A connection that hasn't come up by then never will.
+const CONNECT_WAIT: Duration = Duration::from_secs(30);
 const PAGE: &str = include_str!("page.html");
 
 struct App {
@@ -73,6 +77,9 @@ struct App {
     /// alive while open.
     peers: Mutex<Vec<Peer>>,
     auth: auth::Auth,
+    /// Sends phones' input to the PC, on its own thread.
+    input: Mutex<mpsc::SyncSender<input::Job>>,
+    net: Mutex<Net>,
     /// Unpaired test run (development builds only).
     open: bool,
 }
@@ -80,7 +87,18 @@ struct App {
 struct Peer {
     pc: PeerConnection,
     device: String,
+    since: Instant,
     _channel: Arc<Mutex<Option<DataChannel>>>,
+}
+
+/// Who may connect, set by the app.
+#[derive(Default)]
+struct Net {
+    /// "I use Tailscale" with Tailscale connected: only this PC and the
+    /// tailnet, not the rest of the local network.
+    tailscale_only: bool,
+    /// This PC's names besides its addresses (its Tailscale name).
+    names: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -201,6 +219,8 @@ async fn main() -> anyhow::Result<()> {
         commands: Mutex::new(tx),
         peers: Mutex::new(Vec::new()),
         auth: auth::Auth::default(),
+        input: Mutex::new(input::spawn()),
+        net: Mutex::new(Net::default()),
         open,
     });
 
@@ -210,12 +230,13 @@ async fn main() -> anyhow::Result<()> {
         Mode::Test(_) => None,
     };
     if let Some(pid) = serve_pid {
-        control::exit_with(pid);
+        control::exit_with(pid, input::release_all);
         // The app's orders, on their own thread; closing stdin ends the host.
         let app = app.clone();
         std::thread::Builder::new().name("orders".into()).spawn(move || {
             control::read_lines(|msg| on_order(&app, msg));
             log::info!("VN Pathfinder closed the link; stopping");
+            input::release_all();
             std::process::exit(0);
         })?;
     }
@@ -232,8 +253,13 @@ async fn main() -> anyhow::Result<()> {
                 let now = stats.frames.load(Ordering::Relaxed);
                 let (peers, connected) = {
                     let mut peers = app.peers.lock();
-                    peers.retain(|p| {
-                        !matches!(p.pc.connection_state(), PeerConnectionState::Closed | PeerConnectionState::Failed)
+                    peers.retain(|p| match p.pc.connection_state() {
+                        PeerConnectionState::Closed | PeerConnectionState::Failed => false,
+                        PeerConnectionState::New | PeerConnectionState::Connecting if p.since.elapsed() > CONNECT_WAIT => {
+                            p.pc.close();
+                            false
+                        }
+                        _ => true,
                     });
                     let mut connected: Vec<String> = peers
                         .iter()
@@ -285,7 +311,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/time", get(|State(app): State<Arc<App>>| async move { Json(serde_json::json!({ "now": auth::now_ms(), "open": app.open })) }))
         .route("/pair", post(pair))
         .route("/offer", post(offer))
-        .layer(middleware::from_fn(local_only))
+        .layer(middleware::from_fn_with_state(app.clone(), local_only))
         .with_state(app.clone());
 
     let addr = SocketAddr::from(([0, 0, 0, 0], PORT));
@@ -314,11 +340,31 @@ async fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Refuses anything that isn't from this PC, the home network or the tailnet.
-async fn local_only(ConnectInfo(from): ConnectInfo<SocketAddr>, req: Request, next: Next) -> axum::response::Response {
-    if !auth::is_local(from.ip()) {
-        log::warn!("refused a connection from {}", from.ip());
+/// Refuses anything that isn't from this PC, the home network or the tailnet
+/// (only this PC and the tailnet with "I use Tailscale"), and anything
+/// addressed to a name this PC doesn't have or sent by another site's page.
+async fn local_only(
+    State(app): State<Arc<App>>,
+    ConnectInfo(from): ConnectInfo<SocketAddr>,
+    req: Request,
+    next: Next,
+) -> axum::response::Response {
+    let ip = from.ip();
+    let (allowed, addressed) = {
+        let net = app.net.lock();
+        let headers = req.headers();
+        let host = headers.get(header::HOST).and_then(|v| v.to_str().ok());
+        let origin = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok());
+        let allowed = if net.tailscale_only { auth::is_tailnet(ip) } else { auth::is_local(ip) };
+        (allowed, auth::host_ok(host, &net.names) && auth::origin_ok(origin, host))
+    };
+    if !allowed {
+        log::warn!("refused a connection from {ip}");
         return StatusCode::FORBIDDEN.into_response();
+    }
+    if !addressed {
+        log::warn!("refused a request from {ip}: not addressed to this PC");
+        return (StatusCode::FORBIDDEN, "Open remote play by this PC's address.").into_response();
     }
     next.run(req).await
 }
@@ -344,6 +390,11 @@ fn on_order(app: &App, msg: control::FromApp) {
             for p in app.peers.lock().iter().filter(|p| p.device == device) {
                 p.pc.close();
             }
+            input::cancel(&app.input.lock());
+        }
+        Network { tailscale_only, names } => {
+            log::info!("{}", if tailscale_only { "tailnet only" } else { "home network and tailnet" });
+            *app.net.lock() = Net { tailscale_only, names };
         }
     }
 }
@@ -396,6 +447,23 @@ async fn offer(State(app): State<Arc<App>>, headers: HeaderMap, body: String) ->
         None => return Err((StatusCode::UNAUTHORIZED, "This phone isn't paired, or its pairing was removed.".to_string())),
     };
     let offer: Offer = serde_json::from_str(&body).map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
+    {
+        let mut peers = app.peers.lock();
+        // One stream per phone: a phone that connects again (a reload) replaces
+        // its old connection.
+        if !app.open {
+            peers.retain(|p| {
+                let same = p.device == device;
+                if same {
+                    p.pc.close();
+                }
+                !same
+            });
+        }
+        if peers.len() >= MAX_PEERS {
+            return Err((StatusCode::SERVICE_UNAVAILABLE, "Too many phones are connected right now.".to_string()));
+        }
+    }
     match answer(&app, offer, device).await {
         Ok(sdp) => {
             let sig = if key.is_empty() { String::new() } else { hex::encode(auth::mac(&key, &format!("answer\n{nonce}\n{sdp}"))) };
@@ -420,18 +488,28 @@ async fn answer(app: &App, offer: Offer, device: String) -> anyhow::Result<Strin
             }
         }
     })));
-    pc.on_connection_state_change(Some(Box::new(|state| log::info!("viewer: {state:?}"))));
+    {
+        let input = Mutex::new(app.input.lock().clone());
+        pc.on_connection_state_change(Some(Box::new(move |state| {
+            log::info!("viewer: {state:?}");
+            if matches!(state, PeerConnectionState::Disconnected | PeerConnectionState::Failed | PeerConnectionState::Closed) {
+                input::cancel(&input.lock());
+            }
+        })));
+    }
 
     let channel: Arc<Mutex<Option<DataChannel>>> = Arc::new(Mutex::new(None));
     {
         let channel = channel.clone();
         let director = app.director.clone();
         let commands = app.commands.lock().clone();
-        app.director.channels.lock().push(channel.clone());
+        let input = app.input.lock().clone();
         pc.on_data_channel(Some(Box::new(move |dc: DataChannel| {
             log::info!("input channel \"{}\" open", dc.label());
             let director = director.clone();
             let commands = Mutex::new(commands.clone());
+            let input = Mutex::new(input.clone());
+            let hwnd_director = director.clone();
             dc.on_message(Some(Box::new(move |buf| {
                 let cmd = match serde_json::from_slice::<Control>(buf.data) {
                     Ok(Control::Hello { screen }) => {
@@ -446,10 +524,12 @@ async fn answer(app: &App, offer: Offer, device: String) -> anyhow::Result<Strin
                     Some(cmd) => {
                         let _ = commands.lock().send(cmd);
                     }
-                    None => input::handle(director.hwnd.load(Ordering::Relaxed), buf.data),
+                    None => input::queue(&input.lock(), hwnd_director.hwnd.load(Ordering::Relaxed), buf.data),
                 }
             })));
             *channel.lock() = Some(dc);
+            // Only now, so a connection that never opens one leaves nothing behind.
+            director.channels.lock().push(channel.clone());
         })));
     }
 
@@ -480,7 +560,7 @@ async fn answer(app: &App, offer: Offer, device: String) -> anyhow::Result<Strin
         .current_local_description()
         .ok_or_else(|| anyhow::anyhow!("no local description"))?
         .to_string();
-    app.peers.lock().push(Peer { pc, device, _channel: channel });
+    app.peers.lock().push(Peer { pc, device, since: Instant::now(), _channel: channel });
     Ok(sdp)
 }
 

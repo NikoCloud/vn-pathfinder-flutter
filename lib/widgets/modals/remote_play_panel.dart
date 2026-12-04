@@ -276,6 +276,13 @@ class _TailscaleSection extends ConsumerWidget {
               ),
             ],
           ),
+          if (ticked && ts != null && ts.running) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Remote play now answers only over Tailscale. Other devices on this network can\'t reach it.',
+              style: AppText.ui(fontSize: 11, color: AppColors.textSecondary),
+            ),
+          ],
           if (ticked && (ts == null || !ts.running)) ...[
             const SizedBox(height: 6),
             Text(

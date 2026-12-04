@@ -71,12 +71,25 @@ class AppRelease {
       name: '${json['name'] ?? json['tag_name'] ?? ''}',
       notes: '${json['body'] ?? ''}'.trim(),
       pageUrl: '${json['html_url'] ?? AppUpdateService.releasesPage}',
-      installerUrl: installer?['browser_download_url'] as String?,
+      installerUrl: switch (installer?['browser_download_url']) {
+        final String url when isOwnInstallerUrl(url) => url,
+        _ => null,
+      },
       installerName: installer?['name'] as String?,
       installerSize: (installer?['size'] as num?)?.toInt() ?? 0,
       installerSha256: digest.startsWith('sha256:') ? digest.substring(7).toLowerCase() : null,
     );
   }
+}
+
+/// Whether [url] is a file of one of VN Pathfinder's own GitHub releases.
+/// An installer from anywhere else is never downloaded or run.
+bool isOwnInstallerUrl(String url) {
+  final u = Uri.tryParse(url);
+  return u != null &&
+      u.scheme == 'https' &&
+      u.host == 'github.com' &&
+      u.path.startsWith('/NikoCloud/vn-pathfinder-flutter/releases/download/');
 }
 
 /// Finds, downloads and installs newer VN Pathfinder releases from GitHub.
@@ -85,15 +98,12 @@ class AppUpdateService {
   static const releasesPage = 'https://github.com/NikoCloud/vn-pathfinder-flutter/releases';
 
   /// The releases list rather than `releases/latest`, which skips pre-releases.
-  /// Every release counts until there is a stable one. Setting
-  /// VNPF_RELEASES_URL points this at another list, for testing.
+  /// Every release counts until there is a stable one.
   /// For tests.
   static String? releasesUrlForTesting;
 
   static String get _releasesApi =>
-      releasesUrlForTesting ??
-      Platform.environment['VNPF_RELEASES_URL'] ??
-      'https://api.github.com/repos/NikoCloud/vn-pathfinder-flutter/releases?per_page=20';
+      releasesUrlForTesting ?? 'https://api.github.com/repos/NikoCloud/vn-pathfinder-flutter/releases?per_page=20';
 
   static Map<String, String> get _headers => {
         'Accept': 'application/vnd.github+json',
@@ -144,6 +154,7 @@ class AppUpdateService {
 
     final client = http.Client();
     try {
+      if (!isOwnInstallerUrl(release.installerUrl!)) throw const HttpException('That installer is not from VN Pathfinder\'s releases');
       final req = http.Request('GET', Uri.parse(release.installerUrl!))..headers.addAll(_headers);
       final resp = await client.send(req).timeout(const Duration(seconds: 30));
       if (resp.statusCode != 200) throw HttpException('Download failed: GitHub answered ${resp.statusCode}');

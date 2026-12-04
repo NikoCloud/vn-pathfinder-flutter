@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -711,16 +713,30 @@ Future<void> showAddLinkSheet(BuildContext context, WidgetRef ref) async {
 /// that needs a browser (most file hosts build theirs in script) gives little
 /// and that's fine: the file name comes when the download starts.
 Future<String?> _readPage(String url) async {
+  const limit = 3000000;
+  final client = http.Client();
   try {
-    final resp = await http.get(Uri.parse(url), headers: {
-      'User-Agent': 'VN-Pathfinder/2.0 (https://github.com/NikoCloud/vn-pathfinder-flutter)',
-      'Accept': 'text/html,application/xhtml+xml',
-    }).timeout(const Duration(seconds: 15));
+    final req = http.Request('GET', Uri.parse(url))
+      ..headers.addAll({
+        'User-Agent': 'VN-Pathfinder/2.0 (https://github.com/NikoCloud/vn-pathfinder-flutter)',
+        'Accept': 'text/html,application/xhtml+xml',
+      });
+    final resp = await client.send(req).timeout(const Duration(seconds: 15));
     final type = resp.headers['content-type'] ?? '';
     if (resp.statusCode != 200 || !type.contains('html')) return null;
-    return resp.body.length > 3000000 ? resp.body.substring(0, 3000000) : resp.body;
+    // Only the first 3 MB: a link can point at a huge file that only claims
+    // to be a page, and reading it whole would fill the memory.
+    final bytes = BytesBuilder(copy: false);
+    await for (final chunk in resp.stream.timeout(const Duration(seconds: 15))) {
+      bytes.add(chunk);
+      if (bytes.length >= limit) break;
+    }
+    final body = utf8.decode(bytes.takeBytes(), allowMalformed: true);
+    return body.length > limit ? body.substring(0, limit) : body;
   } catch (_) {
     return null;
+  } finally {
+    client.close();
   }
 }
 

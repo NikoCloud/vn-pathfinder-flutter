@@ -171,8 +171,9 @@ Updates come from the Feed, which reads all three sites, and from F95Zone's vers
 
 - Play VN Pathfinder and your games on your phone while they run on your PC. The phone opens a page in its browser; nothing to install, and your games and saves stay on the PC
 - Turn it on in **Settings → Network**, then open **Settings → Remote play** for the link and **Pair a phone** (scan the QR code, or type the 6-digit code). Each phone pairs once
-- Works on your home network, and anywhere with [Tailscale](https://tailscale.com) installed on the PC and the phone. Nothing is reachable from outside your network or tailnet
-- Only paired phones get in, and only VN Pathfinder's window and the games it starts are streamed. Windows asks once whether remote play may use the network: allow it on private networks
+- Works on your home network, and anywhere with [Tailscale](https://tailscale.com) installed on the PC and the phone. Nothing is reachable from outside your network or tailnet. With **I use Tailscale** ticked and Tailscale connected, it answers only over Tailscale
+- Only paired phones get in. VN Pathfinder's window and what it opens are streamed, and a paired phone uses the app as you would at the PC, so pair only your own devices. Windows asks once whether remote play may use the network: allow it on private networks
+- On Windows 10 the phone hears all of the PC's sound, not only the game's
 
 ## Requirements
 

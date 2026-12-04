@@ -184,8 +184,84 @@ pub fn is_local(ip: std::net::IpAddr) -> bool {
     }
 }
 
+/// Whether [ip] is this PC or a device on the tailnet: what "I use
+/// Tailscale" lets in.
+pub fn is_tailnet(ip: std::net::IpAddr) -> bool {
+    use std::net::IpAddr;
+    match ip {
+        IpAddr::V4(v4) => {
+            let o = v4.octets();
+            v4.is_loopback() || (o[0] == 100 && (o[1] & 0xC0) == 64)
+        }
+        IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return is_tailnet(IpAddr::V4(v4));
+            }
+            let s = v6.segments();
+            v6.is_loopback() || (s[0] == 0xfd7a && s[1] == 0x115c && s[2] == 0xa1e0)
+        }
+    }
+}
+
+/// The name in a Host header, without its port.
+fn host_name(host: &str) -> &str {
+    let h = host.trim();
+    if let Some(rest) = h.strip_prefix('[') {
+        return rest.split(']').next().unwrap_or("");
+    }
+    match h.rsplit_once(':') {
+        Some((name, port)) if port.chars().all(|c| c.is_ascii_digit()) => name,
+        _ => h,
+    }
+}
+
+/// Whether a request was addressed to this PC by a name it really has: an
+/// address, localhost, or one of [names] (its Tailscale name). A web page
+/// that points its own domain at this PC (DNS rebinding) is refused.
+pub fn host_ok(host: Option<&str>, names: &[String]) -> bool {
+    let Some(host) = host else { return false };
+    let name = host_name(host).trim_end_matches('.').to_ascii_lowercase();
+    !name.is_empty()
+        && (name == "localhost"
+            || name.parse::<std::net::IpAddr>().is_ok()
+            || names.iter().any(|n| n.trim_end_matches('.').eq_ignore_ascii_case(&name)))
+}
+
+/// Whether a request that says where it came from (Origin) came from the
+/// remote play page itself.
+pub fn origin_ok(origin: Option<&str>, host: Option<&str>) -> bool {
+    let Some(origin) = origin else { return true };
+    let Some(host) = host else { return false };
+    origin
+        .split_once("://")
+        .map(|(_, rest)| rest.trim_end_matches('/'))
+        .is_some_and(|o| o.eq_ignore_ascii_case(host.trim()))
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn hosts_and_origins() {
+        use super::{host_ok, is_tailnet, origin_ok};
+        let names = vec!["pc.tail1234.ts.net".to_string()];
+        assert!(host_ok(Some("10.0.0.5:8777"), &[]));
+        assert!(host_ok(Some("localhost:8777"), &[]));
+        assert!(host_ok(Some("[::1]:8777"), &[]));
+        assert!(host_ok(Some("PC.tail1234.ts.net:8777"), &names));
+        assert!(!host_ok(Some("rebind.example.com:8777"), &names));
+        assert!(!host_ok(Some("other.tail1234.ts.net:8777"), &names));
+        assert!(!host_ok(None, &names));
+        assert!(origin_ok(None, Some("10.0.0.5:8777")));
+        assert!(origin_ok(Some("http://10.0.0.5:8777"), Some("10.0.0.5:8777")));
+        assert!(!origin_ok(Some("http://evil.example"), Some("10.0.0.5:8777")));
+        assert!(!origin_ok(Some("null"), Some("10.0.0.5:8777")));
+        assert!(is_tailnet("100.101.1.2".parse().unwrap()));
+        assert!(is_tailnet("127.0.0.1".parse().unwrap()));
+        assert!(is_tailnet("fd7a:115c:a1e0::1".parse().unwrap()));
+        assert!(!is_tailnet("192.168.1.20".parse().unwrap()));
+        assert!(!is_tailnet("fd00::1".parse().unwrap()));
+    }
+
     use super::*;
 
     #[test]

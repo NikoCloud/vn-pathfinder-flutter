@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vn_pathfinder/services/app_update_service.dart';
 
+const _setupUrl = 'https://github.com/NikoCloud/vn-pathfinder-flutter/releases/download/v2.0.0-beta.2/VN-Pathfinder-2.0.0-beta.2-windows-setup.exe';
+
 void main() {
   group('compareAppVersions', () {
     test('orders pre-releases below the release they lead to', () {
@@ -30,14 +32,33 @@ void main() {
       'html_url': 'https://example.invalid/r',
       'assets': [
         {'name': 'VN-Pathfinder-2.0.0-beta.2-windows-portable.zip', 'browser_download_url': 'zip', 'size': 1},
-        {'name': 'VN-Pathfinder-2.0.0-beta.2-windows-setup.exe', 'browser_download_url': 'exe', 'size': 42, 'digest': 'sha256:ABC123'},
+        {'name': 'VN-Pathfinder-2.0.0-beta.2-windows-setup.exe', 'browser_download_url': _setupUrl, 'size': 42, 'digest': 'sha256:ABC123'},
       ],
     });
     expect(r.version, '2.0.0-beta.2');
-    expect(r.installerUrl, 'exe');
+    expect(r.installerUrl, _setupUrl);
     expect(r.installerSize, 42);
     expect(r.installerSha256, 'abc123');
     expect(r.hasInstaller, isTrue);
+  });
+
+  test('an installer from anywhere but our releases is never offered', () {
+    expect(isOwnInstallerUrl(_setupUrl), isTrue);
+    for (final url in [
+      'http://github.com/NikoCloud/vn-pathfinder-flutter/releases/download/v1/x.exe',
+      'https://github.com/someone/vn-pathfinder-flutter/releases/download/v1/x.exe',
+      'https://evil.example/NikoCloud/vn-pathfinder-flutter/releases/download/v1/x.exe',
+      'https://github.com.evil.example/NikoCloud/vn-pathfinder-flutter/releases/download/v1/x.exe',
+    ]) {
+      expect(isOwnInstallerUrl(url), isFalse, reason: url);
+    }
+    final r = AppRelease.fromJson({
+      'tag_name': 'v2.0.0-beta.2',
+      'assets': [
+        {'name': 'VN-Pathfinder-2.0.0-beta.2-windows-setup.exe', 'browser_download_url': 'https://evil.example/setup.exe', 'size': 42, 'digest': 'sha256:ABC123'},
+      ],
+    });
+    expect(r.hasInstaller, isFalse);
   });
 
   group('what changed since your version (#23)', () {

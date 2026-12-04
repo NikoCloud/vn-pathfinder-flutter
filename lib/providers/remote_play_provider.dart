@@ -92,6 +92,25 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
       (_, next) => _apply(next.$1 && !next.$2),
       fireImmediately: true,
     );
+    ref.listen<bool>(settingsProvider.select((s) => s.remotePlayTailscale), (_, on) {
+      _sendNetwork();
+      if (on && !state.tailscaleChecked) unawaited(checkTailscale());
+    });
+  }
+
+  /// Tells the host who may connect: with "I use Tailscale" and Tailscale
+  /// connected, only this PC and the tailnet, not the rest of the local
+  /// network. Not connected, the link falls back to the home network address,
+  /// so the home network stays open. Also gives the host this PC's Tailscale
+  /// name, the one name besides its addresses it answers to.
+  void _sendNetwork() {
+    final ts = state.tailscale;
+    final useTailscale = ref.read(settingsProvider).remotePlayTailscale;
+    _send({
+      't': 'network',
+      'tailscale_only': useTailscale && ts != null && ts.running,
+      'names': [if (ts != null && ts.name.isNotEmpty) ts.name],
+    });
   }
 
   void _apply(bool on) {
@@ -119,6 +138,8 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
         if (_stderr.length > 20) _stderr.removeAt(0);
       });
       _send({'t': 'init', 'devices': [for (final d in state.devices) {'id': d.id, 'key': d.key}]});
+      _sendNetwork();
+      if (!state.tailscaleChecked) unawaited(checkTailscale());
       unawaited(proc.exitCode.then((code) => _onExit(proc, code)));
     } catch (e) {
       _host = null;
@@ -232,7 +253,9 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
 
   Future<void> checkTailscale() async {
     final info = await detectTailscale();
-    if (mounted) state = state.copyWith(tailscale: () => info, tailscaleChecked: true);
+    if (!mounted) return;
+    state = state.copyWith(tailscale: () => info, tailscaleChecked: true);
+    _sendNetwork();
   }
 
   @override

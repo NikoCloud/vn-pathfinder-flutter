@@ -2061,14 +2061,9 @@ class MetadataService {
     }
   }
 
-  static String _jsString(String s) {
-    // Safely escape a string for embedding in a JS string literal.
-    final escaped = s
-        .replaceAll(r'\', r'\\')
-        .replaceAll("'", r"\'")
-        .replaceAll('\n', r'\n');
-    return "'$escaped'";
-  }
+  /// [s] as a JS string literal. JSON's escaping covers every character
+  /// that could end the literal early (quotes, backslashes, line breaks).
+  static String _jsString(String s) => jsonEncode(s);
 
   static String _ext(String url) {
     final path = Uri.tryParse(url)?.path.toLowerCase() ?? '';

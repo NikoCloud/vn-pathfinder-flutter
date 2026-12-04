@@ -1,10 +1,9 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart' show ZLibDecoder;
 import 'package:path/path.dart' as p;
 
-import 'renpy_local.dart' show PickledObject, Unpickler, statementKey;
+import 'renpy_local.dart' show PickledObject, Unpickler, inflateCapped, statementKey;
 import 'scanner_service.dart' show readZipEntry;
 import 'version_records.dart';
 
@@ -58,6 +57,8 @@ class ReadProgress {
   bool get notLinear => (furthest ?? progress) != null && completion - (furthest ?? progress)! > 0.3;
 }
 
+const _maxPersistentBytes = 64 << 20;
+
 /// Statement IDs in the `persistent` files given, merged: Ren'Py keeps one
 /// per game in AppData and sometimes one in the game's own saves folder.
 Set<String> seenStatements(Iterable<String> persistentFiles) {
@@ -66,7 +67,10 @@ Set<String> seenStatements(Iterable<String> persistentFiles) {
     final f = File(path);
     if (!f.existsSync()) continue;
     try {
-      final raw = Uint8List.fromList(const ZLibDecoder().decodeBytes(f.readAsBytesSync()));
+      // A real persistent file unpacks to a few MB; a crafted one could be
+      // made to fill the memory.
+      final raw = inflateCapped(f.readAsBytesSync(), _maxPersistentBytes);
+      if (raw == null) continue;
       final obj = Unpickler(raw).load();
       final seen = obj is PickledObject ? obj.attrs['_seen_ever'] : null;
       final keys = seen is Map

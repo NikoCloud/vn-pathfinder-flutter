@@ -65,7 +65,7 @@ String siteOf(String url) {
 }
 
 /// The forums whose pages hand you on to a file host.
-bool isForumSite(String site) => site == 'f95zone.to' || site == 'lewdcorner.com' || site.contains('azkosel');
+bool isForumSite(String site) => site == 'f95zone.to' || site == 'lewdcorner.com' || site == 'azkoselscorner.com';
 
 /// Mega's site saves files from inside the page, so the browser never reports
 /// them as downloads; the download folder is watched instead.

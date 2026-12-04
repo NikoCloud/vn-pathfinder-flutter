@@ -4,6 +4,10 @@
 //! window's visible frame (DWM extended frame bounds), so they map back onto
 //! the screen without the phone knowing the PC's resolution.
 
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{SyncSender, TrySendError};
+
 use serde::Deserialize;
 use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::Graphics::Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
@@ -34,7 +38,77 @@ pub enum Msg {
     Text { s: String },
 }
 
-pub fn handle(hwnd: isize, data: &[u8]) {
+/// Most characters one text message types: enough for a name.
+const MAX_TEXT: usize = 256;
+
+/// Keys a phone holds down right now, let go if it goes away.
+static HELD: Mutex<Vec<u16>> = Mutex::new(Vec::new());
+
+/// Goes up when a phone goes away. Input queued, or being typed, before that
+/// is dropped.
+static EPOCH: AtomicU64 = AtomicU64::new(0);
+
+pub enum Job {
+    Data { hwnd: isize, data: Vec<u8>, epoch: u64 },
+    ReleaseAll,
+}
+
+/// Input is sent on its own thread, one message at a time, so slow typing
+/// never holds up the connection that delivers it.
+pub fn spawn() -> SyncSender<Job> {
+    let (tx, rx) = std::sync::mpsc::sync_channel::<Job>(64);
+    std::thread::Builder::new()
+        .name("input".into())
+        .spawn(move || {
+            for job in rx {
+                match job {
+                    Job::Data { hwnd, data, epoch } => {
+                        if epoch == EPOCH.load(Ordering::SeqCst) {
+                            handle(hwnd, &data, epoch);
+                        }
+                    }
+                    Job::ReleaseAll => release_all(),
+                }
+            }
+        })
+        .expect("input thread");
+    tx
+}
+
+/// Queues a message from a phone. Dropped when input arrives faster than it
+/// can be sent.
+pub fn queue(tx: &SyncSender<Job>, hwnd: isize, data: &[u8]) {
+    let job = Job::Data { hwnd, data: data.to_vec(), epoch: EPOCH.load(Ordering::SeqCst) };
+    if let Err(TrySendError::Full(_)) = tx.try_send(job) {
+        log::warn!("input arriving faster than it can be sent; dropped");
+    }
+}
+
+/// A phone went away: drop its pending input and let go of any key it held
+/// (Skip holds Ctrl, which would otherwise stay down on the PC).
+pub fn cancel(tx: &SyncSender<Job>) {
+    EPOCH.fetch_add(1, Ordering::SeqCst);
+    let _ = tx.send(Job::ReleaseAll);
+}
+
+/// Lets go of every key a phone holds. Also called when the host exits.
+pub fn release_all() {
+    let held = std::mem::take(&mut *HELD.lock().unwrap_or_else(|e| e.into_inner()));
+    for vk in held {
+        let scan = unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) } as u16;
+        send(&[key(VIRTUAL_KEY(vk), scan, KEYEVENTF_KEYUP)]);
+    }
+}
+
+/// Forgets a held key. True if it was held.
+fn unhold(vk: u16) -> bool {
+    let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
+    let was = held.contains(&vk);
+    held.retain(|&k| k != vk);
+    was
+}
+
+fn handle(hwnd: isize, data: &[u8], epoch: u64) {
     let msg = match serde_json::from_slice::<Msg>(data) {
         Ok(m) => m,
         Err(e) => {
@@ -42,6 +116,15 @@ pub fn handle(hwnd: isize, data: &[u8]) {
             return;
         }
     };
+    // Letting go of a held key always goes through, even if the game isn't in
+    // front any more: a key left down would stay down for the whole PC.
+    if let Msg::Key { vk, down: false } = msg {
+        if unhold(vk) {
+            let scan = unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) } as u16;
+            paced(key(VIRTUAL_KEY(vk), scan, KEYEVENTF_KEYUP));
+            return;
+        }
+    }
     let hwnd = HWND(hwnd as *mut _);
     // Input only ever goes to the game. If Windows won't put it in front, drop
     // the input rather than let it land on whatever window is there instead.
@@ -67,8 +150,17 @@ pub fn handle(hwnd: isize, data: &[u8]) {
             // virtual key, so a key sent without one arrives as "unknown".
             let scan = unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) } as u16;
             paced(key(VIRTUAL_KEY(vk), scan, flags));
+            if down {
+                let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
+                if !held.contains(&vk) {
+                    held.push(vk);
+                }
+            }
         }
-        Msg::Text { s } => type_text(&s),
+        Msg::Text { s } => {
+            let s: String = s.chars().take(MAX_TEXT).collect();
+            type_text(&s, epoch);
+        }
     }
 }
 
@@ -99,10 +191,14 @@ fn paced(input: INPUT) {
 /// key presses (Shift added when needed), which is what games expect. The rest
 /// go as Unicode characters. Everything is paced: a Unicode key event's
 /// character is read when the window handles it, so a busy window given
-/// several at once shows the last one several times.
-fn type_text(s: &str) {
+/// several at once shows the last one several times. Stops if the phone goes
+/// away.
+fn type_text(s: &str, epoch: u64) {
     let caps = unsafe { GetKeyState(VK_CAPITAL.0 as i32) } & 1 != 0;
     for ch in s.chars() {
+        if EPOCH.load(Ordering::SeqCst) != epoch {
+            return;
+        }
         let mut units = [0u16; 2];
         let units = ch.encode_utf16(&mut units);
         let scanned = if ch == '\n' { VK_RETURN.0 as i16 } else if units.len() == 1 { unsafe { VkKeyScanW(units[0]) } } else { -1 };

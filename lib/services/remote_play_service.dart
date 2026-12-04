@@ -144,10 +144,13 @@ bool isTailscaleIp(String ip) {
 /// Finds Tailscale on this PC: its command first, then a network adapter in
 /// its range. Null when neither is there. Runs nothing that goes online.
 Future<TailscaleInfo?> detectTailscale() async {
+  // Where Tailscale installs itself. On Windows only there: a bare
+  // "tailscale" is looked for in the current folder and every PATH folder
+  // first, where anything could be waiting under that name.
   final candidates = [
-    'tailscale',
     if (Platform.isWindows) p.join(Platform.environment['ProgramFiles'] ?? r'C:\Program Files', 'Tailscale', 'tailscale.exe'),
     if (Platform.isMacOS) '/Applications/Tailscale.app/Contents/MacOS/Tailscale',
+    if (!Platform.isWindows) 'tailscale',
   ];
   for (final exe in candidates) {
     try {

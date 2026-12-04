@@ -1269,12 +1269,13 @@ const _maxIndexBytes = 32 << 20;
 /// A file read out of an archive bigger than this isn't a cover or a script.
 const _maxFileBytes = 256 << 20;
 
-/// zlib-decompresses [data], or null when the result would pass [limit]
-/// bytes, so a crafted file can't fill the memory.
-Uint8List? inflateCapped(List<int> data, int limit) {
+/// zlib-decompresses [data] (bare deflate, as in a ZIP, with [raw]), or
+/// null when the result would pass [limit] bytes, so a crafted file can't
+/// fill the memory.
+Uint8List? inflateCapped(List<int> data, int limit, {bool raw = false}) {
   final out = _CappedSink(limit);
   try {
-    final input = zlib.decoder.startChunkedConversion(out);
+    final input = (raw ? ZLibCodec(raw: true).decoder : zlib.decoder).startChunkedConversion(out);
     for (var at = 0; at < data.length; at += 1 << 16) {
       input.add(data.sublist(at, at + (1 << 16) > data.length ? data.length : at + (1 << 16)));
     }

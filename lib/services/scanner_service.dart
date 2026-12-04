@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import '../models/archive_item.dart';
 import '../models/game_group.dart';
 import 'gallery_service.dart';
+import 'renpy_local.dart' show inflateCapped;
 import '../models/game_version.dart';
 import '../models/user_data.dart';
 import 'package:archive/archive.dart';
@@ -295,8 +296,11 @@ Directory? _resolveAppdata(Directory gamePath, String baseKey) {
       p.join(Platform.environment['APPDATA'] ?? '', 'RenPy'));
   final name = _readSaveDirFromOptions(gamePath);
   if (name != null) {
-    final exact = Directory(p.join(appdataRenpy.path, name));
-    if (exact.existsSync()) return exact;
+    // A game's options.rpy is the game's word, not ours: only a folder
+    // inside RenPy's, as Ren'Py itself would use.
+    final path = p.normalize(p.join(appdataRenpy.path, name));
+    final exact = Directory(path);
+    if (p.isWithin(appdataRenpy.path, path) && exact.existsSync()) return exact;
   }
   return _findAppdataSaveDir(baseKey, appdataRenpy);
 }
@@ -652,7 +656,8 @@ List<int>? readZipEntry(File file, String entryName) {
             header.getUint16(28, Endian.little));
         final data = raf.readSync(compressedSize);
         if (method == 0) return data;
-        if (method == 8) return ZLibCodec(raw: true).decode(data);
+        // Capped: an entry in a save is a screenshot or a log, never this big.
+        if (method == 8) return inflateCapped(data, 64 << 20, raw: true);
         return null;
       }
       pos += 46 + nameLength + extraLength + commentLength;

@@ -8,6 +8,8 @@
 //!   {"t":"pair_cancel"}
 //!   {"t":"allow","device"} / {"t":"deny","device"}
 //!   {"t":"revoke","device"}                  forget a phone and drop it
+//!   {"t":"network","tailscale_only","names"} who may connect, and the PC's
+//!                                            own names (its Tailscale name)
 //! To the app:
 //!   {"t":"ready","port","lan"}
 //!   {"t":"pair_request","device","name","key"}   waiting for allow or deny
@@ -42,6 +44,7 @@ pub enum FromApp {
     Allow { device: String },
     Deny { device: String },
     Revoke { device: String },
+    Network { tailscale_only: bool, names: Vec<String> },
 }
 
 #[derive(Serialize)]
@@ -103,12 +106,14 @@ pub fn parent_app(procs: &std::collections::HashMap<u32, u32>) -> Option<u32> {
     (name == "vn_pathfinder.exe" && same_dir(&path, &here)).then_some(parent)
 }
 
-/// Ends this host when the app does, even if it couldn't say so.
-pub fn exit_with(pid: u32) {
+/// Ends this host when the app does, even if it couldn't say so, running
+/// [before] first.
+pub fn exit_with(pid: u32, before: fn()) {
     std::thread::spawn(move || unsafe {
         if let Ok(h) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
             if WaitForSingleObject(h, INFINITE) == WAIT_OBJECT_0 {
                 log::info!("VN Pathfinder closed; stopping");
+                before();
                 std::process::exit(0);
             }
         }
