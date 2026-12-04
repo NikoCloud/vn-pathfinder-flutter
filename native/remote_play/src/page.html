@@ -169,6 +169,74 @@ function hmac(key, msg) {
   return sha256(outer);
 }
 const randomHex = n => toHex(crypto.getRandomValues(new Uint8Array(n)));
+const concat = (...parts) => { const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out; };
+
+// SPAKE2 on edwards25519, the same handshake as the host's spake2.rs (which
+// spells out every choice). Points are extended coordinates [X, Y, Z, T].
+const P = 2n ** 255n - 19n;
+const L = 2n ** 252n + 27742317777372353535851937790883648493n;
+const md = (a, m = P) => ((a % m) + m) % m;
+function powm(b, e) { let r = 1n; b = md(b); while (e > 0n) { if (e & 1n) r = r * b % P; b = b * b % P; e >>= 1n; } return r; }
+const inv = a => powm(a, P - 2n);
+const D = md(-121665n * inv(121666n));
+const SQRT_M1 = powm(2n, (P - 1n) / 4n);
+const ZERO = [0n, 1n, 1n, 0n];
+function add([X1, Y1, Z1, T1], [X2, Y2, Z2, T2]) {
+  const A = md((Y1 - X1) * (Y2 - X2)), B = md((Y1 + X1) * (Y2 + X2));
+  const C = md(T1 * 2n * D * T2), Dd = md(Z1 * 2n * Z2);
+  const E = B - A, F = Dd - C, G = Dd + C, H = B + A;
+  return [md(E * F), md(G * H), md(F * G), md(E * H)];
+}
+const neg = ([X, Y, Z, T]) => [md(-X), Y, Z, md(-T)];
+function mul(p, k) { let r = ZERO; while (k > 0n) { if (k & 1n) r = add(r, p); p = add(p, p); k >>= 1n; } return r; }
+const isZero = ([X, Y, Z]) => md(X) === 0n && md(Y - Z) === 0n;
+const leInt = b => { let n = 0n; for (let i = b.length - 1; i >= 0; i--) n = (n << 8n) | BigInt(b[i]); return n; };
+const intLe = (n, len = 32) => { const b = new Uint8Array(len); for (let i = 0; i < len; i++) { b[i] = Number(n & 255n); n >>= 8n; } return b; };
+function compress([X, Y, Z]) {
+  const zi = inv(Z), x = md(X * zi), y = md(Y * zi);
+  const b = intLe(y); b[31] |= Number(x & 1n) << 7; return b;
+}
+function decompress(bytes) {
+  if (bytes.length !== 32) return null;
+  const b = bytes.slice(); const sign = b[31] >> 7; b[31] &= 0x7f;
+  const y = leInt(b); if (y >= P) return null;
+  const y2 = y * y % P, x2 = md((y2 - 1n) * inv(md(D * y2 + 1n)));
+  let x = powm(x2, (P + 3n) / 8n);
+  if (md(x * x - x2) !== 0n) x = x * SQRT_M1 % P;
+  if (md(x * x - x2) !== 0n) return null;
+  if (x === 0n && sign) return null;
+  if (Number(x & 1n) !== sign) x = P - x;
+  return [x, y, 1n, x * y % P];
+}
+const BASE = decompress(fromHex('5866666666666666666666666666666666666666666666666666666666666666'));
+function hashPoint(label) {
+  for (let i = 0; i < 256; i++) {
+    const p = decompress(sha256(concat(utf8(label), new Uint8Array([i]))));
+    if (p) { const q = mul(p, 8n); if (!isZero(q)) return q; }
+  }
+}
+let spakeMN = null; // worked out when first needed
+const scalarWide = b => md(leInt(b), L);
+function spakeStart(id, password) {
+  spakeMN = spakeMN || [hashPoint('vnpf-spake2 M'), hashPoint('vnpf-spake2 N')];
+  const [M, N] = spakeMN;
+  const w = scalarWide(concat(sha256(utf8(`vnpf-spake2 w0\n${id}\n${password}`)), sha256(utf8(`vnpf-spake2 w1\n${id}\n${password}`))));
+  const x = scalarWide(crypto.getRandomValues(new Uint8Array(64)));
+  const T = compress(add(mul(BASE, x), mul(M, w)));
+  return {
+    t: toHex(T),
+    // The PC's S in; the key and both confirmations out, or null.
+    finish(sHex) {
+      const S = decompress(fromHex(sHex));
+      if (!S) return null;
+      const K = mul(mul(add(S, neg(mul(N, w))), x), 8n);
+      if (isZero(K)) return null;
+      const field = f => concat(new Uint8Array([f.length >>> 24, (f.length >>> 16) & 255, (f.length >>> 8) & 255, f.length & 255]), f);
+      const tt = sha256(concat(utf8('vnpf-spake2'), field(utf8(id)), field(T), field(compress(S)), field(compress(K)), field(intLe(w))));
+      return { key: hmac(tt, utf8('key')), confirm: toHex(hmac(tt, utf8('phone'))), pcConfirm: toHex(hmac(tt, utf8('pc'))) };
+    },
+  };
+}
 
 const STORE = 'vnpf-remote-device';
 function loadDevice() { try { return JSON.parse(localStorage.getItem(STORE)); } catch (_) { return null; } }
@@ -215,18 +283,27 @@ function showPairing(message) {
   statusEl.textContent = '';
 }
 
-async function pairWith(material) {
+// Pairs with the QR code's secret ([qr]) or the typed code, by SPAKE2:
+// neither crosses the network, and watching doesn't reveal either.
+async function pairWith(password, qr) {
   const msg = document.getElementById('pairMsg'), btn = document.getElementById('pairBtn');
   const id = randomHex(16);
-  const key = hmac(utf8(material), utf8('vnpf-pair:' + id));
-  const proof = toHex(hmac(key, utf8('proof:' + id)));
   const name = document.getElementById('pairName').value.trim() || guessName();
+  const post = (path, body) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   btn.disabled = true;
-  msg.textContent = 'Waiting for the PC to allow this phone…';
+  msg.textContent = 'Pairing…';
   try {
-    const res = await fetch('/pair', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: id, name, proof }) });
+    const hs = spakeStart(id, password);
+    let res = await post('/pair/start', { device: id, kind: qr ? 'qr' : 'code', t: hs.t });
     if (!res.ok) { msg.textContent = await res.text(); return; }
-    device = { id, key: toHex(key) };
+    const done = hs.finish((await res.json()).s);
+    if (!done) { msg.textContent = "The PC's answer didn't check out. Try again."; return; }
+    msg.textContent = 'Waiting for the PC to allow this phone…';
+    res = await post('/pair/finish', { device: id, name, confirm: done.confirm });
+    if (!res.ok) { msg.textContent = await res.text(); return; }
+    // The PC proves it reached the same key: no one in between paired us.
+    if ((await res.json()).confirm !== done.pcConfirm) { msg.textContent = "The PC's answer didn't check out. Try again."; return; }
+    device = { id, key: toHex(done.key) };
     saveDevice(device);
     history.replaceState(null, '', location.pathname + location.search);
     document.body.classList.remove('unpaired');
@@ -241,7 +318,7 @@ async function pairWith(material) {
 document.getElementById('pairBtn').onclick = () => {
   const code = document.getElementById('pairCode').value.replace(/\D/g, '');
   if (code.length !== 6) { document.getElementById('pairMsg').textContent = 'Type the 6 digits shown on the PC.'; return; }
-  pairWith(code);
+  pairWith(code, false);
 };
 
 function send(msg) {
@@ -594,7 +671,7 @@ setInterval(async () => {
   const secret = new URLSearchParams(location.hash.slice(1)).get('p');
   if (secret) {
     showPairing();
-    pairWith(secret);
+    pairWith(secret, true);
   } else {
     connect();
   }

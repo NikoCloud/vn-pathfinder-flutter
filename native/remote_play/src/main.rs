@@ -21,6 +21,7 @@ mod capture;
 mod control;
 mod director;
 mod input;
+mod spake2;
 
 use std::collections::{HashMap, HashSet};
 use std::net::{SocketAddr, UdpSocket};
@@ -114,10 +115,18 @@ struct Answer {
 }
 
 #[derive(Deserialize)]
-struct PairAsk {
+struct PairStart {
+    device: String,
+    /// "qr" for the QR code's secret, "code" for the typed code.
+    kind: String,
+    t: String,
+}
+
+#[derive(Deserialize)]
+struct PairFinish {
     device: String,
     name: String,
-    proof: String,
+    confirm: String,
 }
 
 /// Page messages that aren't game input.
@@ -309,7 +318,8 @@ async fn main() -> anyhow::Result<()> {
     let router = Router::new()
         .route("/", get(|| async { Html(PAGE) }))
         .route("/time", get(|State(app): State<Arc<App>>| async move { Json(serde_json::json!({ "now": auth::now_ms(), "open": app.open })) }))
-        .route("/pair", post(pair))
+        .route("/pair/start", post(pair_start))
+        .route("/pair/finish", post(pair_finish))
         .route("/offer", post(offer))
         .layer(middleware::from_fn_with_state(app.clone(), local_only))
         .with_state(app.clone());
@@ -399,30 +409,55 @@ fn on_order(app: &App, msg: control::FromApp) {
     }
 }
 
-/// A phone pairing: checks its proof, then waits up to two minutes for the
-/// user to allow it on the PC.
-async fn pair(State(app): State<Arc<App>>, Json(ask): Json<PairAsk>) -> impl IntoResponse {
+fn valid_device(device: &str) -> bool {
+    (16..=64).contains(&device.len()) && device.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// Pairing, first half: the phone's side of the handshake in, the PC's out.
+async fn pair_start(State(app): State<Arc<App>>, Json(ask): Json<PairStart>) -> impl IntoResponse {
     let device = ask.device.trim();
-    let name: String = ask.name.chars().filter(|c| !c.is_control()).take(60).collect();
-    if device.len() < 16 || device.len() > 64 || !device.chars().all(|c| c.is_ascii_hexdigit()) {
+    if !valid_device(device) {
         return (StatusCode::BAD_REQUEST, "bad device id").into_response();
     }
-    match app.auth.try_pair(device, &ask.proof) {
-        auth::PairResult::Closed => {
+    match app.auth.start_pair(device, ask.kind == "qr", ask.t.trim()) {
+        auth::StartResult::Answer(s) => Json(serde_json::json!({ "s": s })).into_response(),
+        auth::StartResult::Bad => (StatusCode::BAD_REQUEST, "That wasn't a pairing request.").into_response(),
+        auth::StartResult::Closed => {
             (StatusCode::GONE, "No pairing is open. On the PC, press Pair a phone first.").into_response()
         }
-        auth::PairResult::Wrong => (StatusCode::FORBIDDEN, "That code isn't right.").into_response(),
-        auth::PairResult::CalledOff => {
+        auth::StartResult::CalledOff => {
             control::send(&control::ToApp::PairFailed { reason: "too many wrong codes" });
             (StatusCode::FORBIDDEN, "Too many wrong codes. Start pairing again on the PC.").into_response()
         }
-        auth::PairResult::Matched(key) => {
+    }
+}
+
+/// Pairing, second half: the phone confirms it reached the same key, then
+/// waits up to two minutes for the user to allow it on the PC. The answer
+/// carries the PC's own confirmation, so the phone knows it paired with this
+/// PC.
+async fn pair_finish(State(app): State<Arc<App>>, Json(ask): Json<PairFinish>) -> impl IntoResponse {
+    let device = ask.device.trim();
+    let name: String = ask.name.chars().filter(|c| !c.is_control()).take(60).collect();
+    if !valid_device(device) {
+        return (StatusCode::BAD_REQUEST, "bad device id").into_response();
+    }
+    match app.auth.finish_pair(device, ask.confirm.trim()) {
+        auth::FinishResult::Closed => {
+            (StatusCode::GONE, "No pairing is open. On the PC, press Pair a phone first.").into_response()
+        }
+        auth::FinishResult::Wrong => (StatusCode::FORBIDDEN, "That code isn't right.").into_response(),
+        auth::FinishResult::CalledOff => {
+            control::send(&control::ToApp::PairFailed { reason: "too many wrong codes" });
+            (StatusCode::FORBIDDEN, "Too many wrong codes. Start pairing again on the PC.").into_response()
+        }
+        auth::FinishResult::Matched(key, pc_confirm) => {
             let answer = app.auth.wait_for_answer(device);
             control::send(&control::ToApp::PairRequest { device, name: &name, key: hex::encode(&key) });
             match tokio::time::timeout(Duration::from_secs(120), answer).await {
                 Ok(Ok(true)) => {
                     app.auth.add_device(device.to_string(), key);
-                    Json(serde_json::json!({ "ok": true })).into_response()
+                    Json(serde_json::json!({ "ok": true, "confirm": pc_confirm })).into_response()
                 }
                 Ok(_) => (StatusCode::FORBIDDEN, "Not allowed on the PC.").into_response(),
                 Err(_) => {

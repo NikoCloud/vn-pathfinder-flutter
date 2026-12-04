@@ -1,10 +1,11 @@
 //! Who may use the stream: paired phones only.
 //!
 //! Pairing: the app shows a QR code (the link plus a one-time secret) and a
-//! 6-digit code. The phone derives its key from what it was given,
-//! `key = HMAC(secret or code, "vnpf-pair:" + device)`, and proves it has it
-//! with `HMAC(key, "proof:" + device)`. The secret itself never crosses the
-//! network. The app then asks the user to allow the phone, and keeps its key.
+//! 6-digit code. The phone and the PC run a SPAKE2 handshake on what the
+//! phone was given (spake2.rs): neither the secret nor the code crosses the
+//! network, and watching the handshake doesn't let anyone test codes
+//! afterwards. Both come out with the same key, and confirm it. The app then
+//! asks the user to allow the phone, and keeps its key.
 //!
 //! Requests: a paired phone never sends its key. It signs each request,
 //! `HMAC(key, method \n path \n time \n nonce \n body)`, and the PC signs its
@@ -20,11 +21,13 @@ use parking_lot::Mutex;
 use sha2::Sha256;
 use tokio::sync::oneshot;
 
+use crate::spake2;
+
 type HmacSha256 = Hmac<Sha256>;
 
-/// Wrong pairing attempts before the pairing is called off. A 6-digit code
-/// can't be guessed in 5 tries (1 in 200,000).
-const MAX_FAILS: u32 = 5;
+/// Handshakes one pairing allows before it's called off. Each is one guess
+/// at most, and a 6-digit code can't be guessed in 5 (1 in 200,000).
+const MAX_TRIES: u32 = 5;
 const SKEW_MS: i64 = 120_000;
 
 pub fn mac(key: &[u8], msg: &str) -> Vec<u8> {
@@ -44,25 +47,37 @@ pub fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
-/// The key a phone derives from the pairing secret or code.
-pub fn device_key(secret: &str, device: &str) -> Vec<u8> {
-    mac(secret.as_bytes(), &format!("vnpf-pair:{device}"))
+pub fn mac_bytes(key: &[u8], msg: &[u8]) -> Vec<u8> {
+    let mut m = HmacSha256::new_from_slice(key).expect("any key length");
+    m.update(msg);
+    m.finalize().into_bytes().to_vec()
 }
 
 struct Pairing {
     secret: String,
     code: String,
     until: Instant,
-    fails: u32,
+    tries: u32,
+    /// The handshake waiting for its phone's confirmation, by device.
+    exchange: Option<(String, spake2::Exchange)>,
 }
 
-pub enum PairResult {
-    /// The phone has the secret or code; its key.
-    Matched(Vec<u8>),
-    Wrong,
+pub enum StartResult {
+    /// The PC's half of the handshake, to send back.
+    Answer(String),
+    /// Not a handshake (a broken point).
+    Bad,
     /// No pairing open (never started, ended, used or called off).
     Closed,
-    /// Too many wrong tries: the pairing was called off just now.
+    /// Out of tries: the pairing was called off just now.
+    CalledOff,
+}
+
+pub enum FinishResult {
+    /// The phone has the secret or code: its key, and the PC's confirmation.
+    Matched(Vec<u8>, String),
+    Wrong,
+    Closed,
     CalledOff,
 }
 
@@ -89,36 +104,62 @@ impl Auth {
     }
 
     pub fn open_pairing(&self, secret: String, code: String, seconds: u64) {
-        *self.pairing.lock() = Some(Pairing { secret, code, until: Instant::now() + Duration::from_secs(seconds), fails: 0 });
+        *self.pairing.lock() =
+            Some(Pairing { secret, code, until: Instant::now() + Duration::from_secs(seconds), tries: 0, exchange: None });
     }
 
     pub fn close_pairing(&self) {
         *self.pairing.lock() = None;
     }
 
-    /// Checks a phone's pairing proof. A match uses the pairing up.
-    pub fn try_pair(&self, device: &str, proof: &str) -> PairResult {
+    /// The PC's half of a handshake. [qr]: the phone used the QR code's
+    /// secret, else the typed code. Every handshake counts as a try, since
+    /// each could test one guess.
+    pub fn start_pair(&self, device: &str, qr: bool, t_hex: &str) -> StartResult {
         let mut slot = self.pairing.lock();
-        let Some(p) = slot.as_mut() else { return PairResult::Closed };
+        let Some(p) = slot.as_mut() else { return StartResult::Closed };
         if Instant::now() > p.until {
             *slot = None;
-            return PairResult::Closed;
+            return StartResult::Closed;
         }
-        let matched = [&p.secret, &p.code]
-            .into_iter()
-            .filter(|m| !m.is_empty())
-            .map(|m| device_key(m, device))
-            .find(|key| verify(key, &format!("proof:{device}"), proof));
-        if let Some(key) = matched {
+        if p.tries >= MAX_TRIES {
             *slot = None;
-            return PairResult::Matched(key);
+            return StartResult::CalledOff;
         }
-        p.fails += 1;
-        if p.fails >= MAX_FAILS {
+        p.tries += 1;
+        let password = if qr { &p.secret } else { &p.code };
+        if password.is_empty() {
+            return StartResult::Bad;
+        }
+        match spake2::pc_side(device, password, t_hex) {
+            Some((s, exchange)) => {
+                p.exchange = Some((device.to_string(), exchange));
+                StartResult::Answer(s)
+            }
+            None => StartResult::Bad,
+        }
+    }
+
+    /// Checks the phone's confirmation of its handshake. A match uses the
+    /// pairing up.
+    pub fn finish_pair(&self, device: &str, confirm: &str) -> FinishResult {
+        let mut slot = self.pairing.lock();
+        let Some(p) = slot.as_mut() else { return FinishResult::Closed };
+        if Instant::now() > p.until {
             *slot = None;
-            return PairResult::CalledOff;
+            return FinishResult::Closed;
         }
-        PairResult::Wrong
+        match p.exchange.take() {
+            Some((d, ex)) if d == device && ex.confirms(confirm) => {
+                *slot = None;
+                FinishResult::Matched(ex.key, ex.pc_confirm)
+            }
+            _ if p.tries >= MAX_TRIES => {
+                *slot = None;
+                FinishResult::CalledOff
+            }
+            _ => FinishResult::Wrong,
+        }
     }
 
     pub fn wait_for_answer(&self, device: &str) -> oneshot::Receiver<bool> {
@@ -266,14 +307,28 @@ mod tests {
 
     #[test]
     fn pairing_and_signing() {
+        use crate::spake2::tests::phone_side;
         let auth = Auth::default();
         auth.open_pairing("s3cret".into(), "123456".into(), 60);
-        let key = device_key("123456", "dev1");
-        let proof = hex::encode(mac(&key, "proof:dev1"));
-        assert!(matches!(auth.try_pair("dev1", "00"), PairResult::Wrong));
-        let PairResult::Matched(k) = auth.try_pair("dev1", &proof) else { panic!("should match") };
+        // A wrong code: the handshake runs, the confirmation fails.
+        let (t, finish) = phone_side("dev1", "654321");
+        let StartResult::Answer(s) = auth.start_pair("dev1", false, &t) else { panic!("should answer") };
+        let (_, confirm, _) = finish(&s).unwrap();
+        assert!(matches!(auth.finish_pair("dev1", &confirm), FinishResult::Wrong));
+        // The right code.
+        let (t, finish) = phone_side("dev1", "123456");
+        let StartResult::Answer(s) = auth.start_pair("dev1", false, &t) else { panic!("should answer") };
+        let (key, confirm, pc_confirm) = finish(&s).unwrap();
+        let FinishResult::Matched(k, pc) = auth.finish_pair("dev1", &confirm) else { panic!("should match") };
         assert_eq!(k, key);
-        assert!(matches!(auth.try_pair("dev1", &proof), PairResult::Closed), "used once");
+        assert_eq!(pc, pc_confirm);
+        assert!(matches!(auth.start_pair("dev1", false, &t), StartResult::Closed), "used once");
+        // The QR code's secret.
+        auth.open_pairing("s3cret".into(), "123456".into(), 60);
+        let (t, finish) = phone_side("dev2", "s3cret");
+        let StartResult::Answer(s) = auth.start_pair("dev2", true, &t) else { panic!("should answer") };
+        let (_, confirm, _) = finish(&s).unwrap();
+        assert!(matches!(auth.finish_pair("dev2", &confirm), FinishResult::Matched(..)));
 
         auth.add_device("dev1".into(), key.clone());
         let t = now_ms();
@@ -286,12 +341,20 @@ mod tests {
 
     #[test]
     fn wrong_tries_call_it_off() {
+        use crate::spake2::tests::phone_side;
         let auth = Auth::default();
         auth.open_pairing("s".into(), "111111".into(), 60);
-        for _ in 0..MAX_FAILS - 1 {
-            assert!(matches!(auth.try_pair("d", "00"), PairResult::Wrong));
+        for _ in 0..MAX_TRIES - 1 {
+            let (t, finish) = phone_side("d", "222222");
+            let StartResult::Answer(s) = auth.start_pair("d", false, &t) else { panic!("should answer") };
+            let (_, confirm, _) = finish(&s).unwrap();
+            assert!(matches!(auth.finish_pair("d", &confirm), FinishResult::Wrong));
         }
-        assert!(matches!(auth.try_pair("d", "00"), PairResult::CalledOff));
+        let (t, finish) = phone_side("d", "222222");
+        let StartResult::Answer(s) = auth.start_pair("d", false, &t) else { panic!("should answer") };
+        let (_, confirm, _) = finish(&s).unwrap();
+        assert!(matches!(auth.finish_pair("d", &confirm), FinishResult::CalledOff));
+        assert!(matches!(auth.start_pair("d", false, &t), StartResult::Closed));
     }
 
     #[test]
