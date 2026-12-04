@@ -26,7 +26,9 @@ const tutorialSteps = <TutorialStep>[
     tab: AppTab.home,
     title: 'Home',
     body: 'What to play next: the game you were last in, new versions of games you play, and games ready to start. '
-        "It's worked out from your saves, so it's right the moment the app opens.",
+        "It's worked out from your saves, so it's right the moment the app opens.\n\n"
+        'New on the Feed and Ready to play are ordered by how well a game\'s tags match your library, and each card '
+        'says why. Star a tag you like, on a game page or in the Feed\'s tag filter, to move its games up.',
   ),
   (
     tab: AppTab.library,
@@ -34,6 +36,13 @@ const tutorialSteps = <TutorialStep>[
     body: r'Every game in your library folders, with all its versions kept together. Games inside folders, like '
         r'Played\Developer\Game, are found too. The slider in the top bar sets the card size; drag it to the left end '
         'for a list.',
+  ),
+  (
+    tab: AppTab.library,
+    title: "A game's page",
+    body: 'Click a game to open its page: Play and Stop, how far you are (your latest save and how much you\'ve '
+        'read), your screenshots, what\'s in each version, and its update history. A game that ships each chapter '
+        'as its own game lists them under Chapters.',
   ),
   (
     tab: AppTab.library,
@@ -52,7 +61,9 @@ const tutorialSteps = <TutorialStep>[
     tab: AppTab.archive,
     title: 'Archive',
     body: 'The archives in your library folders and your downloads. Extract a game, or Assign a mod or patch to one; '
-        'Keep the original copies it instead of moving it, so one file can go to several games.',
+        'Keep the original copies it instead of moving it, so one file can go to several games.\n\n'
+        'Add link takes any download link or game page: the app reads what it can about the game and gets it '
+        'for you.',
   ),
   (
     tab: AppTab.archive,
@@ -68,16 +79,35 @@ const tutorialSteps = <TutorialStep>[
         'unavailable while Lockdown is on, and it starts off until you turn it on in Settings.',
   ),
   (
+    tab: AppTab.feed,
+    title: 'Getting games',
+    body: "Download on a release, or on a game's page, lets you pick the site and the file host. The host's page "
+        'opens in the app, as it is on the site: sign in and press its download button yourself. Ads it opens stay '
+        'out of sight. The file shows in the corner, goes to your library, unpacks by itself and arrives with its '
+        'cover and details. For an update, you choose what happens to the old version.',
+  ),
+  (
     tab: AppTab.stats,
     title: 'Stats',
-    body: 'Your library in numbers: games by status and engine, what you play most, and play time by week.',
+    body: 'Your library in numbers: games by status and engine, what you play most, and play time by week. '
+        'Tag scores shows why Home orders games the way it does, and Screenshots has every game\'s screenshots '
+        'in one place.',
+  ),
+  (
+    tab: AppTab.home,
+    title: 'Remote play',
+    body: 'Play on your phone while the game runs on this PC, in the phone\'s browser with nothing to install. Turn '
+        'it on in Settings, then open the Remote play tab there to pair your phone with its QR code. It works on '
+        'your home network, and anywhere with Tailscale.',
   ),
   (
     tab: AppTab.home,
     title: 'In the title bar',
     body: 'The eye hides every cover at once (Ctrl+Shift+D), for when someone might see your screen. Lockdown shows '
         "whether the app may go online; click it to switch. Rescan the library from the Library's top bar after "
-        'changing folders outside the app.',
+        'changing folders outside the app.\n\n'
+        'Everything works from the keyboard: Tab and the arrow keys move, Enter chooses, and the Menu key opens a '
+        "card's right-click menu. F1 lists every key.",
   ),
   (
     tab: AppTab.home,

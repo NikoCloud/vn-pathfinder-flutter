@@ -11,12 +11,12 @@ import '../models/game_version.dart';
 final _nowhere = p.join(Directory.systemTemp.path, 'vn-pathfinder-tour-samples');
 
 const _games = [
-  ('Harbor Lights', '0.6', 'Quiet Tide Games', ['romance', 'slice of life']),
-  ('The Clockwork Garden', '1.2', 'Gearwhistle', ['mystery', 'fantasy']),
-  ('Starfall Station', '0.3.1', 'Lowlight Studio', ['sci-fi', 'drama']),
-  ('Paper Lanterns', 'Final', 'Inkwell & Co', ['romance', 'comedy']),
-  ('Ironwood Manor', '0.9', 'Oakhall', ['mystery', 'horror']),
-  ('Northbound', '2.0', 'Long Road Studio', ['adventure', 'drama']),
+  ('Harbor Lights', '0.6', 'Quiet Tide Games', ['romance', 'slice of life', 'male protagonist', 'humor']),
+  ('The Clockwork Garden', '1.2', 'Gearwhistle', ['mystery', 'fantasy', 'female protagonist', 'puzzle']),
+  ('Starfall Station', '0.3.1', 'Lowlight Studio', ['sci-fi', 'drama', 'male protagonist', 'multiple endings']),
+  ('Paper Lanterns', 'Final', 'Inkwell & Co', ['romance', 'comedy', 'slice of life', 'humor']),
+  ('Ironwood Manor', '0.9', 'Oakhall', ['mystery', 'horror', 'multiple endings', 'puzzle']),
+  ('Northbound', '2.0', 'Long Road Studio', ['adventure', 'drama', 'male protagonist', 'romance']),
 ];
 
 List<GameGroup> sampleGames() => [
@@ -49,7 +49,9 @@ List<GameGroup> sampleGames() => [
 
 List<RawFeedItem> sampleReleases() {
   final now = DateTime.now();
-  RawFeedItem release(String title, String version, String source, int hours, {String kind = ''}) => RawFeedItem(
+  RawFeedItem release(String title, String version, String source, int hours,
+          {String kind = '', String tags = 'romance, mystery'}) =>
+      RawFeedItem(
         id: '$source::tour-sample-$title',
         source: source,
         sourceLabel: source,
@@ -57,7 +59,7 @@ List<RawFeedItem> sampleReleases() {
         rawBody: [
           'Version: $version',
           'Developer: Sample Studio',
-          'Tags: romance, mystery',
+          'Tags: $tags',
           if (kind.isNotEmpty) 'Kind: $kind',
         ].join('\n'),
         url: 'https://example.invalid/tour/${title.toLowerCase().replaceAll(' ', '-')}',
@@ -66,9 +68,9 @@ List<RawFeedItem> sampleReleases() {
       );
   return [
     release('Harbor Lights', '0.7', 'f95zone', 2),
-    release('Moonlit Ferry', '0.1', 'lewdcorner', 5, kind: 'new'),
+    release('Moonlit Ferry', '0.1', 'lewdcorner', 5, kind: 'new', tags: 'romance, slice of life, male protagonist, humor'),
     release('Paper Lanterns', 'Final', 'f95zone', 9, kind: 'complete'),
-    release('Copper Skies', '0.4', 'lewdcorner', 20),
-    release('Glasshouse', '1.0', 'f95zone', 30, kind: 'new'),
+    release('Copper Skies', '0.4', 'lewdcorner', 20, tags: 'sci-fi, adventure, multiple endings'),
+    release('Glasshouse', '1.0', 'f95zone', 30, kind: 'new', tags: 'mystery, puzzle, female protagonist'),
   ];
 }
