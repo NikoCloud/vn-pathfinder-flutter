@@ -1,0 +1,145 @@
+part of '../settings_modal.dart';
+
+// ══════════════════════════════════════════════════════════════════════════════
+// ABOUT PANEL
+// ══════════════════════════════════════════════════════════════════════════════
+
+class _AboutPanel extends StatelessWidget {
+  const _AboutPanel();
+
+  @override
+  Widget build(BuildContext context) {
+    return _PanelScroll(children: [
+      Center(
+        child: Column(
+          children: [
+            const SizedBox(height: 12),
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [AppColors.accent, AppColors.accentDim],
+                ),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                'VP',
+                style: AppText.ui(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'VN Pathfinder',
+              style: AppText.ui(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              isDevBuild ? 'Version $appVersion, development build' : 'Version $appVersion',
+              style: AppText.ui(
+                  fontSize: 12, color: AppColors.textMuted),
+            ),
+            const SizedBox(height: 12),
+            const _UpdateRow(),
+            const SizedBox(height: 8),
+            // Logs and crash reports stay on this PC; this just opens the folder.
+            VpButton(
+              label: 'Open logs folder',
+              icon: Icons.folder_open_outlined,
+              tone: VpTone.quiet,
+              small: true,
+              onTap: () {
+                CrashLog.logsDir.createSync(recursive: true);
+                Process.run('explorer', [CrashLog.logsDir.path]);
+              },
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Your complete visual novel library manager.\nTrack, organise, launch, and maintain your collection.',
+              textAlign: TextAlign.center,
+              style: AppText.ui(
+                fontSize: 13,
+                color: AppColors.textSecondary,
+                height: 1.6,
+              ),
+            ),
+            const SizedBox(height: 24),
+            Text(
+              'Made with ♥ by NikoCloud\nApache License 2.0 — No telemetry. No accounts. Zero network by default.',
+              textAlign: TextAlign.center,
+              style: AppText.ui(
+                  fontSize: 11, color: AppColors.textMuted, height: 1.8),
+            ),
+          ],
+        ),
+      ),
+    ]);
+  }
+}
+
+/// Settings → About: check GitHub for a newer version on demand.
+class _UpdateRow extends ConsumerWidget {
+  const _UpdateRow();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final st = ref.watch(appUpdateProvider);
+    final notifier = ref.read(appUpdateProvider.notifier);
+    final release = st.release;
+
+    final String? status = switch (st.phase) {
+      AppUpdatePhase.upToDate => "You're on the newest version.",
+      AppUpdatePhase.failed => st.error,
+      _ when release != null => 'Version ${release.version} is available.',
+      _ => null,
+    };
+
+    return Column(
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            VpButton(
+              label: 'Check for updates',
+              icon: Icons.refresh,
+              small: true,
+              busy: st.phase == AppUpdatePhase.checking,
+              onTap: st.phase == AppUpdatePhase.checking ? null : () => notifier.check(),
+            ),
+            if (release != null) ...[
+              const SizedBox(width: 8),
+              VpButton(
+                label: "See what's new",
+                icon: Icons.system_update_alt,
+                tone: VpTone.update,
+                small: true,
+                onTap: () => showAppUpdateDialog(context),
+              ),
+            ],
+          ],
+        ),
+        if (status != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            status,
+            style: AppText.ui(
+              fontSize: 12,
+              color: st.phase == AppUpdatePhase.failed ? AppColors.danger : AppColors.textSecondary,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
