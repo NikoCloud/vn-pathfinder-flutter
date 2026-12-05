@@ -28,7 +28,7 @@ $post
 </body></html>''';
   final seed = const MetadataResult(
       provider: 'f95zone', id: 'x', title: '(seed)', developer: '', sourceUrl: 'https://example.test/');
-  return (await MetadataService.fetchThreadDetails(seed, FakeScraping(html))).developer;
+  return (await ForumThread.fetchThreadDetails(seed, FakeScraping(html))).developer;
 }
 
 void main() {

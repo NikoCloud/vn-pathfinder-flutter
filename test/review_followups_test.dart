@@ -54,16 +54,16 @@ void main() {
     );
 
     test('are listed but never picked automatically', () {
-      expect(MetadataService.isRelevantItchMatch(game, query: 'Lantern Row', developer: 'Tidewater'), isTrue);
+      expect(ItchSource.isRelevantItchMatch(game, query: 'Lantern Row', developer: 'Tidewater'), isTrue);
       expect(
-        MetadataService.isRelevantItchMatch(game.asUnverifiedCreator(), query: 'Lantern Row', developer: 'Tidewater'),
+        ItchSource.isRelevantItchMatch(game.asUnverifiedCreator(), query: 'Lantern Row', developer: 'Tidewater'),
         isFalse,
       );
     });
 
     test('a known creator link makes the same page trusted', () {
       expect(
-        MetadataService.isRelevantItchMatch(game.asUnverifiedCreator(),
+        ItchSource.isRelevantItchMatch(game.asUnverifiedCreator(),
             query: 'Lantern Row', developer: 'Tidewater', hintUrls: ['https://tidewater.itch.io/']),
         isTrue,
       );

@@ -36,7 +36,7 @@ void main() {
 <li class="block-row"><h3 class="contentRow-title"><a href="/threads/chat.1/">The Official Off-Topic Thread [Plus] [Studio]</a></h3></li>
 <li class="block-row"><h3 class="contentRow-title"><a href="/threads/game.2/">Game Name [v1.0] [Studio]</a></h3></li>
 </ol></body></html>''';
-    final results = await MetadataService.searchLewdCorner('game name', FakeScraping(html));
+    final results = await ForumSearch.searchLewdCorner('game name', FakeScraping(html));
     expect(results.first.sourceUrl, endsWith('/threads/game.2/'));
     expect(results.length, 2);
   });
@@ -48,9 +48,9 @@ void main() {
 </div></article></div></article>''');
     const hidden = '<div class="messageHide messageHide--attach">You must be registered to see attachments</div>';
 
-    final locked = await MetadataService.fetchThreadDetails(_seed('lewdcorner'), FakeScraping(page(hidden)));
+    final locked = await ForumThread.fetchThreadDetails(_seed('lewdcorner'), FakeScraping(page(hidden)));
     expect(locked.imagesLocked, isTrue);
-    final open = await MetadataService.fetchThreadDetails(_seed('lewdcorner'), FakeScraping(page('')));
+    final open = await ForumThread.fetchThreadDetails(_seed('lewdcorner'), FakeScraping(page('')));
     expect(open.imagesLocked, isFalse);
   });
 
@@ -70,7 +70,7 @@ But is it worth it?​<br /><b>Thread Updated</b>: 2021-09-21<br />
 <a href="https://attachments.f95zone.to/shot1.jpg?h=2"><img src="https://attachments.f95zone.to/thumb/shot1.jpg"></a>
 </div></article></div></article>''',
       );
-      final r = await MetadataService.fetchThreadDetails(_seed('f95zone'), FakeScraping(html));
+      final r = await ForumThread.fetchThreadDetails(_seed('f95zone'), FakeScraping(html));
       expect(r.title, 'Frozen Past');
       expect(r.developer, 'Marrowind');
       expect(r.version, 'v0.43');
@@ -104,7 +104,7 @@ View attachment Trailer.mp4<br />
 \t\t\tSpoiler: Genre:<br />3dcg, harem
 </div></div></article></div></article>''',
       );
-      final r = await MetadataService.fetchThreadDetails(_seed('lewdcorner'), FakeScraping(html));
+      final r = await ForumThread.fetchThreadDetails(_seed('lewdcorner'), FakeScraping(html));
       expect(r.title, 'Thirty Seconds');
       expect(r.developer, 'ElfieEven');
       expect(r.releaseDate, 'Aug 29, 2025');
@@ -138,7 +138,7 @@ As a former disgraced teacher, you are given one last chance.<br />
 <div class="bbImageWrapper js-lbImage" data-src="https://img3.pixhost.cc/images/shot1.jpg"><img src="https://img3.pixhost.cc/images/shot1.jpg" class="bbImage"></div>
 </div></article></div></article>''',
       );
-      final r = await MetadataService.fetchThreadDetails(_seed('azc'), FakeScraping(html));
+      final r = await ForumThread.fetchThreadDetails(_seed('azc'), FakeScraping(html));
       expect(r.title, 'Club Detention');
       expect(r.developer, 'Yorma86');
       expect(r.synopsis, 'As a former disgraced teacher, you are given one last chance.');
@@ -162,7 +162,7 @@ ${titles.map((t) => '<li class="block-row"><h3 class="contentRow-title"><a href=
 </ol></body></html>''';
 
     test('game threads ([version] [developer]) rank above stray threads', () async {
-      final found = await MetadataService.searchAzkosel(
+      final found = await ForumSearch.searchAzkosel(
         'club detention',
         FakeScraping(results(['club-detention', '<span class="label">Ren\'Py</span> Club Detention [v0.097] [Yorma86]'])),
       );
@@ -171,14 +171,14 @@ ${titles.map((t) => '<li class="block-row"><h3 class="contentRow-title"><a href=
 
     test('a logged-out members-only search reports the login problem', () async {
       expect(
-        MetadataService.searchF95Zone('frozen past', FakeScraping(results([], loggedIn: false))),
+        ForumSearch.searchF95Zone('frozen past', FakeScraping(results([], loggedIn: false))),
         throwsA(isA<ScrapingException>()
             .having((e) => e.message, 'message', contains('Not logged in to F95Zone'))),
       );
     });
 
     test('LewdCorner searches work logged out, so no results is just no results', () async {
-      final found = await MetadataService.searchLewdCorner(
+      final found = await ForumSearch.searchLewdCorner(
         'nothing', FakeScraping(results([], loggedIn: false)));
       expect(found, isEmpty);
     });
@@ -186,16 +186,16 @@ ${titles.map((t) => '<li class="block-row"><h3 class="contentRow-title"><a href=
 
   group('itch.io ranking, relevance, and page parsing', () {
     test('cleanItchTitle strips (NSFW), [18+], and trailing author suffixes', () {
-      expect(MetadataService.cleanItchTitle('Velvet Burrow (NSFW) by Brasswick'), 'Velvet Burrow');
-      expect(MetadataService.cleanItchTitle('Ember Accord(NSFW)'), 'Ember Accord');
-      expect(MetadataService.cleanItchTitle('Some Game [18+] [v0.2.1]'), 'Some Game');
+      expect(ItchSource.cleanItchTitle('Velvet Burrow (NSFW) by Brasswick'), 'Velvet Burrow');
+      expect(ItchSource.cleanItchTitle('Ember Accord(NSFW)'), 'Ember Accord');
+      expect(ItchSource.cleanItchTitle('Some Game [18+] [v0.2.1]'), 'Some Game');
     });
 
     test('sameDeveloper requires >=4 chars for prefix match while matching studio suffixes', () {
-      expect(MetadataService.sameDeveloper('Kai', 'Kaiser'), isFalse);
-      expect(MetadataService.sameDeveloper('Kai', 'Kai'), isTrue);
-      expect(MetadataService.sameDeveloper('MoonBox', 'Moon Box Games'), isTrue);
-      expect(MetadataService.sameDeveloper('Some Studio', 'Some Studio Productions'), isTrue);
+      expect(ItchSource.sameDeveloper('Kai', 'Kaiser'), isFalse);
+      expect(ItchSource.sameDeveloper('Kai', 'Kai'), isTrue);
+      expect(ItchSource.sameDeveloper('MoonBox', 'Moon Box Games'), isTrue);
+      expect(ItchSource.sameDeveloper('Some Studio', 'Some Studio Productions'), isTrue);
     });
 
     test('rankItchResults and isRelevantItchMatch prefer matching creator/title and reject unrelated jam games', () {
@@ -229,7 +229,7 @@ ${titles.map((t) => '<li class="block-row"><h3 class="contentRow-title"><a href=
       );
 
       expect(
-        MetadataService.isRelevantItchMatch(
+        ItchSource.isRelevantItchMatch(
           jamWrongTitle,
           query: 'Velvet Burrow',
           developer: 'Brasswick',
@@ -237,7 +237,7 @@ ${titles.map((t) => '<li class="block-row"><h3 class="contentRow-title"><a href=
         isFalse,
       );
       expect(
-        MetadataService.isRelevantItchMatch(
+        ItchSource.isRelevantItchMatch(
           jamSameTitleWrongDev,
           query: 'Paper Lanterns',
           developer: 'Naughty Road Productions',
@@ -245,7 +245,7 @@ ${titles.map((t) => '<li class="block-row"><h3 class="contentRow-title"><a href=
         isFalse,
       );
       expect(
-        MetadataService.isRelevantItchMatch(
+        ItchSource.isRelevantItchMatch(
           translationMod,
           query: 'Hollowmere',
           developer: 'Quillfen',
@@ -253,7 +253,7 @@ ${titles.map((t) => '<li class="block-row"><h3 class="contentRow-title"><a href=
         isFalse,
       );
       expect(
-        MetadataService.isRelevantItchMatch(
+        ItchSource.isRelevantItchMatch(
           realBurrow,
           query: 'Velvet Burrow',
           developer: 'Brasswick',
@@ -261,7 +261,7 @@ ${titles.map((t) => '<li class="block-row"><h3 class="contentRow-title"><a href=
         isTrue,
       );
 
-      final ranked = MetadataService.rankItchResults(
+      final ranked = ItchSource.rankItchResults(
         [jamWrongTitle, realBurrow],
         query: 'Velvet Burrow',
         developer: 'Brasswick',
@@ -304,7 +304,7 @@ ${titles.map((t) => '<li class="block-row"><h3 class="contentRow-title"><a href=
         developer: '',
         sourceUrl: 'https://quillfen.itch.io/hollowmere',
       );
-      final parsed = MetadataService.parseItchGamePage(seed, html);
+      final parsed = ItchSource.parseItchGamePage(seed, html);
       expect(parsed.title, 'Hollowmere');
       expect(parsed.developer, 'Quillfen');
       expect(parsed.coverUrl, 'https://img.itch.zone/cover/original/full.png');

@@ -268,11 +268,11 @@ class _MetadataFetchModalState extends ConsumerState<MetadataFetchModal> {
       }
 
       final results = await MetadataService.retryOnce(() async => switch (prov) {
-        _Provider.vndb       => await MetadataService.searchVndb(query),
-        _Provider.f95zone    => await MetadataService.searchF95Zone(query, scraping),
-        _Provider.lewdcorner => await MetadataService.searchLewdCorner(query, scraping),
-        _Provider.azc        => await MetadataService.searchAzkosel(query, scraping),
-        _Provider.itchio     => await MetadataService.searchItchio(
+        _Provider.vndb       => await VndbSource.searchVndb(query),
+        _Provider.f95zone    => await ForumSearch.searchF95Zone(query, scraping),
+        _Provider.lewdcorner => await ForumSearch.searchLewdCorner(query, scraping),
+        _Provider.azc        => await ForumSearch.searchAzkosel(query, scraping),
+        _Provider.itchio     => await ItchSource.searchItchio(
             query,
             scraping,
             developer: _knownDeveloper(),
@@ -293,7 +293,7 @@ class _MetadataFetchModalState extends ConsumerState<MetadataFetchModal> {
       // game so unrelated jam results don't pollute itch_url or developer.
       if (results.isNotEmpty && _pickedByProvider[prov] == null) {
         final shouldPick = prov != _Provider.itchio ||
-            MetadataService.isRelevantItchMatch(
+            ItchSource.isRelevantItchMatch(
               results.first,
               query: query,
               developer: _knownDeveloper(),
@@ -337,8 +337,8 @@ class _MetadataFetchModalState extends ConsumerState<MetadataFetchModal> {
       final scraping = ref.read(scrapingServiceProvider);
       try {
         final enriched = r.provider == 'itchio'
-            ? await MetadataService.fetchItchDetails(r, scraping)
-            : await MetadataService.fetchThreadDetails(r, scraping);
+            ? await ItchSource.fetchItchDetails(r, scraping)
+            : await ForumThread.fetchThreadDetails(r, scraping);
         if (!mounted || activeGen != _searchGen) return;
         if (_pickedByProvider[prov] == r) {
           setState(() {
@@ -382,7 +382,7 @@ class _MetadataFetchModalState extends ConsumerState<MetadataFetchModal> {
 
     final currentItch = _pickedByProvider[_Provider.itchio];
     if (currentItch != null &&
-        !MetadataService.isRelevantItchMatch(
+        !ItchSource.isRelevantItchMatch(
           currentItch,
           query: query,
           developer: dev,
@@ -408,14 +408,14 @@ class _MetadataFetchModalState extends ConsumerState<MetadataFetchModal> {
     }
 
     final existing = _resultsByProvider[_Provider.itchio] ?? const [];
-    final hasVerified = existing.any((c) => MetadataService.isRelevantItchMatch(
+    final hasVerified = existing.any((c) => ItchSource.isRelevantItchMatch(
           c,
           query: query,
           developer: dev,
           hintUrls: hints,
         ));
 
-    var combined = MetadataService.rankItchResults(
+    var combined = ItchSource.rankItchResults(
       existing,
       query: query,
       developer: dev,
@@ -423,7 +423,7 @@ class _MetadataFetchModalState extends ConsumerState<MetadataFetchModal> {
     );
 
     if (!hasVerified) {
-      final fromCreator = await MetadataService.discoverItchFromCreator(
+      final fromCreator = await ItchSource.discoverItchFromCreator(
         query,
         scraping,
         developer: dev,
@@ -432,7 +432,7 @@ class _MetadataFetchModalState extends ConsumerState<MetadataFetchModal> {
       );
       if (!mounted || gen != _searchGen) return;
       if (fromCreator.isNotEmpty) {
-        combined = MetadataService.rankItchResults(
+        combined = ItchSource.rankItchResults(
           [...fromCreator, ...combined],
           query: query,
           developer: dev,
@@ -449,7 +449,7 @@ class _MetadataFetchModalState extends ConsumerState<MetadataFetchModal> {
 
     if (_pickedByProvider[_Provider.itchio] == null &&
         combined.isNotEmpty &&
-        MetadataService.isRelevantItchMatch(
+        ItchSource.isRelevantItchMatch(
           combined.first,
           query: query,
           developer: dev,

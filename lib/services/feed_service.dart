@@ -263,7 +263,7 @@ class FeedService {
                   'document.body.innerText');
               items.addAll(parseF95List(raw is String ? raw.trim() : ''));
             } else {
-              items.addAll(await MetadataService.searchForumForFeed(site, q, scraping));
+              items.addAll(await ForumSearch.searchForumForFeed(site, q, scraping));
             }
           } catch (e) {
             debugPrint('Feed search on $site failed: $e');

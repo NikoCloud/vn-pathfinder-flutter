@@ -19,7 +19,7 @@ final threadProvider = FutureProvider.family<ThreadInfo?, String>((ref, url) asy
   final sessions = ref.read(scrapingSessionProvider.notifier);
   sessions.update((n) => n + 1);
   try {
-    final found = await MetadataService.fetchThread(url, ref.read(scrapingServiceProvider));
+    final found = await ForumThread.fetchThread(url, ref.read(scrapingServiceProvider));
     if (found == null) return null;
     final info = ThreadInfo(found.$1, found.$2);
     // Update alerts use what the thread says too, so a game just opened or

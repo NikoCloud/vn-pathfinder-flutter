@@ -471,7 +471,7 @@ A second bug caused all F95Zone/LewdCorner page loads to wait the full 10-second
 - "Azkosel's" filter pill in the feed toolbar, purple source badge on cards
 
 ### Azkosel's Corner as a metadata provider (`1c3e726`, `76b327d`)
-- Fifth tab in Fetch Metadata. `MetadataService.searchAzkosel()` searches nodes 13 + 32 in one
+- Fifth tab in Fetch Metadata. `ForumSearch.searchAzkosel()` searches nodes 13 + 32 in one
   XenForo query; results show as one list
 - Thread enrichment (developer, synopsis, images, tags) reuses `fetchThreadDetails()`
 - `azc_url` saved to `.vnpf/metadata.json` on apply
@@ -776,7 +776,7 @@ The app was rebuilt around the Midnight Edition design. Older sections above des
 - `feed_cache.json` has a `format`. When it's older than `_cacheFormat`, the next launch refreshes straight away, and `SavedFeed.read` drops the rows that format can't be trusted for. A site that fails keeps its rows.
 - `lib/providers/feed_view_provider.dart`: `FeedMatcher` (thread ID, then title), `buildFeedRows`, `shelfRows`, `matchesFeedFilter`, `pickSpotlight`. Only a thread match can claim a newer version, because titles collide.
 - `lib/providers/feed_images_provider.dart`: covers are cached in `%APPDATA%\VN Pathfinder\feed_images`, one request at a time per host, nothing under Lockdown. Login-only images go through the hidden WebView, held for 30 seconds between images.
-- `lib/services/thread_parser.dart`: download links and changelog out of a thread's first post. `MetadataService.fetchThread` returns both that and the usual details. `threadProvider` reads a thread once per run.
+- `lib/services/thread_parser.dart`: download links and changelog out of a thread's first post. `ForumThread.fetchThread` returns both that and the usual details. `threadProvider` reads a thread once per run.
 - `lib/models/version_path.dart` and `widgets/game/version_path_view.dart`: the route on the game page.
 - `lib/widgets/game/game_page.dart`: `GamePage` is the full-window page, `GameView` is shared with the Library's Details view.
 

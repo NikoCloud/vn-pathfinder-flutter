@@ -68,7 +68,7 @@ Translated by Seafoam: <a href="https://subscribestar.adult/seafoam">SubscribeSt
 </div></article></div></article>
 </body></html>''';
       final seed = _result('f95zone', '(seed)', '');
-      final r = await MetadataService.fetchThreadDetails(seed, _FakeScraping(html));
+      final r = await ForumThread.fetchThreadDetails(seed, _FakeScraping(html));
 
       expect(r.supportLinks, ['https://www.patreon.com/tidewatergames']);
       final rows = linkRowsFor('F95Zone', r.foundLinks);
