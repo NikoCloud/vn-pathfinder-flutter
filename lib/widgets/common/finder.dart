@@ -72,7 +72,7 @@ class _FinderBoxState extends ConsumerState<_FinderBox> {
 
   @override
   Widget build(BuildContext context) {
-    final groups = ref.watch(libraryProvider).groups;
+    final groups = ref.watch(libraryProvider.select((s) => s.groups));
     final items = ref.watch(feedProvider).items;
     final updates = ref.watch(availableUpdatesProvider);
     final hits = findGames(_query, groups, items);

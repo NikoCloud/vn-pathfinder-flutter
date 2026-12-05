@@ -55,7 +55,7 @@ class GamePage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final groups = ref.watch(libraryProvider).groups;
+    final groups = ref.watch(libraryProvider.select((s) => s.groups));
     final group = target.baseKey == null ? null : groups.where((g) => g.baseKey == target.baseKey).firstOrNull;
     final prev = target.previous;
     final prevGroup = prev?.baseKey == null ? null : groups.where((g) => g.baseKey == prev!.baseKey).firstOrNull;

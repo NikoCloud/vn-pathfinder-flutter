@@ -51,7 +51,7 @@ class DownloadJobRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final downloads = ref.read(downloadsProvider.notifier);
     final key = feedTitleKey(job.title);
-    final game = ref.watch(libraryProvider).groups.where((g) {
+    final game = ref.watch(libraryProvider.select((s) => s.groups)).where((g) {
       return g.versions.isNotEmpty && (g.baseKey == job.baseKey || feedTitleKey(g.effectiveTitle) == key);
     }).firstOrNull;
 

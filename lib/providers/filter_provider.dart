@@ -402,7 +402,7 @@ DateTime _folderMtime(GameGroup g) {
 /// each installed game version's .vnpf/metadata.json.
 final allTagsProvider = Provider<List<String>>((ref) {
   final ud = ref.watch(userDataProvider);
-  final groups = ref.watch(libraryProvider).groups;
+  final groups = ref.watch(libraryProvider.select((s) => s.groups));
   final all = <String>{};
   // 1.0 user-assigned tags stored in UserData
   for (final tags in ud.tags.values) {

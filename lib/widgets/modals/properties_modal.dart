@@ -44,8 +44,8 @@ class _PropertiesModalState extends ConsumerState<PropertiesModal> {
   @override
   Widget build(BuildContext context) {
     // Always read freshest group from provider
-    final libState = ref.watch(libraryProvider);
-    final group = libState.groups.firstWhere(
+    final groups = ref.watch(libraryProvider.select((s) => s.groups));
+    final group = groups.firstWhere(
       (g) => g.baseKey == widget.group.baseKey,
       orElse: () => widget.group,
     );
