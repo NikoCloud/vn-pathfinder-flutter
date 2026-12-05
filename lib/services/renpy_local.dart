@@ -455,21 +455,10 @@ class Unpickler {
 
 // ── Compiled scripts ─────────────────────────────────────────────────────────
 
-/// A compiled script (.rpyc) unpickled: the statements Ren'Py saved. Ren'Py
-/// 6, 7 and 8 all pickle the same statement classes (renpy.ast.Define and so
-/// on); what changed between versions is how strings and objects are
-/// pickled, which [Unpickler] reads either way.
-Object? rpycTree(Uint8List bytes) {
-  final raw = _rpycData(bytes);
-  if (raw == null) return null;
-  try {
-    return Unpickler(raw).load();
-  } catch (_) {
-    return null;
-  }
-}
-
-/// The decompressed first slot of a compiled script.
+/// The decompressed first slot of a compiled script (.rpyc): the statements
+/// Ren'Py saved, pickled. Ren'Py 6, 7 and 8 all pickle the same statement
+/// classes (renpy.ast.Define and so on); what changed between versions is how
+/// strings and objects are pickled, which [Unpickler] reads either way.
 Uint8List? _rpycData(Uint8List bytes) {
   try {
     if (bytes.length < 10) return null;

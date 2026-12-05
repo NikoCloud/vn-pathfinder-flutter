@@ -525,7 +525,7 @@ the real parsers against saved live pages (guest and logged-in). See KYUN entrie
   session — Chromium kept running. It now reads the service/notifier in `initState`.
 - **WebView image fetch never worked:** `executeScript` returns an async script's promise, not its
   result. `_fetchImageBytes` now stores the result in `window.__vnpFetch[slot]` and polls;
-  `evalOnOrigin` reuses the loaded page instead of navigating for every image.
+  `holdOnOrigin` reuses the loaded page instead of navigating for every image.
 - **New art after Apply:** files reuse their names and Flutter caches decoded images by path, so
   Apply clears `imageCache` and bumps `imageEpochProvider`, which the detail pane, sidebar
   thumbnail and grid cover key on.

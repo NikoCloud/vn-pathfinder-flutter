@@ -47,7 +47,7 @@ class ScrapingService {
   WebviewController _controller = WebviewController();
   bool _isInitialized = false;
   bool _isInitializing = false;
-  /// Origin of the page the WebView last finished loading (for [evalOnOrigin]).
+  /// Origin of the page the WebView last finished loading (for [holdOnOrigin]).
   String? _loadedOrigin;
   Completer<void> _initCompleter = Completer<void>();
 
@@ -128,16 +128,6 @@ class ScrapingService {
   Future<dynamic> evalOnPage(String url, String script) async {
     final completer = Completer<dynamic>();
     _queue.add(_ScrapingRequest(url, completer, script: script));
-    _processQueue();
-    return completer.future;
-  }
-
-  /// Like [evalOnPage], but when the WebView is already showing a page from
-  /// [url]'s origin, runs [script] there without navigating again. For
-  /// same-origin fetches that only need the session cookies (image downloads).
-  Future<dynamic> evalOnOrigin(String url, String script) async {
-    final completer = Completer<dynamic>();
-    _queue.add(_ScrapingRequest(url, completer, script: script, reuseOrigin: true));
     _processQueue();
     return completer.future;
   }
