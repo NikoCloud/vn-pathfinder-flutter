@@ -14,84 +14,10 @@ import 'package:archive/archive.dart';
 import 'package:archive/archive_io.dart';
 import 'extraction_service.dart';
 import 'game_detect.dart';
+import 'folder_names.dart';
+export 'folder_names.dart';
 
 // Ported from 1.0 Python logic.
-
-// ── Name Parsing ──────────────────────────────────────────────────────────────
-
-const _platformSuffixes = {
-  'pc', 'win', 'windows', 'linux', 'mac',
-  'standard', 'free', 'cracked', 'official',
-  'ultra', 'compressed', 'public', 'release', 'market',
-};
-
-// Matches version suffixes in folder names. Chapter/Episode keep a number that
-// follows a separator ("Chapter-1") without swallowing a platform tag after it
-// ("Episode-10-pc" → "Episode-10"). A space also separates a version, but only
-// a dotted one ("New in City 0.3.3", "BBUltimate v0.11") so titles like
-// "Persona 4" or "Cyberpunk 2077" keep their numbers.
-final _versionRe = RegExp(
-  r'(?:[-_]|\s(?=(?:v?\.?|a\.)\d+\.\d))'
-  r'(v\.?\d[\w.]*|a\.\d[\w.]*|\d+\.\d[\w.]*|\d{3,}|Demo|DEMO|demo'
-  r'|Chapter[-_]?\d[\w.]*|Chapter\w*|Day\d+[\w_]*|Act\.[\w.]+|Final|FINAL'
-  r'|VER_[\w.]+|Vers\.[\w.]+|Episode[-_]?\d[\w.]*|Episode\w*)'
-  r'(?:[-_\s].+)?$',
-  caseSensitive: false,
-);
-
-List<String> _stripPlatform(List<String> tokens) {
-  while (tokens.isNotEmpty &&
-      _platformSuffixes.contains(tokens.last.toLowerCase())) {
-    tokens.removeLast();
-  }
-  return tokens;
-}
-
-String _camelSplit(String s) {
-  s = s.replaceAll(RegExp(r'[-_]+'), ' ');
-  s = s.replaceAllMapped(RegExp(r'([a-z])([A-Z])'), (m) => '${m[1]} ${m[2]}');
-  // A capital that starts a new word after another capital:
-  // "AFamily" → "A Family", "HTMLGame" → "HTML Game".
-  s = s.replaceAllMapped(RegExp(r'([A-Z])([A-Z][a-z])'), (m) => '${m[1]} ${m[2]}');
-  return s.replaceAll(RegExp(r' {2,}'), ' ').trim();
-}
-
-/// Returns (baseKey, versionStr, displayName)
-(String, String, String) parseFolderName(String name) {
-  final (tokens, versionStr) = _folderNameParts(name);
-  final baseForDisplay = tokens.join(' ');
-  final displayName = _camelSplit(baseForDisplay);
-  final baseKey = _titleKey(tokens);
-  return (baseKey, versionStr, displayName.isNotEmpty ? displayName : name);
-}
-
-/// Title tokens (platform tags stripped) and version string of a folder or
-/// archive name — the raw parts behind [parseFolderName].
-(List<String>, String) _folderNameParts(String name) {
-  // Strip leading bracket groups like "[Completed]"
-  final nameClean = name.replaceAll(RegExp(r'^\[[^\]]+\]\s*'), '');
-  final m = _versionRe.firstMatch(nameClean);
-  var versionStr = '';
-  var baseRaw = nameClean;
-  if (m != null) {
-    versionStr = m.group(1) ?? '';
-    baseRaw = nameClean.substring(0, m.start);
-  }
-  // "_" is a word character, so "v0.4.8_Win" arrives with its platform tag
-  // attached ("-Win" is split off by the regex) — drop trailing platform/junk
-  // words the same way the title does.
-  if (versionStr.contains('_')) {
-    final parts = _stripPlatform(versionStr.split('_'));
-    if (parts.isNotEmpty) versionStr = parts.join('_');
-  }
-  var tokens = baseRaw.split(RegExp(r'[-_\s]+')).where((t) => t.isNotEmpty).toList();
-  tokens = _stripPlatform(tokens);
-  if (versionStr.isEmpty) tokens = _stripPlatform(tokens);
-  return (tokens, versionStr);
-}
-
-String _titleKey(List<String> tokens) =>
-    tokens.join(' ').replaceAll(RegExp(r'[-_\s]+'), '').toLowerCase();
 
 /// Inner archive folders that say nothing about the game.
 const _genericFolderNames = {
@@ -146,17 +72,17 @@ String planExtractFolderName({
   String? innerFolder,
   Set<String> libraryKeys = const {},
 }) {
-  final fromArchive = _folderNameParts(archiveStem);
+  final fromArchive = folderNameParts(archiveStem);
   final innerUseful = innerFolder != null &&
-      !_genericFolderNames.contains(_titleKey([innerFolder]));
-  final fromInner = innerUseful ? _folderNameParts(innerFolder) : null;
+      !_genericFolderNames.contains(titleKey([innerFolder]));
+  final fromInner = innerUseful ? folderNameParts(innerFolder) : null;
 
   // Title
   var title = fromArchive.$1;
   if (fromInner != null && fromInner.$1.isNotEmpty) {
-    final innerKnown = libraryKeys.contains(_titleKey(fromInner.$1));
-    final archiveKnown = libraryKeys.contains(_titleKey(fromArchive.$1));
-    int words(List<String> t) => _camelSplit(t.join(' ')).split(' ').length;
+    final innerKnown = libraryKeys.contains(titleKey(fromInner.$1));
+    final archiveKnown = libraryKeys.contains(titleKey(fromArchive.$1));
+    int words(List<String> t) => camelSplit(t.join(' ')).split(' ').length;
     if (fromArchive.$1.isEmpty || (innerKnown && !archiveKnown)) {
       title = fromInner.$1;
     } else if (!archiveKnown || innerKnown) {
@@ -184,7 +110,7 @@ String planExtractFolderName({
       .replaceAll(RegExp(r'[. ]+$'), '');
   // Only use the plan if it reads back as the title + version we picked.
   final (key, parsedVersion, _) = parseFolderName(name);
-  if (name.isEmpty || key != _titleKey(title) || parsedVersion != version) {
+  if (name.isEmpty || key != titleKey(title) || parsedVersion != version) {
     return innerUseful ? innerFolder : archiveStem;
   }
   return name;

@@ -7,7 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import '../models/version_stats.dart';
-import 'scanner_service.dart' show parseFolderName;
+import 'folder_names.dart' show parseFolderName;
 
 /// Local fetch for Ren'Py (#25): a game's name, version and menu art read
 /// from its own files, with nothing sent anywhere. Scripts are read the way
@@ -17,6 +17,10 @@ import 'scanner_service.dart' show parseFolderName;
 /// a developer's own header or encryption just yields less.
 class LocalGameInfo {
   final String? title;
+
+  /// The name exactly as the game's files give it, before [title] drops a
+  /// version from its end.
+  final String? rawTitle;
   final String? version;
 
   /// The main menu background, the best cover a game ships with.
@@ -24,7 +28,7 @@ class LocalGameInfo {
   final String coverExt;
   final Uint8List? icon;
 
-  const LocalGameInfo({this.title, this.version, this.cover, this.coverExt = '.png', this.icon});
+  const LocalGameInfo({this.title, this.rawTitle, this.version, this.cover, this.coverExt = '.png', this.icon});
 
   bool get isEmpty => title == null && version == null && cover == null && icon == null;
 }
@@ -1223,6 +1227,7 @@ LocalGameInfo localFetch(Directory gameFolder, {void Function(String)? trace}) {
 
   final name = title();
   return LocalGameInfo(
+    rawTitle: name,
     title: name == null
         ? null
         : titleWithoutVersion(name, [version, parseFolderName(p.basename(gameFolder.path)).$2]),
