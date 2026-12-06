@@ -56,6 +56,13 @@ class CrashLog {
     }
 
     final previousFlutterError = FlutterError.onError;
+    final previousPlatformError = PlatformDispatcher.instance.onError;
+    final previousPrint = debugPrint;
+    _restore = () {
+      FlutterError.onError = previousFlutterError;
+      PlatformDispatcher.instance.onError = previousPlatformError;
+      debugPrint = previousPrint;
+    };
     FlutterError.onError = (details) {
       write('ERROR ${details.exceptionAsString()}\n${details.stack ?? ''}');
       (previousFlutterError ?? FlutterError.presentError)(details);
@@ -64,7 +71,6 @@ class CrashLog {
       write('ERROR $error\n$stack');
       return true;
     };
-    final previousPrint = debugPrint;
     debugPrint = (String? message, {int? wrapWidth}) {
       previousPrint(message, wrapWidth: wrapWidth);
       if (message != null) write(message);
@@ -72,8 +78,15 @@ class CrashLog {
     return report;
   }
 
+  /// Puts back the error handlers and debugPrint that [start] replaced.
+  static void Function()? _restore;
+
+  /// Ends the log and gives back the handlers [start] took, so a test that
+  /// started it leaves nothing hooked behind it.
   @visibleForTesting
   static Future<void> stopForTesting() async {
+    _restore?.call();
+    _restore = null;
     await _rotation;
     _rotation = null;
     final sink = _sink;
