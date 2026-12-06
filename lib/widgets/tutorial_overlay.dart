@@ -56,7 +56,10 @@ const tutorialSteps = <TutorialStep>[
     title: 'Fetch Metadata and Merge',
     body: 'Right-click a game for Fetch Metadata, which finds its cover, description and tags. Nothing goes online '
         'while Lockdown is on. If one game shows as two, right-click either one and choose Merge into Another Game '
-        'to join their versions.',
+        'to join their versions.\n\n'
+        "What you set by hand, what a fetch finds online and what's read from the game's own files are kept apart. "
+        "The View in the Library's ⋯ menu turns each on or off and drags them into the order that wins, so you "
+        'can see exactly where a detail came from.',
   ),
   (
     tab: AppTab.archive,
@@ -99,7 +102,7 @@ const tutorialSteps = <TutorialStep>[
     title: 'Remote play',
     body: 'Play on your phone while the game runs on this PC, in the phone\'s browser with nothing to install. Turn '
         'it on in Settings, then open the Remote play tab there to pair your phone with its QR code. It works on '
-        'your home network, and anywhere with Tailscale.',
+        'your home network, anywhere with Tailscale, and away from home through your router if it allows it.',
   ),
   (
     tab: AppTab.home,

@@ -69,7 +69,10 @@ const currentWhatsNew = WhatsNew(
     WhatsNewItem(Icons.keyboard_outlined, 'Keyboard navigation',
         'Tab and the arrow keys move around everywhere, Enter chooses, and the Menu key opens '
             'right-click menus.'),
-    WhatsNewItem(Icons.layers_outlined, 'Games in chapters',
+    WhatsNewItem(Icons.layers_outlined, 'Choose what your library shows',
+        "Your own edits, what an online fetch found and what a game's files say are kept apart. "
+            "The View in the Library's ⋯ menu turns each on or off and sets which one wins."),
+    WhatsNewItem(Icons.view_agenda_outlined, 'Games in chapters',
         'A game that ships each chapter as its own game can be split into one card per chapter.'),
     WhatsNewItem(Icons.download_done_outlined, 'Downloads that work',
         'File hosts like Datanodes, Viking File and MegaUp work now: their ads open in hidden '
