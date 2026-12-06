@@ -4,6 +4,7 @@ import '../models/game_group.dart';
 import '../models/game_status.dart';
 import '../models/game_version.dart';
 import 'release_history.dart';
+import 'scraping_service.dart';
 
 /// One game from F95Zone's title search. [rating] is out of 5; 0 means none.
 typedef F95Row = ({int id, String title, String version, double rating, String creator});
@@ -149,16 +150,26 @@ class UpdateCheckService {
     return due..sort((a, b) => (lookups[a] ?? never).compareTo(lookups[b] ?? never));
   }
 
-  /// F95Zone's Latest Updates search — the endpoint the feed uses.
-  static Future<List<F95Row>> searchF95(String query) async {
-    final resp = await http
-        .get(
-            Uri.parse('https://f95zone.to/sam/latest_alpha/latest_data.php'
-                '?cmd=list&cat=games&page=1&sort=date&rows=30&search=${Uri.encodeQueryComponent(query)}'),
-            headers: {'User-Agent': _ua})
-        .timeout(const Duration(seconds: 20));
-    if (resp.statusCode != 200) throw Exception('F95Zone search failed (HTTP ${resp.statusCode})');
-    final json = jsonDecode(resp.body);
+  /// F95Zone's Latest Updates search — the endpoint the feed uses, read the
+  /// same way: through the app's browser. Since late November 2026 F95Zone
+  /// refuses this address to plain requests (HTTP 403).
+  static Future<List<F95Row>> searchF95(String query, ScrapingService scraping) async {
+    final raw = await scraping.evalOnPage(
+        'https://f95zone.to/sam/latest_alpha/latest_data.php'
+        '?cmd=list&cat=games&page=1&sort=date&rows=30&search=${Uri.encodeQueryComponent(query)}',
+        'document.body.innerText');
+    return parseF95Rows(raw is String ? raw.trim() : '');
+  }
+
+  /// The games in a Latest Updates search answer. Anything that isn't its
+  /// data (an error or a check page) throws, so it isn't taken for "none".
+  static List<F95Row> parseF95Rows(String body) {
+    final Object? json;
+    try {
+      json = jsonDecode(body);
+    } on FormatException {
+      throw Exception("F95Zone search didn't answer with its data");
+    }
     final msg = json is Map ? json['msg'] : null;
     final rows = msg is Map ? msg['data'] : null;
     if (rows is! List) return const [];
@@ -178,13 +189,13 @@ class UpdateCheckService {
   /// The one F95Zone thread whose title is [title] (ignoring case and
   /// punctuation). Null when none — or several — match: a wrong link is worse
   /// than none (two different games are both called "Guilty Pleasure").
-  static Future<F95Row?> findF95Thread(String title) async {
+  static Future<F95Row?> findF95Thread(String title, ScrapingService scraping) async {
     final wanted = looseTitle(title);
     if (wanted.length < 3) return null;
     final queries = searchQueries(title);
     for (var i = 0; i < queries.length; i++) {
       if (i > 0) await Future.delayed(const Duration(seconds: 1));
-      final exact = (await searchF95(queries[i])).where((r) => looseTitle(r.title) == wanted).toList();
+      final exact = (await searchF95(queries[i], scraping)).where((r) => looseTitle(r.title) == wanted).toList();
       if (exact.length == 1) return exact.single;
       if (exact.length > 1) return null;
     }

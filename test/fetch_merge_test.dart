@@ -12,6 +12,10 @@ class _FakeScraping extends ScrapingService {
 
   @override
   Future<String> getString(String url) async => html;
+
+  // The F95Zone rating lookup reads through the browser; no data here.
+  @override
+  Future<dynamic> evalOnPage(String url, String script) async => '';
 }
 
 MetadataResult _result(String provider, String title, String developer, {List<String> tags = const []}) =>

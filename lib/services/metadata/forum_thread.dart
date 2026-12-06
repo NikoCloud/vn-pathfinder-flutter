@@ -14,7 +14,7 @@ abstract final class ForumThread {
       if (html.isEmpty) return result;
       final parsed = _parseThreadPage(result, html);
       if (parsed.provider == 'lewdcorner') await _addGuestPreviews(parsed);
-      if (parsed.sourceUrl.contains('f95zone.to')) return _withF95Rating(parsed);
+      if (parsed.sourceUrl.contains('f95zone.to')) return _withF95Rating(parsed, scrapingService);
       return parsed;
     } catch (e) {
       debugPrint('Thread detail fetch failed: $e');
@@ -36,12 +36,12 @@ abstract final class ForumThread {
   }
 
   /// F95Zone's thread pages don't show a rating, but its title search does.
-  static Future<MetadataResult> _withF95Rating(MetadataResult r) async {
+  static Future<MetadataResult> _withF95Rating(MetadataResult r, ScrapingService scraping) async {
     final id = UpdateCheckService.threadId(r.sourceUrl);
     final queries = UpdateCheckService.searchQueries(r.title);
     if (id == null || queries.isEmpty) return r;
     try {
-      for (final row in await UpdateCheckService.searchF95(queries.first)) {
+      for (final row in await UpdateCheckService.searchF95(queries.first, scraping)) {
         if (row.id == id && row.rating > 0) return r._copy(rating: row.rating);
       }
     } catch (e) {

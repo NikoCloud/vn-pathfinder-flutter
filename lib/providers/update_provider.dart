@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/game_group.dart';
+import '../services/scraping_service.dart';
 import '../services/update_check_service.dart';
 import 'feed_provider.dart';
 import 'release_history_provider.dart';
@@ -225,7 +226,7 @@ class UpdateCheckNotifier extends StateNotifier<UpdateCheckState> {
       if (!mounted || !_allowed) return;
       final F95Row? thread;
       try {
-        thread = await UpdateCheckService.findF95Thread(g.effectiveTitle);
+        thread = await UpdateCheckService.findF95Thread(g.effectiveTitle, _ref.read(scrapingServiceProvider));
       } catch (e) {
         // The rest stay pending. Version checks don't need this search.
         debugPrint('Game update check: title lookups stopped: $e');
