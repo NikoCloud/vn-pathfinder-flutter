@@ -86,13 +86,13 @@ class LocalFillNotifier extends StateNotifier<LocalFillRun> {
     // The last run, so its changes can still be undone after a restart.
     final last = lastRun(localFillRoot);
     if (last != null) state = LocalFillRun(changes: last.$2, runDir: last.$1, done: last.$2.length, total: last.$2.length);
-    // A scheduled run starts a minute after the game's window is up, one game
-    // at a time so it stays out of the game's way.
+    // A scheduled run starts a minute after the game's window is up, past its
+    // loading. Ren'Py games are lighter than the app, so it runs at full pace.
     ref.listen(playTrackerProvider.select((s) => s.phase == GamePhase.running), (was, now) {
       if (now && was != true && state.scheduled) {
         _wait?.cancel();
         _wait = Timer(localFillAfterLaunch, () {
-          if (mounted && state.scheduled) start(atOnce: 1);
+          if (mounted && state.scheduled) start();
         });
       }
     });

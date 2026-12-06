@@ -93,7 +93,7 @@ class _LocalFillDialogState extends ConsumerState<_LocalFillDialog> {
                 Row(children: [
                   Expanded(
                     child: Text(
-                      'Waiting for your next game: it starts a minute after the game opens, one game at a time.',
+                      'Waiting for your next game: it starts a minute after the game opens.',
                       style: AppText.ui(fontSize: 12, color: AppColors.accent),
                     ),
                   ),
