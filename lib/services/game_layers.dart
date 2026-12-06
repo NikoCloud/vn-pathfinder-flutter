@@ -84,10 +84,6 @@ const coverFromKey = '_cover_from';
 const _coverSrcKey = '_cover_src';
 const _coverLayerKey = '_cover_layer';
 
-/// [meta] without the notes the shown file keeps about where its cover came
-/// from, for a writer that started from the shown file.
-Map<String, dynamic> withoutShownNotes(Map<String, dynamic> meta) =>
-    Map.of(meta)..remove(coverFromKey)..remove(_coverSrcKey)..remove(_coverLayerKey);
 
 Directory vnpfOf(Directory game) => Directory(p.join(game.path, _vnpf));
 Directory layerDir(Directory game, String layer) => Directory(p.join(game.path, _vnpf, 'layers', layer));
@@ -142,7 +138,8 @@ void ensureLayers(Directory game) {
   if (!vnpf.existsSync()) return;
   final meta = _readJson(File(p.join(vnpf.path, _meta)))
     ..remove(coverFromKey)
-    ..remove(_coverSrcKey);
+    ..remove(_coverSrcKey)
+    ..remove(_coverLayerKey);
   final layer = layerForOldData(meta);
   final settings = {for (final k in ['launch_arguments', 'exe_override']) if (meta.containsKey(k)) k: meta.remove(k)};
   if (meta.isNotEmpty) _writeJson(File(p.join(layerDir(game, layer).path, _meta)), meta);
@@ -173,7 +170,7 @@ Map<String, dynamic> loadLayer(Directory game, String layer) {
 /// Saves one layer's data and rebuilds what's shown.
 void saveLayer(Directory game, String layer, Map<String, dynamic> meta, {LayerView? view}) {
   ensureLayers(game);
-  _writeJson(File(p.join(layerDir(game, layer).path, _meta)), Map.of(meta)..remove(coverFromKey)..remove(_coverSrcKey));
+  _writeJson(File(p.join(layerDir(game, layer).path, _meta)), Map.of(meta)..remove(coverFromKey)..remove(_coverSrcKey)..remove(_coverLayerKey));
   if (!hasLayers(game)) {
     File(p.join(vnpfOf(game).path, 'layers', _marker)).writeAsStringSync('${DateTime.now().toIso8601String()} new\n');
   }
@@ -244,14 +241,14 @@ void showLayers(Directory game, LayerView view) {
   final shownCover = _coverIn(vnpf);
   final old = _readJson(File(p.join(vnpf.path, _meta)));
   final want = source == null ? null : '$from:${_fingerprint(source)}';
-  if (want != old['_cover_layer'] || (source == null) != (shownCover == null)) {
+  if (want != old[_coverLayerKey] || (source == null) != (shownCover == null)) {
     shownCover?.deleteSync();
     if (source != null) source.copySync(p.join(vnpf.path, p.basename(source.path)));
   }
   final now = _coverIn(vnpf);
   if (from != null) merged[coverFromKey] = from;
   if (now != null) merged[_coverSrcKey] = _fingerprint(now);
-  if (want != null) merged['_cover_layer'] = want;
+  if (want != null) merged[_coverLayerKey] = want;
 
   // The icon: the first shown layer's.
   final icon = File(p.join(vnpf.path, 'icon.png'));

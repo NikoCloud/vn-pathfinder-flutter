@@ -138,18 +138,6 @@ class UpdateCheckService {
     return looseTitle(a.effectiveTitle) == looseTitle(b.effectiveTitle);
   }
 
-  /// Threads due a rating lookup: not looked up within [maxAge], longest wait
-  /// first.
-  static List<int> ratingsDue(
-      Iterable<int> threads, Map<int, DateTime> lookups, DateTime now, Duration maxAge) {
-    final never = DateTime.fromMillisecondsSinceEpoch(0);
-    final due = threads.where((id) {
-      final last = lookups[id];
-      return last == null || now.difference(last) >= maxAge;
-    }).toList();
-    return due..sort((a, b) => (lookups[a] ?? never).compareTo(lookups[b] ?? never));
-  }
-
   /// F95Zone's Latest Updates search — the endpoint the feed uses, read the
   /// same way: through the app's browser. Since late November 2026 F95Zone
   /// refuses this address to plain requests (HTTP 403).

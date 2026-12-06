@@ -30,8 +30,6 @@ class LocalFillRun {
   final int done;
   final int total;
 
-  /// Games skipped because they were fetched online.
-  final int skipped;
 
   /// Games that took too long to read, left to look up by hand.
   final List<String> timedOut;
@@ -44,7 +42,6 @@ class LocalFillRun {
     this.scheduled = false,
     this.done = 0,
     this.total = 0,
-    this.skipped = 0,
     this.timedOut = const [],
     this.replace = false,
     this.changes = const [],
@@ -56,7 +53,6 @@ class LocalFillRun {
     bool? stopping,
     bool? scheduled,
     int? done,
-    int? skipped,
     List<String>? timedOut,
     List<FillChange>? changes,
   }) =>
@@ -66,7 +62,6 @@ class LocalFillRun {
         scheduled: scheduled ?? this.scheduled,
         done: done ?? this.done,
         total: total,
-        skipped: skipped ?? this.skipped,
         timedOut: timedOut ?? this.timedOut,
         replace: replace,
         changes: changes ?? this.changes,

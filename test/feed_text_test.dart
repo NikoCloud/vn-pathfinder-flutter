@@ -245,31 +245,6 @@ void main() {
     });
   });
 
-  group('ratingsDue', () {
-    final now = DateTime(2026, 10, 30);
-    const week = Duration(days: 7);
-
-    test('skips threads looked up recently, and puts the longest wait first', () {
-      expect(
-        UpdateCheckService.ratingsDue(
-          [1, 2, 3, 4],
-          {
-            1: now.subtract(const Duration(days: 1)),
-            2: now.subtract(const Duration(days: 8)),
-            3: now.subtract(const Duration(days: 30)),
-          },
-          now,
-          week,
-        ),
-        [4, 3, 2],
-      );
-    });
-
-    test('nothing is due when everything is recent', () {
-      expect(UpdateCheckService.ratingsDue([1], {1: now}, now, week), isEmpty);
-    });
-  });
-
   group('extractFeedVersion', () {
     test('reads a LewdCorner HTML body', () {
       expect(extractFeedVersion(item('lewdcorner', lewdCornerBody)), 'Chapter 1 & 2 v0.13A');
