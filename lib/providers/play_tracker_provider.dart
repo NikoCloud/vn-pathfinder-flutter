@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
@@ -162,6 +163,7 @@ class PlayTrackerNotifier extends StateNotifier<PlayTrackerState> {
       _folder = version.folderPath.path;
       _sawWindow = false;
       state = PlayTrackerState(runningBaseKey: baseKey);
+      debugPrint('Game launched: $baseKey');
       // Often at first, to see a stub's game before the stub is gone (#72);
       // every 2 seconds once it's settled.
       _poll = Timer.periodic(const Duration(milliseconds: 500), (_) {
@@ -215,6 +217,7 @@ class PlayTrackerNotifier extends StateNotifier<PlayTrackerState> {
       );
       _dialog = shown.dialogHandle;
     } else if (shown.window) {
+      if (state.phase != GamePhase.running) debugPrint('Game window up: ${state.runningBaseKey} after $seconds s');
       state = state.copyWith(elapsedSeconds: seconds, phase: GamePhase.running);
     } else if (!_sawWindow && now.difference(_launchedAt) >= noWindowAfter) {
       state = state.copyWith(elapsedSeconds: seconds, phase: GamePhase.noWindow);
@@ -243,6 +246,7 @@ class PlayTrackerNotifier extends StateNotifier<PlayTrackerState> {
     _poll = null;
     final key = state.runningBaseKey;
     final seconds = state.elapsedSeconds;
+    debugPrint('Game closed: $key after $seconds s');
     _pids = {};
     _seen.clear();
     _born.clear();

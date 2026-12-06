@@ -1,7 +1,11 @@
 import 'dart:async';
 import 'dart:isolate';
 
+import 'dart:ui' show FrameTiming;
+
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/painting.dart';
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
@@ -67,6 +71,74 @@ class LocalFillRun {
         changes: changes ?? this.changes,
         runDir: runDir,
       );
+}
+
+/// Writes a run to the app's log, to see afterwards how it went: each game's
+/// time and result, and every 30 seconds how smooth the app stayed (frames
+/// drawn, slow frames, and how late the app's own timers ran, which shows
+/// a busy app even when nothing is being drawn), and whether a game was
+/// being played.
+class _RunWatch {
+  final String? Function() playing;
+  _RunWatch(this.playing);
+
+  final _clock = Stopwatch();
+  Timer? _beat, _window;
+  DateTime? _expected;
+  var _frames = <int>[];
+  var _lateMax = 0, _lateOver100 = 0, _games = 0;
+  var _gameMsTotal = 0;
+
+  void _onTimings(List<FrameTiming> t) {
+    for (final f in t) {
+      _frames.add(f.totalSpan.inMilliseconds);
+    }
+  }
+
+  void start(String what) {
+    _clock.start();
+    debugPrint('$what${playing() != null ? ' (while playing ${playing()})' : ''}');
+    SchedulerBinding.instance.addTimingsCallback(_onTimings);
+    // A beat every 100 ms; how late it fires is how long the app was busy.
+    _expected = DateTime.now().add(const Duration(milliseconds: 100));
+    _beat = Timer.periodic(const Duration(milliseconds: 100), (_) {
+      final now = DateTime.now();
+      final late = now.difference(_expected!).inMilliseconds;
+      if (late > _lateMax) _lateMax = late;
+      if (late > 100) _lateOver100++;
+      _expected = now.add(const Duration(milliseconds: 100));
+    });
+    _window = Timer.periodic(const Duration(seconds: 30), (_) => _report());
+  }
+
+  void game(String name, int ms, String result) {
+    _games++;
+    _gameMsTotal += ms;
+    debugPrint('Fill-in: ${(_clock.elapsedMilliseconds / 1000).toStringAsFixed(1)} s · $ms ms · $name · $result');
+  }
+
+  void _report() {
+    final f = _frames..sort();
+    int pct(double q) => f.isEmpty ? 0 : f[((f.length - 1) * q).round()];
+    debugPrint('Fill-in smoothness at ${(_clock.elapsedMilliseconds / 1000).round()} s: '
+        '$_games games read (avg ${_games == 0 ? 0 : _gameMsTotal ~/ _games} ms); '
+        'frames ${f.length}, median ${pct(.5)} ms, 95% ${pct(.95)} ms, worst ${pct(1)} ms, over 33 ms ${f.where((x) => x > 33).length}; '
+        'timers up to $_lateMax ms late, $_lateOver100 times over 100 ms'
+        '${playing() != null ? '; playing ${playing()}' : ''}');
+    _frames = [];
+    _lateMax = 0;
+    _lateOver100 = 0;
+    _games = 0;
+    _gameMsTotal = 0;
+  }
+
+  void stop(String what) {
+    _report();
+    _beat?.cancel();
+    _window?.cancel();
+    SchedulerBinding.instance.removeTimingsCallback(_onTimings);
+    debugPrint('$what, ${(_clock.elapsedMilliseconds / 1000).toStringAsFixed(1)} s in all');
+  }
 }
 
 /// Where runs keep their copies, and the list of games already read.
@@ -143,6 +215,10 @@ class LocalFillNotifier extends StateNotifier<LocalFillRun> {
     final todo = only != null ? targets(only) : (again ? targets(groups) : unread(groups));
     final runDir = p.join(localFillRoot, DateTime.now().toIso8601String().replaceAll(RegExp(r'[:.]'), '-'));
     state = LocalFillRun(running: true, total: todo.length, replace: repl, runDir: runDir);
+    final watch = _RunWatch(() => ref.read(playTrackerProvider).runningBaseKey)
+      ..start('Fill-in from game files: ${todo.length} games, $atOnce at once'
+          '${only != null ? ', picked games' : again ? ', ignoring cache' : ', unread games'}'
+          '${repl ? ', replacing' : ''}');
     final read = loadReadGames(localFillRoot);
     final changes = <FillChange>[];
     final slow = <String>[];
@@ -153,6 +229,7 @@ class LocalFillNotifier extends StateNotifier<LocalFillRun> {
         final (g, v) = todo[i];
         final folder = v.folderPath.path, name = g.effectiveTitle, version = v.versionStr;
         final backup = p.join(runDir, '$i');
+        final clock = Stopwatch()..start();
         try {
           final (online, c, timedOut) = await Isolate.run(() {
             if (fetchedOnline(folder)) return (true, null, false);
@@ -163,13 +240,19 @@ class LocalFillNotifier extends StateNotifier<LocalFillRun> {
           if (c != null) changes.add(c);
           if (timedOut) slow.add(name);
           read[folder] = timedOut ? 'timed out' : 'read';
-        } catch (_) {} // a game it can't read is left as it was
+          watch.game(name, clock.elapsedMilliseconds,
+              online ? 'skipped, fetched online' : timedOut ? 'TIMED OUT' : c == null ? 'nothing to fill' : 'filled ${c.fields.join(', ')}');
+        } catch (e) {
+          watch.game(name, clock.elapsedMilliseconds, 'error: $e'); // a game it can't read is left as it was
+        }
         done++;
         if (mounted) state = state.copyWith(done: done, skipped: skipped, changes: List.of(changes), timedOut: List.of(slow));
       }
     }
 
     await Future.wait([for (var w = 0; w < atOnce; w++) worker()]);
+    watch.stop('Fill-in done: ${changes.length} filled, $skipped skipped (online), ${slow.length} timed out'
+        '${state.stopping ? ', stopped by hand' : ''}');
     saveReadGames(localFillRoot, read);
     if (changes.isNotEmpty) saveRunLog(runDir, changes, replace: repl);
     if (!mounted) return;
