@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/library_local_fetch_provider.dart';
 import '../../providers/library_provider.dart';
 import '../../theme.dart';
-import '../../utils/app_paths.dart' show isDevBuild;
 import '../common/kit.dart';
 
 /// Local fetch over the whole library (#48): start it now or when the next
@@ -60,7 +59,7 @@ class _LocalFillDialogState extends ConsumerState<_LocalFillDialog> {
                 unread == games
                     ? 'The first run reads all $games games and can take several minutes on a big library. You can keep '
                         'using the app meanwhile, though it may be slower. After that, only new games are read.'
-                    : '$unread of $games games are new since the last run. Only those are read.',
+                    : '$unread of $games games are new since the last run. Only those are read, unless Ignore cache is ticked.',
                 style: AppText.ui(fontSize: 12, color: AppColors.textSecondary),
               ),
               const SizedBox(height: 4),
@@ -75,14 +74,6 @@ class _LocalFillDialogState extends ConsumerState<_LocalFillDialog> {
                 label: 'Also replace a title, version or cover a game already has (not on games fetched online)',
                 onChanged: (b) => setState(() => _replace = b),
               ),
-              // Development builds always offer it, to test a whole library.
-              if (unread != games || isDevBuild)
-                _Check(
-                  value: _again,
-                  enabled: idle,
-                  label: 'Read every game again ($games)${isDevBuild ? ' (development builds: always shown)' : ''}',
-                  onChanged: (b) => setState(() => _again = b),
-                ),
               const SizedBox(height: 8),
               if (run.running)
                 Row(children: [
@@ -117,6 +108,18 @@ class _LocalFillDialogState extends ConsumerState<_LocalFillDialog> {
                     onTap: todo == 0 ? null : () => notifier.start(replace: _replace, again: _again),
                   ),
                 ]),
+              // Under the buttons: unticked reads only games no run has read.
+              if (idle)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: _Check(
+                    value: _again,
+                    enabled: true,
+                    label: 'Ignore cache: read all $games games again',
+                    onChanged: (b) => setState(() => _again = b),
+                    shrink: true,
+                  ),
+                ),
               if (run.running) ...[
                 const SizedBox(height: 8),
                 LinearProgressIndicator(
@@ -197,13 +200,20 @@ class _Check extends StatelessWidget {
   final bool enabled;
   final String label;
   final ValueChanged<bool> onChanged;
-  const _Check({required this.value, required this.enabled, required this.label, required this.onChanged});
+
+  /// As wide as its label, not the whole row.
+  final bool shrink;
+  const _Check({required this.value, required this.enabled, required this.label, required this.onChanged, this.shrink = false});
 
   @override
-  Widget build(BuildContext context) => Row(
-        children: [
-          Checkbox(value: value, onChanged: enabled ? (b) => onChanged(b ?? false) : null, visualDensity: VisualDensity.compact),
-          Expanded(child: Text(label, style: AppText.ui(fontSize: 12, color: AppColors.textSecondary))),
-        ],
-      );
+  Widget build(BuildContext context) {
+    final text = Text(label, style: AppText.ui(fontSize: 12, color: AppColors.textSecondary));
+    return Row(
+      mainAxisSize: shrink ? MainAxisSize.min : MainAxisSize.max,
+      children: [
+        Checkbox(value: value, onChanged: enabled ? (b) => onChanged(b ?? false) : null, visualDensity: VisualDensity.compact),
+        if (shrink) text else Expanded(child: text),
+      ],
+    );
+  }
 }
