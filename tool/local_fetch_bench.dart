@@ -143,11 +143,24 @@ Map<String, dynamic> _fetchOne(String path) {
       ..['version'] = info.version
       ..['cover_bytes'] = info.cover?.length
       ..['cover_ext'] = info.cover == null ? null : info.coverExt
-      ..['icon'] = info.icon != null;
+      ..['icon'] = info.icon != null
+      ..['ms'] = clock.elapsedMilliseconds;
+    // A short form for a name (AOSM): look for the full one, timed apart.
+    final raw = info.rawTitle;
+    if (raw != null && looksAbbreviated(raw)) {
+      final t = Stopwatch()..start();
+      final g = expandAbbreviation(Directory(path), raw, knownNames: [row['folder_title'] as String, ...info.otherNames]);
+      row
+        ..['abbr_ms'] = t.elapsedMilliseconds
+        ..['full_name'] = g?.name
+        ..['full_name_how'] = g == null
+            ? 'nothing found'
+            : '${g.confidence}, ${g.source}${g.count > 0 ? ', ${g.count}x' : ''}${g.filesRead > 0 ? ', ${g.filesRead} files' : ''}';
+    }
   } catch (e) {
     row['error'] = '$e';
   }
-  row['ms'] = clock.elapsedMilliseconds;
+  row['ms'] ??= clock.elapsedMilliseconds;
   return row;
 }
 
@@ -199,7 +212,7 @@ String _html(Map<String, dynamic> run, Map<String, Map<String, dynamic>> before)
     ..writeln('<div id="bar"><input id="q" placeholder="Filter (text or a flag)" oninput="filt()"> '
         '<label><input type="checkbox" id="fl" onchange="filt()" style="width:auto"> flagged only</label></div>')
     ..writeln('<table id="t"><thead><tr><th>Folder</th><th>Folder title</th><th>Folder ver</th>'
-        '<th>Raw name (files)</th><th>Cleaned name</th><th>Other names (files)</th><th>Version (files)</th><th>Cover</th><th class="num">ms</th><th>Flags</th></tr></thead><tbody>');
+        '<th>Raw name (files)</th><th>Cleaned name</th><th>Other names (files)</th><th>Full name of a short form</th><th>Version (files)</th><th>Cover</th><th class="num">ms</th><th>Flags</th></tr></thead><tbody>');
   for (final r in rows) {
     final f = flags(r);
     final old = before[r['folder']];
@@ -215,7 +228,9 @@ String _html(Map<String, dynamic> run, Map<String, Map<String, dynamic>> before)
         '<td>${_esc(r['folder'])}${r['engine'] == 'renpy' ? '' : ' <span class="dim">(${_esc(r['engine'])})</span>'}</td>'
         '<td>${_esc(r['folder_title'])}</td><td>${_esc(r['folder_version'])}</td>'
         '<td>${cell('raw_title')}</td><td>${cell('title')}</td>'
-        '<td>${_esc(((r['other_names'] as List?) ?? const []).join(' · '))}</td><td>${cell('version')}</td>'
+        '<td>${_esc(((r['other_names'] as List?) ?? const []).join(' · '))}</td>'
+        '<td>${cell('full_name')}${r['full_name_how'] == null ? '' : ' <span class="dim">(${_esc(r['full_name_how'])}, ${r['abbr_ms']} ms)</span>'}</td>'
+        '<td>${cell('version')}</td>'
         '<td>${r['cover_bytes'] == null ? '' : '${((r['cover_bytes'] as int) / 1024).round()} KB ${_esc(r['cover_ext'])}'}</td>'
         '<td class="num">${r['ms'] ?? ''}</td>'
         '<td>${f.map((x) => '<span class="f f-${x.split(' ').first}">$x</span>').join()}${r['error'] == null ? '' : '<div class="dim">${_esc(r['error'])}</div>'}</td></tr>');
@@ -232,4 +247,4 @@ String _html(Map<String, dynamic> run, Map<String, Map<String, dynamic>> before)
 }
 
 bool _changed(Map<String, dynamic> r, Map<String, dynamic>? old) =>
-    old != null && const ['raw_title', 'title', 'version', 'cover_bytes'].any((k) => '${old[k]}' != '${r[k]}');
+    old != null && const ['raw_title', 'title', 'version', 'cover_bytes', 'full_name'].any((k) => '${old[k]}' != '${r[k]}');

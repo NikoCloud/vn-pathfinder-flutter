@@ -1670,3 +1670,189 @@ Map<String, Uint8List> readGameFiles(Directory gameFolder, List<String> keys) {
   }
   return out;
 }
+
+// ── Abbreviated names ────────────────────────────────────────────────────────
+
+/// A full name found for a game whose files call it by a short form (AOSM,
+/// RGC, BINS).
+class NameGuess {
+  final String name;
+
+  /// Where it came from: 'known name' (one Local fetch already had, like the
+  /// folder or build name) or 'game text' (the game's own lines).
+  final String source;
+
+  /// How sure: 'confirmed' when two sources agree (a known name spells the
+  /// short form, or a phrase from the game text shares a word with one),
+  /// 'likely' when one phrase clearly wins in the game text, 'guess'
+  /// otherwise. Only 'confirmed' should ever be used without a look.
+  final String confidence;
+
+  /// Times the phrase appears in the game text (0 for a known name).
+  final int count;
+  final int filesRead;
+  const NameGuess(this.name, {required this.source, required this.confidence, this.count = 0, this.filesRead = 0});
+}
+
+const _smallWords = {'the', 'a', 'an', 'and', 'of', 'in', 'on', 'to', 'for', 'with', 'at', 'by', 'or', 'from', 'is', '&'};
+const _digitWords = {
+  '1': {'one'}, '2': {'two', 'to', 'too'}, '3': {'three'}, '4': {'four', 'for'}, '5': {'five'},
+  '6': {'six'}, '7': {'seven'}, '8': {'eight'}, '9': {'nine'},
+};
+
+/// Whether [name] looks like a short form rather than a name: one word of
+/// 2 to 6 letters and digits with at least two capitals, mostly capitals or
+/// with a digit (AOSM, H4H, LbtW, MNDLsr), not a word like "Kruz". A word
+/// of 6 written in capitals with vowels in it (DESIRE) is a word.
+bool looksAbbreviated(String name) {
+  final n = name.trim();
+  if (!RegExp(r'^[A-Za-z0-9]{2,6}$').hasMatch(n)) return false;
+  final caps = RegExp(r'[A-Z]').allMatches(n).length;
+  final letters = RegExp(r'[A-Za-z]').allMatches(n).length;
+  if (n.length == 6 && RegExp(r'[aeiouy]', caseSensitive: false).allMatches(n).length >= 2) return false;
+  return caps >= 2 && (caps * 2 >= letters || RegExp(r'\d').hasMatch(n));
+}
+
+bool _wordFits(String word, String char) {
+  final w = word.toLowerCase();
+  final c = char.toLowerCase();
+  if (RegExp(r'\d').hasMatch(c)) return w == c || (_digitWords[c]?.contains(w) ?? false);
+  return w.startsWith(c);
+}
+
+/// How many words from [start] spell [abbr], one word per character, small
+/// words ("and", "the") skipped when they don't fit. Null when they don't.
+/// [whole] requires every word to be used.
+int? _spells(List<String> words, int start, String abbr, {bool whole = false}) {
+  if (start >= words.length || !_wordFits(words[start], abbr[0])) return null;
+  int? go(int w, int c) {
+    if (c == abbr.length) return whole && w != words.length ? null : w;
+    if (w >= words.length || w - start > abbr.length + 4) return null;
+    if (_wordFits(words[w], abbr[c])) {
+      final r = go(w + 1, c + 1);
+      if (r != null) return r;
+    }
+    if (_smallWords.contains(words[w].toLowerCase())) return go(w + 1, c);
+    return null;
+  }
+
+  final end = go(start + 1, 1);
+  return end == null ? null : end - start;
+}
+
+final _wordRe = RegExp(r"[\p{L}][\p{L}'’]*|\d+", unicode: true);
+
+List<String> _words(String s) => _wordRe.allMatches(s.replaceAll(RegExp(r'\{[^}]*\}'), ' ')).map((m) => m[0]!).toList();
+
+/// Words of a known name: "BeautyAndTheThug" and "Beauty_and_the_Thug" both
+/// give Beauty, and, the, Thug.
+List<String> _nameWords(String s) => _words(s.replaceAll(RegExp(r'[_\-.]+'), ' ').replaceAllMapped(RegExp(r'(?<=[a-z])(?=[A-Z])'), (_) => ' '));
+
+/// Looks for the full name behind [abbr]. First in [knownNames] (the folder
+/// name, the build name, other names Local fetch found), which costs
+/// nothing; then in the game's own text, read [batch] scripts at a time,
+/// stopping as soon as a phrase is confirmed by a known name, or once
+/// [maxBytes] of scripts have been read. Null when nothing spells it.
+NameGuess? expandAbbreviation(Directory gameFolder, String abbr,
+    {List<String> knownNames = const [], int batch = 16, int maxBytes = 48 << 20}) {
+  if (!looksAbbreviated(abbr)) return null;
+  for (final n in knownNames) {
+    final w = _nameWords(n);
+    if (w.length >= 2 && _spells(w, 0, abbr, whole: true) != null) {
+      return NameGuess(w.join(' '), source: 'known name', confidence: 'confirmed');
+    }
+  }
+
+  final game = Directory(p.join(gameFolder.path, 'game'));
+  if (!game.existsSync()) return null;
+  final archives = <RpaArchive>[];
+  try {
+    for (final f in game.listSync().whereType<File>().where((f) => f.path.toLowerCase().endsWith('.rpa'))) {
+      final a = RpaArchive.open(f);
+      if (a != null) archives.add(a);
+    }
+  } catch (_) {}
+  final files = _Files(game, archives);
+  final scripts = <String, String>{};
+  for (final key in files.paths) {
+    final ext = p.extension(key);
+    if (ext != '.rpy' && ext != '.rpyc') continue;
+    final stem = p.withoutExtension(key);
+    if (ext == '.rpy' || !scripts.containsKey(stem)) scripts[stem] = key;
+  }
+  // The files a title is most often in first, then the smallest.
+  final ordered = scripts.values.toList()
+    ..sort((a, b) {
+      int rank(String k) => _likelyScript.hasMatch(p.basenameWithoutExtension(k)) ? 0 : 1;
+      final r = rank(a).compareTo(rank(b));
+      return r != 0 ? r : (files.sizeOf(a) ?? 0).compareTo(files.sizeOf(b) ?? 0);
+    });
+
+  // Words of the known names, to confirm a phrase: "Rhinestone Gentlemen's
+  // Club" shares Rhinestone with the build name RhinestoneGC.
+  final known = {
+    for (final n in knownNames)
+      for (final w in _nameWords(n))
+        if (w.length >= 4 && !_smallWords.contains(w.toLowerCase())) w.toLowerCase()
+  };
+  final counts = <String, int>{};
+  final casing = <String, Map<String, int>>{};
+  void scan(String line) {
+    final words = _words(line);
+    for (var i = 0; i < words.length; i++) {
+      final len = _spells(words, i, abbr);
+      if (len == null) continue;
+      final phrase = words.sublist(i, i + len);
+      if (phrase.every((w) => w.length == 1)) continue; // "A O S M"
+      if (phrase.first[0] == phrase.first[0].toLowerCase()) continue; // a name starts with a capital
+      final big = phrase.where((w) => !_smallWords.contains(w.toLowerCase()));
+      if (big.where((w) => w[0] != w[0].toLowerCase()).length * 2 < big.length) continue; // a name is capitalised
+      final text = phrase.join(' ');
+      final key = text.toLowerCase();
+      counts[key] = (counts[key] ?? 0) + 1;
+      (casing[key] ??= {})[text] = (casing[key]![text] ?? 0) + 1;
+    }
+  }
+
+  String spelled(String key) => casing[key]!.entries.reduce((a, b) => b.value > a.value ? b : a).key;
+  bool confirmed(String key) => key.split(' ').any((w) => known.contains(w));
+  NameGuess? best(int read, {required bool done}) {
+    if (counts.isEmpty) return null;
+    final ranked = counts.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    final sure = ranked.where((e) => confirmed(e.key)).firstOrNull;
+    if (sure != null) {
+      return NameGuess(spelled(sure.key), source: 'game text', confidence: 'confirmed', count: sure.value, filesRead: read);
+    }
+    if (!done) return null;
+    final top = ranked.first;
+    final next = ranked.length > 1 ? ranked[1].value : 0;
+    return NameGuess(spelled(top.key),
+        source: 'game text', confidence: top.value >= 3 && top.value >= next * 2 ? 'likely' : 'guess', count: top.value, filesRead: read);
+  }
+
+  var bytes = 0, read = 0;
+  for (var i = 0; i < ordered.length; i++) {
+    final key = ordered[i];
+    final data = files.read(key);
+    read++;
+    if (data != null) {
+      bytes += data.length;
+      if (key.endsWith('.rpy')) {
+        _decodeText(data).split('\n').forEach(scan);
+      } else {
+        final raw = _rpycData(data);
+        if (raw != null) {
+          try {
+            _stringsIn(Unpickler(raw).load() ?? const []).forEach(scan);
+          } catch (_) {}
+        }
+      }
+    }
+    if (read % batch == 0 || i == ordered.length - 1) {
+      final found = best(read, done: false);
+      if (found != null) return found;
+    }
+    if (bytes > maxBytes) break;
+  }
+  return best(read, done: true);
+}
