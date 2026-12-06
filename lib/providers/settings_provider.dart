@@ -44,6 +44,7 @@ class AppSettings {
   // ── Look ───────────────────────────────────────────────────────────────
   final bool discreet;           // blur all art
   final bool tutorialDone;       // first-run tour finished or skipped
+  final String whatsNewSeen;     // the What's new screen last shown (its id)
   final bool remotePlay;         // remote play on (#49); Lockdown still stops it
   final bool remotePlayTailscale; // the phone link uses the Tailscale address
   final bool remotePlayRouter;   // the router forwards remote play's port (UPnP)
@@ -83,6 +84,7 @@ class AppSettings {
     this.feedSourceLC = true,
     this.discreet = false,
     this.tutorialDone = false,
+    this.whatsNewSeen = '',
     this.remotePlay = false,
     this.remotePlayTailscale = false,
     this.remotePlayRouter = false,
@@ -125,6 +127,7 @@ class AppSettings {
     feedSourceLC: json['feed_source_lc'] as bool? ?? true,
     discreet: json['discreet'] as bool? ?? false,
     tutorialDone: json['tutorial_done'] as bool? ?? false,
+    whatsNewSeen: json['whats_new_seen'] as String? ?? '',
     remotePlay: json['remote_play'] as bool? ?? false,
     remotePlayTailscale: json['remote_play_tailscale'] as bool? ?? false,
     remotePlayRouter: json['remote_play_router'] as bool? ?? false,
@@ -178,6 +181,7 @@ class AppSettings {
     'feed_source_lc': feedSourceLC,
     'discreet': discreet,
     'tutorial_done': tutorialDone,
+    'whats_new_seen': whatsNewSeen,
     'remote_play': remotePlay,
     'remote_play_tailscale': remotePlayTailscale,
     'remote_play_router': remotePlayRouter,
@@ -218,6 +222,7 @@ class AppSettings {
     bool? feedSourceLC,
     bool? discreet,
     bool? tutorialDone,
+    String? whatsNewSeen,
     bool? remotePlay,
     bool? remotePlayTailscale,
     bool? remotePlayRouter,
@@ -256,6 +261,7 @@ class AppSettings {
     feedSourceLC: feedSourceLC ?? this.feedSourceLC,
     discreet: discreet ?? this.discreet,
     tutorialDone: tutorialDone ?? this.tutorialDone,
+    whatsNewSeen: whatsNewSeen ?? this.whatsNewSeen,
     remotePlay: remotePlay ?? this.remotePlay,
     remotePlayTailscale: remotePlayTailscale ?? this.remotePlayTailscale,
     remotePlayRouter: remotePlayRouter ?? this.remotePlayRouter,
@@ -410,6 +416,7 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
         hiddenArchives: [for (final p in s.hiddenArchives) if (!drop.contains(p)) p]));
   }
   void setTutorialDone() => update((s) => s.copyWith(tutorialDone: true));
+  void setWhatsNewSeen(String id) => update((s) => s.copyWith(whatsNewSeen: id));
   void setRemotePlay(bool v) => update((s) => s.copyWith(remotePlay: v));
   void setRemotePlayTailscale(bool v) => update((s) => s.copyWith(remotePlayTailscale: v));
   void setRemotePlayRouter(bool v) => update((s) => s.copyWith(remotePlayRouter: v));

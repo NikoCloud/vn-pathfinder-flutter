@@ -192,6 +192,8 @@ Updates come from the Feed, which reads all three sites, and from F95Zone's vers
 
 When a new version is out, an **Update** button appears in the title bar. It shows what changed in every version since yours, and **Update now** downloads the installer, checks it against the checksum GitHub publishes, installs it and reopens the app. Your library, settings and games aren't touched. **Settings → About** has **Check for updates** to look on demand.
 
+After an update, a **What's new** screen shows the version's main features once, with **Take the tour** to see them in place. On a first run it comes after the tour. **Settings → About** opens it again and has the full changelog for every version, readable offline.
+
 If the app ever closes unexpectedly, the next start offers a short report to view or copy. Nothing is sent anywhere, and your folders and Windows user name are left out. **Settings → About → Open logs folder** shows the app's log and past reports.
 
 The portable version can't update itself: its Update button shows what's new and links to the release page for the new ZIP.

@@ -63,6 +63,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/tray_icon.ico
+    # Settings → About shows the changelog that came with the app.
+    - CHANGELOG.md
   # Bundled so that nothing is fetched at runtime. Licences are in assets/fonts.
   fonts:
     - family: Inter

@@ -22,6 +22,9 @@ import '../../services/library_local_fetch.dart' show libraryLocalFetchReady;
 import '../../services/crash_log.dart';
 import '../../utils/app_paths.dart';
 import '../../services/extraction_service.dart' show findSevenZip;
+import '../../services/whats_new.dart';
+import '../common/release_notes.dart';
+import '../whats_new_overlay.dart';
 
 part 'settings/general_panel.dart';
 part 'settings/network_panel.dart';
@@ -33,11 +36,12 @@ part 'settings/about_panel.dart';
 
 // ── Entry point ───────────────────────────────────────────────────────────────
 
-void showSettingsModal(BuildContext context) {
+/// Opens Settings, on the Remote play page when [remotePlay].
+void showSettingsModal(BuildContext context, {bool remotePlay = false}) {
   showDialog<void>(
     context: context,
     barrierColor: Colors.black.withValues(alpha: 0.6),
-    builder: (_) => const SettingsModal(),
+    builder: (_) => SettingsModal(remotePlay: remotePlay),
   );
 }
 
@@ -48,14 +52,15 @@ enum _Tab { general, network, remotePlay, appearance, archives, feed, about }
 // ── Root modal widget ─────────────────────────────────────────────────────────
 
 class SettingsModal extends ConsumerStatefulWidget {
-  const SettingsModal({super.key});
+  final bool remotePlay;
+  const SettingsModal({super.key, this.remotePlay = false});
 
   @override
   ConsumerState<SettingsModal> createState() => _SettingsModalState();
 }
 
 class _SettingsModalState extends ConsumerState<SettingsModal> {
-  _Tab _tab = _Tab.general;
+  late _Tab _tab = widget.remotePlay ? _Tab.remotePlay : _Tab.general;
 
   @override
   Widget build(BuildContext context) {

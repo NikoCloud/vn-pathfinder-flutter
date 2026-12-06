@@ -6,6 +6,7 @@ import '../../providers/app_update_provider.dart';
 import '../../services/app_update_service.dart';
 import '../../theme.dart';
 import '../common/kit.dart';
+import '../common/release_notes.dart';
 
 /// What's new in the available release, and the button that installs it.
 void showAppUpdateDialog(BuildContext context) {
@@ -64,7 +65,7 @@ class _AppUpdateDialog extends ConsumerWidget {
                           Text('Version ${r.version}',
                               style: AppText.ui(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
                           const SizedBox(height: 4),
-                          _ReleaseNotes(releaseChanges(r.notes)),
+                          ReleaseNotes(releaseChanges(r.notes)),
                         ],
                       ],
                     ),
@@ -129,56 +130,5 @@ class _AppUpdateDialog extends ConsumerWidget {
         ),
       ),
     );
-  }
-}
-
-/// GitHub release notes are Markdown. This shows headings, bullets and plain
-/// lines, and drops the emphasis marks rather than pulling in a renderer.
-class _ReleaseNotes extends StatelessWidget {
-  final String notes;
-  const _ReleaseNotes(this.notes);
-
-  String _plain(String s) =>
-      s.replaceAll(RegExp(r'\*\*|__|`'), '').replaceAllMapped(RegExp(r'\[([^\]]+)\]\([^)]+\)'), (m) => m[1]!);
-
-  @override
-  Widget build(BuildContext context) {
-    if (notes.isEmpty) {
-      return Text('No release notes.', style: AppText.ui(fontSize: 13, color: AppColors.textMuted));
-    }
-    final lines = <Widget>[];
-    for (final raw in notes.replaceAll('\r', '').split('\n')) {
-      final line = raw.trimRight();
-      if (line.trim().isEmpty) {
-        lines.add(const SizedBox(height: 6));
-        continue;
-      }
-      final heading = RegExp(r'^#{1,6}\s+(.*)').firstMatch(line);
-      final bullet = RegExp(r'^(\s*)[-*]\s+(.*)').firstMatch(line);
-      if (heading != null) {
-        lines.add(Padding(
-          padding: const EdgeInsets.only(top: 4, bottom: 2),
-          child: Text(_plain(heading[1]!),
-              style: AppText.ui(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
-        ));
-      } else if (bullet != null) {
-        lines.add(Padding(
-          padding: EdgeInsets.only(left: 4.0 + bullet[1]!.length * 6, bottom: 3),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('•  ', style: AppText.ui(fontSize: 13, color: AppColors.textMuted)),
-            Expanded(
-              child: Text(_plain(bullet[2]!),
-                  style: AppText.ui(fontSize: 13, color: AppColors.textSecondary, height: 1.45)),
-            ),
-          ]),
-        ));
-      } else {
-        lines.add(Padding(
-          padding: const EdgeInsets.only(bottom: 3),
-          child: Text(_plain(line), style: AppText.ui(fontSize: 13, color: AppColors.textSecondary, height: 1.45)),
-        ));
-      }
-    }
-    return SelectionArea(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: lines));
   }
 }

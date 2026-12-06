@@ -29,6 +29,7 @@ import 'title_bar.dart';
 import 'crash_report_prompt.dart';
 import 'loading_screen.dart';
 import 'tutorial_overlay.dart';
+import 'whats_new_overlay.dart';
 
 /// Looks once per run for a newer VN Pathfinder (Settings → Update Checks).
 /// A newer one shows as the Update button in the title bar.
@@ -172,6 +173,7 @@ class AppShell extends ConsumerWidget {
               ),
               const Finder(),
               const TutorialOverlay(),
+              const WhatsNewOverlay(),
               const CrashReportPrompt(),
               const ScrapingWebView(),
             ],

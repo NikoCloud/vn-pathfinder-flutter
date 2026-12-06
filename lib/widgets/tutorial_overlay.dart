@@ -4,6 +4,7 @@ import '../providers/feed_provider.dart';
 import '../providers/library_provider.dart';
 import '../providers/settings_provider.dart';
 import '../providers/shell_provider.dart';
+import 'whats_new_overlay.dart';
 import '../services/tutorial_samples.dart';
 import '../theme.dart';
 import 'common/kit.dart';
@@ -144,6 +145,8 @@ class TutorialNotifier extends StateNotifier<int?> {
     _ref.read(settingsProvider.notifier).setTutorialDone();
     _ref.read(activeTabProvider.notifier).state = AppTab.home;
     state = null;
+    // A first run's What's new waits for the tour.
+    _ref.read(whatsNewProvider.notifier).showIfNew();
   }
 
   void _go(int step) {

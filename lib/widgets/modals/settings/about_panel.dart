@@ -53,6 +53,17 @@ class _AboutPanel extends StatelessWidget {
             const SizedBox(height: 12),
             const _UpdateRow(),
             const SizedBox(height: 8),
+            VpButton(
+              label: "What's new in ${currentWhatsNew.version}",
+              icon: Icons.auto_awesome_outlined,
+              tone: VpTone.quiet,
+              small: true,
+              onTap: () {
+                Navigator.of(context).pop(); // Settings closes so the screen shows
+                ProviderScope.containerOf(context, listen: false).read(whatsNewProvider.notifier).show();
+              },
+            ),
+            const SizedBox(height: 8),
             // Logs and crash reports stay on this PC; this just opens the folder.
             VpButton(
               label: 'Open logs folder',
@@ -84,6 +95,21 @@ class _AboutPanel extends StatelessWidget {
           ],
         ),
       ),
+      const SizedBox(height: 20),
+      _SettingGroup(title: 'Changelog', children: [
+        Container(
+          height: 320,
+          decoration: BoxDecoration(
+            color: AppColors.bgSecondary,
+            borderRadius: AppRadius.borderMd,
+            border: Border.all(color: AppColors.border),
+          ),
+          child: const SingleChildScrollView(
+            padding: EdgeInsets.all(12),
+            child: ChangelogView(),
+          ),
+        ),
+      ]),
     ]);
   }
 }

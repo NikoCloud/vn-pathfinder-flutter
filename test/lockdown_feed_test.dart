@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vn_pathfinder/services/whats_new.dart';
 import 'package:vn_pathfinder/providers/settings_provider.dart';
 import 'package:vn_pathfinder/providers/shell_provider.dart';
 import 'package:vn_pathfinder/providers/update_provider.dart';
@@ -19,7 +20,7 @@ Future<ProviderContainer> _pump(WidgetTester t, {required bool lockdown}) async 
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.resetPhysicalSize);
   final c = ProviderContainer(overrides: [
-    settingsProvider.overrideWith((ref) => _Settings(AppSettings(lockdown: lockdown, tutorialDone: true))),
+    settingsProvider.overrideWith((ref) => _Settings(AppSettings(lockdown: lockdown, tutorialDone: true, whatsNewSeen: currentWhatsNew.id))),
     updateCheckProvider.overrideWith((ref) => UpdateCheckNotifier.seeded(ref)),
   ]);
   addTearDown(c.dispose);

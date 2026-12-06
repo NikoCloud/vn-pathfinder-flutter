@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:vn_pathfinder/services/whats_new.dart';
 import 'package:vn_pathfinder/models/archive_item.dart';
 import 'package:vn_pathfinder/models/feed_item.dart';
 import 'package:vn_pathfinder/models/game_group.dart';
@@ -136,7 +137,7 @@ void main() {
         );
         final container = ProviderContainer(overrides: [
           settingsProvider.overrideWith(
-              (ref) => _Settings(AppSettings(lockdown: true, feedEnabled: true, feedSourceAzc: true, theme: theme, tutorialDone: true))),
+              (ref) => _Settings(AppSettings(lockdown: true, feedEnabled: true, feedSourceAzc: true, theme: theme, tutorialDone: true, whatsNewSeen: currentWhatsNew.id))),
           libraryProvider.overrideWith((ref) => _Library(ref, groups)),
           userDataProvider.overrideWith((ref) => _UserData(ref, data)),
           feedProvider.overrideWith((ref) => FeedNotifier.seeded(ref, FeedState(items: items))),
