@@ -4,7 +4,7 @@ What's in each version of VN Pathfinder 2.0, newest first.
 
 Downloads are on the [Releases](https://github.com/NikoCloud/vn-pathfinder-flutter/releases) page. `0.9.0` is a source snapshot with no download.
 
-## Unreleased
+## 2.0.0-beta.4 - 2026-12-06
 
 Remote play, a Home that knows your taste, your progress and screenshots, Add link, full keyboard navigation, and a View that shows where each detail of a game came from.
 
