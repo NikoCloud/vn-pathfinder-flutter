@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import '../models/version_stats.dart';
+import 'scanner_service.dart' show parseFolderName;
 
 /// Local fetch for Ren'Py (#25): a game's name, version and menu art read
 /// from its own files, with nothing sent anywhere. Scripts are read the way
@@ -1220,13 +1221,36 @@ LocalGameInfo localFetch(Directory gameFolder, {void Function(String)? trace}) {
     if (icon != null) break;
   }
 
+  final name = title();
   return LocalGameInfo(
-    title: title(),
+    title: name == null
+        ? null
+        : titleWithoutVersion(name, [version, parseFolderName(p.basename(gameFolder.path)).$2]),
     version: version == null || version.isEmpty ? null : version,
     cover: cover,
     coverExt: coverExt == '.jpeg' ? '.jpg' : coverExt,
     icon: icon,
   );
+}
+
+/// [title] without a version stuck to its end, when it's one of [versions]
+/// (the game's own, the folder's): some games name themselves "The Beauty
+/// Field.4.2b" or "Game v0.3". The version may be written without its leading
+/// "0." ("4.2b" for 0.4.2b). Only a version with a dot, or one written with a
+/// "v", is taken off: "My Game 2" keeps its 2 whatever the version.
+String titleWithoutVersion(String title, Iterable<String?> versions) {
+  for (final v in versions) {
+    final bare = (v ?? '').trim().replaceFirst(RegExp(r'^v', caseSensitive: false), '');
+    if (bare.isEmpty) continue;
+    final forms = {bare, if (bare.startsWith('0.')) bare.substring(2)};
+    for (final f in forms) {
+      final m = RegExp(r'[\s._-]+(v?)' + RegExp.escape(f) + r'$', caseSensitive: false).firstMatch(title);
+      if (m == null || (!f.contains('.') && m.group(1)!.isEmpty)) continue;
+      final rest = title.substring(0, m.start).trim();
+      if (rest.length >= 2) return rest;
+    }
+  }
+  return title;
 }
 
 /// `build.name` is the file-safe name ("30YearOldVirgin", "lost_freedom");
