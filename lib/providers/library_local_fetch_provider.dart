@@ -92,7 +92,7 @@ class LocalFillNotifier extends StateNotifier<LocalFillRun> {
       if (now && was != true && state.scheduled) {
         _wait?.cancel();
         _wait = Timer(localFillAfterLaunch, () {
-          if (mounted && state.scheduled) start();
+          if (mounted && state.scheduled) start(again: _againWhenScheduled);
         });
       }
     });
@@ -116,10 +116,12 @@ class LocalFillNotifier extends StateNotifier<LocalFillRun> {
     return [for (final t in targets(groups)) if (!read.containsKey(t.$2.folderPath.path)) t];
   }
 
-  /// Waits for the next game played, then runs on the unread games.
-  void schedule({bool replace = false}) {
+  /// Waits for the next game played, then runs on the unread games (with
+  /// [again], every game).
+  void schedule({bool replace = false, bool again = false}) {
     if (state.running) return;
     _replaceWhenScheduled = replace;
+    _againWhenScheduled = again;
     state = state.copyWith(scheduled: true);
   }
 
@@ -129,6 +131,7 @@ class LocalFillNotifier extends StateNotifier<LocalFillRun> {
   }
 
   bool _replaceWhenScheduled = false;
+  bool _againWhenScheduled = false;
 
   /// Reads [only] (games picked in the library), or else every game no run
   /// has read yet, or with [again] every game. [atOnce] games at a time.

@@ -107,7 +107,7 @@ class _LocalFillDialogState extends ConsumerState<_LocalFillDialog> {
                   VpButton(
                     label: 'When I next play a game',
                     small: true,
-                    onTap: todo == 0 || _again ? null : () => notifier.schedule(replace: _replace),
+                    onTap: todo == 0 ? null : () => notifier.schedule(replace: _replace, again: _again),
                   ),
                   const SizedBox(width: 8),
                   VpButton(
