@@ -289,7 +289,7 @@ Planned, in no fixed order:
 - Translations
 - iOS and Android, after 2.0
 - Code signing for releases (weighing the options)
-- Forum logins stored encrypted
+- Forum sessions stored encrypted
 - A watched downloads folder for new versions
 - A warning when old saves may not carry forward
 - Exclude tags from Library, Feed and Home
