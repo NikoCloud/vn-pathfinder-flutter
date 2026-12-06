@@ -495,6 +495,55 @@ class MetadataService {
     return null;
   }
 
+  /// [url] as a signed-out visitor sees it, read by the app's browser on the
+  /// page's own site with no cookies sent. For forum pages that turn away
+  /// plain requests. Null when it can't be read.
+  static Future<String?> readSignedOut(String url, ScrapingService scraping) async {
+    if (!isForumSite(siteOf(url))) return null;
+    try {
+      if (!scraping.isInitialized) return null;
+      final slot = 'f${_webFetchSeq++}';
+      final startJs = '''
+(() => {
+  const slots = window.__vnpFetch = window.__vnpFetch || {};
+  slots['$slot'] = null;
+  (async () => {
+    try {
+      const r = await fetch(${_jsString(url)}, {credentials: 'omit'});
+      slots['$slot'] = r.ok ? 'OK:' + await r.text() : 'ERR:' + r.status;
+    } catch (e) { slots['$slot'] = 'ERR:' + String(e); }
+  })();
+  return 'started';
+})()
+''';
+      final pollJs = '''
+(() => {
+  const slots = window.__vnpFetch;
+  if (!slots || !('$slot' in slots)) return 'ERR:page changed';
+  const v = slots['$slot'];
+  if (v === null) return null;
+  delete slots['$slot'];
+  return v;
+})()
+''';
+      final result = await scraping.holdOnOrigin<String?>(_siteBaseUrl(url), (run) async {
+        await run(startJs);
+        final deadline = DateTime.now().add(const Duration(seconds: 20));
+        while (DateTime.now().isBefore(deadline)) {
+          await Future.delayed(const Duration(milliseconds: 150));
+          final r = await run(pollJs);
+          if (r is String) return r;
+        }
+        return null;
+      });
+      if (result != null && result.startsWith('OK:')) return result.substring(3);
+      debugPrint('Signed-out read failed ($url): ${result ?? 'timed out'}');
+    } catch (e) {
+      debugPrint('Signed-out read failed ($url): $e');
+    }
+    return null;
+  }
+
   static String _siteBaseUrl(String url) {
     try {
       final uri = Uri.parse(url);

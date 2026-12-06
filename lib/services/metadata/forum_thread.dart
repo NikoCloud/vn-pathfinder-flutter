@@ -13,7 +13,7 @@ abstract final class ForumThread {
       final html = await scrapingService.getString(result.sourceUrl);
       if (html.isEmpty) return result;
       final parsed = _parseThreadPage(result, html);
-      if (parsed.provider == 'lewdcorner') await _addGuestPreviews(parsed);
+      if (parsed.provider == 'lewdcorner') await _addGuestPreviews(parsed, scrapingService);
       if (parsed.sourceUrl.contains('f95zone.to')) return _withF95Rating(parsed, scrapingService);
       return parsed;
     } catch (e) {
@@ -52,21 +52,16 @@ abstract final class ForumThread {
 
   /// Logged in, LewdCorner embeds some images (usually the cover) at full size
   /// with no thumbnail in the page. The logged-out page still links one, so
-  /// fill [r]'s missing previews from there.
-  static Future<void> _addGuestPreviews(MetadataResult r) async {
+  /// fill [r]'s missing previews from there. LewdCorner turns away plain
+  /// requests (Cloudflare), so the app's browser reads it, without the
+  /// sign-in cookies.
+  static Future<void> _addGuestPreviews(MetadataResult r, ScrapingService scraping) async {
     final needsThumbnail = [r.coverUrl, ...r.screenshotUrls]
         .any((url) => MetadataService.isLoginOnlyImage(url) && !r.previewUrls.containsKey(url));
     if (!needsThumbnail) return;
-    try {
-      final resp = await http
-          .get(Uri.parse(r.sourceUrl), headers: MetadataService._baseHeaders)
-          .timeout(const Duration(seconds: 15));
-      if (resp.statusCode == 200) {
-        MetadataService.guestPreviews(resp.body).forEach((url, thumb) => r.previewUrls.putIfAbsent(url, () => thumb));
-      }
-    } catch (e) {
-      debugPrint('Logged-out thread fetch failed (${r.sourceUrl}): $e');
-    }
+    final html = await MetadataService.readSignedOut(r.sourceUrl, scraping);
+    if (html == null) return;
+    MetadataService.guestPreviews(html).forEach((url, thumb) => r.previewUrls.putIfAbsent(url, () => thumb));
   }
 
   static MetadataResult _parseThreadPage(MetadataResult result, String body) {
