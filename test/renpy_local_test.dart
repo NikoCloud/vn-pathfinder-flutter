@@ -192,6 +192,23 @@ void main() {
     expect(info.cover, bg, reason: 'only what the main menu screen shows');
   });
 
+  test('other names: the build name and a window title that names the game, never a version or a Patreon line', () {
+    for (final (folder, options, others) in [
+      ('Diario2', 'define config.name = _("Diario de mi perversión")\ndefine build.name = "DiaryOfMyPerversion"\n',
+          ['Diary Of My Perversion']),
+      ('Rgc', 'define config.name = _("RGC")\ndefine build.name = "RhinestoneGC"\n'
+          'define config.window_title = "RGC - Rhinestone Gentlemen\'s Club"\n',
+          ["RGC - Rhinestone Gentlemen's Club", 'Rhinestone GC']),
+      ('Hija', 'define config.name = _("Mi Unica Hija")\ndefine build.name = "2.0"\n'
+          'define config.window_title = _("BinaryGuy is creating Adult Games")\n', <String>[]),
+      ('Same', 'define config.name = _("Same Name")\ndefine build.name = "SameName"\n', <String>[]),
+    ]) {
+      final game = Directory(p.join(root.path, folder, 'game'))..createSync(recursive: true);
+      _put(game, 'options.rpy', utf8.encode(options));
+      expect(localFetch(Directory(p.join(root.path, folder))).otherNames, others, reason: folder);
+    }
+  });
+
   test("an image Ren'Py names from its file, and a background set by a ConditionSwitch", () {
     final game = Directory(p.join(root.path, 'Auto', 'game'))..createSync(recursive: true);
     final art = _png(1280, 720, seed: 9);

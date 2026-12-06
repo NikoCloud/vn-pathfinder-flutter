@@ -139,6 +139,7 @@ Map<String, dynamic> _fetchOne(String path) {
     row
       ..['raw_title'] = info.rawTitle
       ..['title'] = info.title
+      ..['other_names'] = info.otherNames
       ..['version'] = info.version
       ..['cover_bytes'] = info.cover?.length
       ..['cover_ext'] = info.cover == null ? null : info.coverExt
@@ -191,14 +192,14 @@ String _html(Map<String, dynamic> run, Map<String, Map<String, dynamic>> before)
         'search ${run['search_ms']} ms · fetch ${((run['fetch_ms'] as int) / 1000).toStringAsFixed(1)} s with ${run['jobs']} at once · '
         'per game median ${pct(.5)} ms, 90% ${pct(.9)} ms, slowest ${pct(1)} ms</p>')
     ..writeln('<p>Ren\'Py: title ${count((r) => r['title'] != null)} · version ${count((r) => r['version'] != null)} · '
-        'cover ${count((r) => r['cover_bytes'] != null)} · cleaned ${count((r) => r['raw_title'] != r['title'])} · '
+        'cover ${count((r) => r['cover_bytes'] != null)} · other names ${count((r) => (r['other_names'] as List?)?.isNotEmpty == true)} · cleaned ${count((r) => r['raw_title'] != r['title'])} · '
         'differs from folder ${renpy.where((r) => flags(r).contains('differs from folder')).length} · '
         'errors ${count((r) => r['error'] != null)}'
         '${before.isEmpty ? '' : ' · changed since last run ${rows.where((r) => _changed(r, before[r['folder']])).length}'}</p>')
     ..writeln('<div id="bar"><input id="q" placeholder="Filter (text or a flag)" oninput="filt()"> '
         '<label><input type="checkbox" id="fl" onchange="filt()" style="width:auto"> flagged only</label></div>')
     ..writeln('<table id="t"><thead><tr><th>Folder</th><th>Folder title</th><th>Folder ver</th>'
-        '<th>Raw name (files)</th><th>Cleaned name</th><th>Version (files)</th><th>Cover</th><th class="num">ms</th><th>Flags</th></tr></thead><tbody>');
+        '<th>Raw name (files)</th><th>Cleaned name</th><th>Other names (files)</th><th>Version (files)</th><th>Cover</th><th class="num">ms</th><th>Flags</th></tr></thead><tbody>');
   for (final r in rows) {
     final f = flags(r);
     final old = before[r['folder']];
@@ -213,7 +214,8 @@ String _html(Map<String, dynamic> run, Map<String, Map<String, dynamic>> before)
     b.writeln('<tr data-flag="${f.isNotEmpty ? 1 : 0}">'
         '<td>${_esc(r['folder'])}${r['engine'] == 'renpy' ? '' : ' <span class="dim">(${_esc(r['engine'])})</span>'}</td>'
         '<td>${_esc(r['folder_title'])}</td><td>${_esc(r['folder_version'])}</td>'
-        '<td>${cell('raw_title')}</td><td>${cell('title')}</td><td>${cell('version')}</td>'
+        '<td>${cell('raw_title')}</td><td>${cell('title')}</td>'
+        '<td>${_esc(((r['other_names'] as List?) ?? const []).join(' · '))}</td><td>${cell('version')}</td>'
         '<td>${r['cover_bytes'] == null ? '' : '${((r['cover_bytes'] as int) / 1024).round()} KB ${_esc(r['cover_ext'])}'}</td>'
         '<td class="num">${r['ms'] ?? ''}</td>'
         '<td>${f.map((x) => '<span class="f f-${x.split(' ').first}">$x</span>').join()}${r['error'] == null ? '' : '<div class="dim">${_esc(r['error'])}</div>'}</td></tr>');

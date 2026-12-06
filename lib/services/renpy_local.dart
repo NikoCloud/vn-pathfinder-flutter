@@ -28,7 +28,13 @@ class LocalGameInfo {
   final String coverExt;
   final Uint8List? icon;
 
-  const LocalGameInfo({this.title, this.rawTitle, this.version, this.cover, this.coverExt = '.png', this.icon});
+  /// Every other name the game's files give it (its build name, a window
+  /// title that names it, ...), different from [rawTitle]. A game's own name
+  /// is often a short form or in its own language, and one of these may be
+  /// the name it's known by.
+  final List<String> otherNames;
+
+  const LocalGameInfo({this.title, this.rawTitle, this.otherNames = const [], this.version, this.cover, this.coverExt = '.png', this.icon});
 
   bool get isEmpty => title == null && version == null && cover == null && icon == null;
 }
@@ -1226,8 +1232,36 @@ LocalGameInfo localFetch(Directory gameFolder, {void Function(String)? trace}) {
   }
 
   final name = title();
+  List<String> otherNames() {
+    String? text(String? source) {
+      final v = _evalText(source, facts)?.trim();
+      return v == null || v.isEmpty || v.contains('[') ? null : v;
+    }
+
+    String squash(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
+    final build = text(facts.valueOf('build.name'));
+    // A window title only when it shares a name with the game, as above:
+    // some carry a Patreon line instead.
+    final window = text(facts.valueOf('config.window_title'));
+    final names = [name, text(facts.valueOf('config.name')), build].whereType<String>().map(squash).where((n) => n.isNotEmpty);
+    final windowNamesGame = window != null && names.any((n) => squash(window).contains(n) || n.contains(squash(window)));
+    final seen = {if (name != null) squash(name)};
+    return [
+      for (final n in [
+        text(facts.valueOf('config.name')),
+        text(facts.valueOf('build.display_name')),
+        text(facts.commented['config.name']),
+        if (windowNamesGame) window,
+        if (build != null) _prettyBuildName(build),
+      ])
+        // A name has letters: a build named "2.0" is a version.
+        if (n != null && RegExp(r'\p{L}', unicode: true).hasMatch(n) && seen.add(squash(n))) n,
+    ];
+  }
+
   return LocalGameInfo(
     rawTitle: name,
+    otherNames: otherNames(),
     title: name == null
         ? null
         : titleWithoutVersion(name, [version, parseFolderName(p.basename(gameFolder.path)).$2]),
