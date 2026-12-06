@@ -12,6 +12,7 @@
 //   --jobs <n>           games read at once (default 4)
 //   --only <text>        only folders whose path contains this
 //   --compare <file>     an earlier run's .json: the report marks what changed
+//   --limit <seconds>    give up on a game after this long (default 5; 0 = never)
 //   --list               list the games found, fetch nothing
 //
 // Writes report.html (open in a browser), and run-<time>.json plus
@@ -29,6 +30,7 @@ Future<void> main(List<String> args) async {
   String? library, out, only, compare;
   var jobs = 4;
   var listOnly = false;
+  var limit = 5.0;
   for (var i = 0; i < args.length; i++) {
     final a = args[i];
     String next() => i + 1 < args.length ? args[++i] : (throw ArgumentError('$a needs a value'));
@@ -41,6 +43,8 @@ Future<void> main(List<String> args) async {
         only = next().toLowerCase();
       case '--compare':
         compare = next();
+      case '--limit':
+        limit = double.parse(next());
       case '--list':
         listOnly = true;
       default:
@@ -79,7 +83,7 @@ Future<void> main(List<String> args) async {
     while (next < games.length) {
       final i = next++;
       final (path, engine) = games[i];
-      results[i] = engine == 'renpy' ? await Isolate.run(() => _fetchOne(path)) : _folderOnly(path, engine);
+      results[i] = engine == 'renpy' ? await Isolate.run(() => _fetchOne(path, limit)) : _folderOnly(path, engine);
       done++;
       stdout.write('\r$done/${games.length}  ${fetchClock.elapsed.inSeconds} s   ');
     }
@@ -131,14 +135,17 @@ Map<String, dynamic> _folderOnly(String path, String engine) {
   return {'path': path, 'engine': engine, 'key': key, 'folder_title': display, 'folder_version': version};
 }
 
-Map<String, dynamic> _fetchOne(String path) {
+Map<String, dynamic> _fetchOne(String path, double limitSeconds) {
+  final limit = limitSeconds > 0 ? Duration(milliseconds: (limitSeconds * 1000).round()) : null;
   final row = _folderOnly(path, 'renpy');
   final clock = Stopwatch()..start();
   try {
-    final info = localFetch(Directory(path));
+    final info = localFetch(Directory(path), timeLimit: limit);
+    if (info.timedOut) row['timed_out'] = true;
     row
       ..['raw_title'] = info.rawTitle
       ..['title'] = info.title
+      ..['title_changes'] = info.titleChanges
       ..['other_names'] = info.otherNames
       ..['version'] = info.version
       ..['cover_bytes'] = info.cover?.length
@@ -149,7 +156,11 @@ Map<String, dynamic> _fetchOne(String path) {
     final raw = info.rawTitle;
     if (raw != null && looksAbbreviated(raw)) {
       final t = Stopwatch()..start();
-      final g = expandAbbreviation(Directory(path), raw, knownNames: [row['folder_title'] as String, ...info.otherNames]);
+      final left = limit == null ? null : limit - clock.elapsed;
+      final g = left != null && left <= Duration.zero
+          ? null
+          : expandAbbreviation(Directory(path), raw,
+              knownNames: [row['folder_title'] as String, ...info.otherNames], timeLimit: left);
       row
         ..['abbr_ms'] = t.elapsedMilliseconds
         ..['full_name'] = g?.name
@@ -178,6 +189,7 @@ String _html(Map<String, dynamic> run, Map<String, Map<String, dynamic>> before)
   // Flags worth a look: the name read from the files doesn't match the folder.
   List<String> flags(Map<String, dynamic> r) => [
         if (r['error'] != null) 'error',
+        if (r['timed_out'] == true) 'timed out',
         if (r['engine'] == 'renpy' && r['title'] == null) 'no title',
         if (r['raw_title'] != null && r['raw_title'] != r['title']) 'cleaned',
         if (r['title'] != null && _squash(r['title']) != _squash(r['folder_title']) &&
@@ -196,7 +208,7 @@ String _html(Map<String, dynamic> run, Map<String, Map<String, dynamic>> before)
         'table{border-collapse:collapse;width:100%}th,td{padding:4px 6px;border-bottom:1px solid #2a2d33;text-align:left;vertical-align:top}'
         'th{position:sticky;top:0;background:#1d2026;cursor:pointer}tr:hover td{background:#1b1e24}'
         '.f{display:inline-block;padding:0 5px;margin:1px;border-radius:3px;background:#333;font-size:11px}'
-        '.f-error,.f-no{background:#6b2b2b}.f-cleaned{background:#2b4a6b}.f-differs,.f-version{background:#6b5a2b}.f-changed{background:#2b6b3d}'
+        '.f-error,.f-no,.f-timed{background:#6b2b2b}.f-cleaned{background:#2b4a6b}.f-differs,.f-version{background:#6b5a2b}.f-changed{background:#2b6b3d}'
         '.dim{color:#777}.old{color:#c88;text-decoration:line-through}.num{text-align:right}'
         '#bar{margin:10px 0}input{background:#1d2026;color:#ddd;border:1px solid #333;padding:4px 8px;width:260px}')
     ..writeln('</style></head><body>')
@@ -227,7 +239,7 @@ String _html(Map<String, dynamic> run, Map<String, Map<String, dynamic>> before)
     b.writeln('<tr data-flag="${f.isNotEmpty ? 1 : 0}">'
         '<td>${_esc(r['folder'])}${r['engine'] == 'renpy' ? '' : ' <span class="dim">(${_esc(r['engine'])})</span>'}</td>'
         '<td>${_esc(r['folder_title'])}</td><td>${_esc(r['folder_version'])}</td>'
-        '<td>${cell('raw_title')}</td><td>${cell('title')}</td>'
+        '<td>${cell('raw_title')}</td><td>${cell('title')}${((r['title_changes'] as List?) ?? const []).isEmpty ? '' : '<div class="dim">${_esc((r['title_changes'] as List).join('; '))}</div>'}</td>'
         '<td>${_esc(((r['other_names'] as List?) ?? const []).join(' · '))}</td>'
         '<td>${cell('full_name')}${r['full_name_how'] == null ? '' : ' <span class="dim">(${_esc(r['full_name_how'])}, ${r['abbr_ms']} ms)</span>'}</td>'
         '<td>${cell('version')}</td>'

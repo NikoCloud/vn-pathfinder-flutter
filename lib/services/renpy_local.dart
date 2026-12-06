@@ -8,6 +8,10 @@ import 'package:path/path.dart' as p;
 
 import '../models/version_stats.dart';
 import 'folder_names.dart' show parseFolderName;
+import 'game_detect.dart' show isVersionOnlyName;
+import 'title_clean.dart';
+
+export 'title_clean.dart';
 
 /// Local fetch for Ren'Py (#25): a game's name, version and menu art read
 /// from its own files, with nothing sent anywhere. Scripts are read the way
@@ -34,7 +38,24 @@ class LocalGameInfo {
   /// the name it's known by.
   final List<String> otherNames;
 
-  const LocalGameInfo({this.title, this.rawTitle, this.otherNames = const [], this.version, this.cover, this.coverExt = '.png', this.icon});
+  /// What was done to [rawTitle] to make [title] ("version removed").
+  final List<String> titleChanges;
+
+  /// Reading took longer than the time it was given, so it stopped with
+  /// nothing: the game is left to look up by hand.
+  final bool timedOut;
+
+  const LocalGameInfo({
+    this.title,
+    this.rawTitle,
+    this.otherNames = const [],
+    this.titleChanges = const [],
+    this.version,
+    this.cover,
+    this.coverExt = '.png',
+    this.icon,
+    this.timedOut = false,
+  });
 
   bool get isEmpty => title == null && version == null && cover == null && icon == null;
 }
@@ -1072,7 +1093,29 @@ final _menuArtName = RegExp(
 /// game/ or in its archives, and the pictures they name. Null fields where
 /// nothing was found. Reads everything it needs, so a big game can take a
 /// few seconds; it only runs when asked, for one game.
-LocalGameInfo localFetch(Directory gameFolder, {void Function(String)? trace}) {
+///
+/// With a [timeLimit], it gives up once that's spent and returns nothing but
+/// [LocalGameInfo.timedOut], for a run over a whole library that mustn't
+/// stall on one huge game.
+LocalGameInfo localFetch(Directory gameFolder, {void Function(String)? trace, Duration? timeLimit}) {
+  final clock = Stopwatch()..start();
+  void tick() {
+    if (timeLimit != null && clock.elapsed > timeLimit) throw const _TimedOut();
+  }
+
+  try {
+    return _localFetch(gameFolder, trace, tick);
+  } on _TimedOut {
+    trace?.call('stopped after ${clock.elapsedMilliseconds} ms');
+    return const LocalGameInfo(timedOut: true);
+  }
+}
+
+class _TimedOut implements Exception {
+  const _TimedOut();
+}
+
+LocalGameInfo _localFetch(Directory gameFolder, void Function(String)? trace, void Function() tick) {
   final game = Directory(p.join(gameFolder.path, 'game'));
   if (!game.existsSync()) return const LocalGameInfo();
 
@@ -1100,6 +1143,7 @@ LocalGameInfo localFetch(Directory gameFolder, {void Function(String)? trace}) {
   }
   final facts = _Facts();
   void read(String key, {bool skim = false}) {
+    tick();
     final bytes = files.read(key);
     if (bytes == null) return;
     if (key.endsWith('.rpy')) {
@@ -1205,6 +1249,7 @@ LocalGameInfo localFetch(Directory gameFolder, {void Function(String)? trace}) {
     var best = 0.0;
     String? bestKey;
     for (final key in group.take(200)) {
+      tick();
       final head = files.head(key), size = files.sizeOf(key);
       if (head == null || size == null) continue;
       final score = _coverScore(head, size);
@@ -1259,37 +1304,22 @@ LocalGameInfo localFetch(Directory gameFolder, {void Function(String)? trace}) {
     ];
   }
 
+  // The folder name as the app reads it: a folder named only by its version
+  // (Game/v0.5) takes its name from the one above.
+  final folderName = p.basename(gameFolder.path);
+  final (_, folderVersion, folderTitle) = parseFolderName(
+      isVersionOnlyName(folderName) ? '${p.basename(gameFolder.parent.path)}-$folderName' : folderName);
+  final cleaned = name == null ? null : cleanTitle(name, folderTitle: folderTitle, versions: [version, folderVersion]);
   return LocalGameInfo(
     rawTitle: name,
     otherNames: otherNames(),
-    title: name == null
-        ? null
-        : titleWithoutVersion(name, [version, parseFolderName(p.basename(gameFolder.path)).$2]),
+    title: cleaned?.title,
+    titleChanges: cleaned?.changes ?? const [],
     version: version == null || version.isEmpty ? null : version,
     cover: cover,
     coverExt: coverExt == '.jpeg' ? '.jpg' : coverExt,
     icon: icon,
   );
-}
-
-/// [title] without a version stuck to its end, when it's one of [versions]
-/// (the game's own, the folder's): some games name themselves "The Beauty
-/// Field.4.2b" or "Game v0.3". The version may be written without its leading
-/// "0." ("4.2b" for 0.4.2b). Only a version with a dot, or one written with a
-/// "v", is taken off: "My Game 2" keeps its 2 whatever the version.
-String titleWithoutVersion(String title, Iterable<String?> versions) {
-  for (final v in versions) {
-    final bare = (v ?? '').trim().replaceFirst(RegExp(r'^v', caseSensitive: false), '');
-    if (bare.isEmpty) continue;
-    final forms = {bare, if (bare.startsWith('0.')) bare.substring(2)};
-    for (final f in forms) {
-      final m = RegExp(r'[\s._-]+(v?)' + RegExp.escape(f) + r'$', caseSensitive: false).firstMatch(title);
-      if (m == null || (!f.contains('.') && m.group(1)!.isEmpty)) continue;
-      final rest = title.substring(0, m.start).trim();
-      if (rest.length >= 2) return rest;
-    }
-  }
-  return title;
 }
 
 /// `build.name` is the file-safe name ("30YearOldVirgin", "lost_freedom");
@@ -1700,19 +1730,6 @@ const _digitWords = {
   '6': {'six'}, '7': {'seven'}, '8': {'eight'}, '9': {'nine'},
 };
 
-/// Whether [name] looks like a short form rather than a name: one word of
-/// 2 to 6 letters and digits with at least two capitals, mostly capitals or
-/// with a digit (AOSM, H4H, LbtW, MNDLsr), not a word like "Kruz". A word
-/// of 6 written in capitals with vowels in it (DESIRE) is a word.
-bool looksAbbreviated(String name) {
-  final n = name.trim();
-  if (!RegExp(r'^[A-Za-z0-9]{2,6}$').hasMatch(n)) return false;
-  final caps = RegExp(r'[A-Z]').allMatches(n).length;
-  final letters = RegExp(r'[A-Za-z]').allMatches(n).length;
-  if (n.length == 6 && RegExp(r'[aeiouy]', caseSensitive: false).allMatches(n).length >= 2) return false;
-  return caps >= 2 && (caps * 2 >= letters || RegExp(r'\d').hasMatch(n));
-}
-
 bool _wordFits(String word, String char) {
   final w = word.toLowerCase();
   final c = char.toLowerCase();
@@ -1752,9 +1769,11 @@ List<String> _nameWords(String s) => _words(s.replaceAll(RegExp(r'[_\-.]+'), ' '
 /// name, the build name, other names Local fetch found), which costs
 /// nothing; then in the game's own text, read [batch] scripts at a time,
 /// stopping as soon as a phrase is confirmed by a known name, or once
-/// [maxBytes] of scripts have been read. Null when nothing spells it.
+/// [maxBytes] of scripts have been read. Null when nothing spells it, or
+/// when [timeLimit] runs out first.
 NameGuess? expandAbbreviation(Directory gameFolder, String abbr,
-    {List<String> knownNames = const [], int batch = 16, int maxBytes = 48 << 20}) {
+    {List<String> knownNames = const [], int batch = 16, int maxBytes = 48 << 20, Duration? timeLimit}) {
+  final clock = Stopwatch()..start();
   if (!looksAbbreviated(abbr)) return null;
   for (final n in knownNames) {
     final w = _nameWords(n);
@@ -1853,6 +1872,7 @@ NameGuess? expandAbbreviation(Directory gameFolder, String abbr,
       if (found != null) return found;
     }
     if (bytes > maxBytes) break;
+    if (timeLimit != null && clock.elapsed > timeLimit) return null; // left to do by hand
   }
   return best(read, done: true);
 }
