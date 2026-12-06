@@ -244,6 +244,12 @@ Planned, in no fixed order:
 - Mod manager integration and community mod sharing
 - Translations
 - iOS and Android, after 2.0
+- Code-signing cert for releases
+- Forum credentials encrypted at rest
+- A watched downloads folder for new versions
+- A warning when old saves may not carry forward
+- Exclude tags from Library, Feed and Home
+- Import from F95Checker, XLibrary and wLib
 
 The full list is in the [feature backlog](docs/dev/BACKLOG.md).
 
