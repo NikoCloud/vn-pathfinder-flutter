@@ -55,12 +55,6 @@ class _GeneralPanel extends ConsumerWidget {
             },
           ),
         ),
-        if (isDevBuild || libraryLocalFetchReady)
-          _SettingRow(
-            label: 'Fill in from game files (not ready)',
-            subtitle: "Local fetch on every Ren'Py game, with undo. Development builds only for now",
-            trailing: _SmallButton('Open', onTap: () => showLocalFillDialog(context)),
-          ),
       ]),
     ]);
   }

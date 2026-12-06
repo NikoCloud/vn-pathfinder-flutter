@@ -55,6 +55,29 @@ void main() {
     expect(last!.$2.single.undone, isTrue);
   });
 
+  test('a game that takes longer than its time is left alone, to do by hand', () {
+    final root = Directory.systemTemp.createTempSync('vnpf_fill_slow');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final game = Directory(p.join(root.path, 'Game'))..createSync();
+    File(p.join(game.path, 'game', 'options.rpy'))
+      ..createSync(recursive: true)
+      ..writeAsStringSync('define config.name = _("Real Name")\n');
+    final r = readAndFill(game.path, name: 'Game', folderVersion: '', backupDir: p.join(root.path, 'b'), timeLimit: Duration.zero);
+    expect(r.timedOut, isTrue);
+    expect(r.change, isNull);
+    expect(Directory(p.join(game.path, '.vnpf')).existsSync(), isFalse, reason: 'nothing written');
+    expect(readAndFill(game.path, name: 'Game', folderVersion: '', backupDir: p.join(root.path, 'b2')).change, isNotNull,
+        reason: 'with time to read it');
+  });
+
+  test('the games a run read are remembered, so the next run reads only new ones', () {
+    final root = Directory.systemTemp.createTempSync('vnpf_fill_read');
+    addTearDown(() => root.deleteSync(recursive: true));
+    expect(loadReadGames(p.join(root.path, 'none')), isEmpty);
+    saveReadGames(root.path, {'S:/Games/A': 'read', 'S:/Games/B': 'timed out'});
+    expect(loadReadGames(root.path), {'S:/Games/A': 'read', 'S:/Games/B': 'timed out'});
+  });
+
   test('a game it reads nothing from is not touched', () {
     final root = Directory.systemTemp.createTempSync('vnpf_fill');
     addTearDown(() => root.deleteSync(recursive: true));

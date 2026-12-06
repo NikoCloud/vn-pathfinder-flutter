@@ -25,7 +25,11 @@ import '../widgets/game/game_actions.dart';
 import '../widgets/game/game_page.dart';
 import '../widgets/library/game_context_menu.dart';
 import '../widgets/library/library_card.dart';
+import '../providers/library_local_fetch_provider.dart';
+import '../services/library_local_fetch.dart' show libraryLocalFetchReady;
+import '../utils/app_paths.dart' show isDevBuild;
 import '../widgets/modals/add_game_modal.dart';
+import '../widgets/modals/local_fill_dialog.dart';
 import '../widgets/modals/metadata_fetch_modal.dart';
 import '../widgets/modals/settings_modal.dart';
 import '../widgets/sidebar/filter_panel.dart';
@@ -150,6 +154,20 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     _stopSelecting();
   }
 
+  /// Fill in from game files for the picked games, read again even if a run
+  /// read them before.
+  void _bulkFill() {
+    final fill = ref.read(localFillProvider);
+    if (fill.running) {
+      ref.read(notificationProvider.notifier).warning('A fill-in from game files is already running.');
+      return;
+    }
+    final picked = _pickedGroups();
+    ref.read(localFillProvider.notifier).start(only: picked);
+    ref.read(notificationProvider.notifier).info("Reading ${picked.length} game${picked.length == 1 ? "'s" : "s'"} files…");
+    _stopSelecting();
+  }
+
   /// One Fetch Metadata window for each game, in turn.
   Future<void> _bulkFetch() async {
     for (final group in _pickedGroups()) {
@@ -221,6 +239,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       onStatus: _bulkStatus,
                       onAddTo: _bulkAddTo,
                       onHide: _bulkHide,
+                      onFill: isDevBuild || libraryLocalFetchReady ? _bulkFill : null,
                       onDone: _stopSelecting,
                     ),
             ),
@@ -448,6 +467,7 @@ class _Toolbar extends ConsumerWidget {
             const SizedBox(width: 6),
           ],
           const _BackgroundSearchNote(),
+          const _LocalFillChip(),
           const _SizeSlider(),
           const SizedBox(width: 6),
           VpIconButton(icon: Icons.add, tooltip: 'Add a game', size: 32, onTap: () => showAddGameModal(context)),
@@ -457,6 +477,21 @@ class _Toolbar extends ConsumerWidget {
             size: 32,
             onTap: () => ref.read(libraryProvider.notifier).scan(),
           ),
+          // Things done now and then, not every day.
+          if (isDevBuild || libraryLocalFetchReady)
+            Builder(
+              builder: (context) => VpIconButton(
+                icon: Icons.more_horiz,
+                tooltip: 'More',
+                size: 32,
+                onTap: () async {
+                  final choice = await showVpMenuBelow<String>(context, [
+                    const VpMenuItem('fill', 'Fill in from game files…', icon: Icons.auto_fix_high_outlined),
+                  ]);
+                  if (choice == 'fill' && context.mounted) showLocalFillDialog(context);
+                },
+              ),
+            ),
         ],
       ),
     );
@@ -493,6 +528,27 @@ class _BackgroundSearchNote extends ConsumerWidget {
           ],
         ],
       ),
+      ),
+    );
+  }
+}
+
+/// A Fill in from game files run going on, or waiting for the next game.
+/// Opens the run's dialog.
+class _LocalFillChip extends ConsumerWidget {
+  const _LocalFillChip();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final run = ref.watch(localFillProvider);
+    if (!run.running && !run.scheduled) return const SizedBox.shrink();
+    final label = run.running ? 'Filling in from files ${run.done}/${run.total}' : 'Fill-in waits for your next game';
+    return Padding(
+      padding: const EdgeInsets.only(right: 10),
+      child: VpTool(
+        label: label,
+        icon: run.running ? Icons.auto_fix_high_outlined : Icons.schedule,
+        onTap: () => showLocalFillDialog(context),
       ),
     );
   }
@@ -605,6 +661,9 @@ class _BulkBar extends StatelessWidget {
   final ValueChanged<BuildContext> onStatus;
   final ValueChanged<BuildContext> onAddTo;
   final VoidCallback onHide;
+
+  /// Fill in from game files, when offered.
+  final VoidCallback? onFill;
   final VoidCallback onDone;
 
   const _BulkBar({
@@ -613,6 +672,7 @@ class _BulkBar extends StatelessWidget {
     required this.onStatus,
     required this.onAddTo,
     required this.onHide,
+    this.onFill,
     required this.onDone,
   });
 
@@ -642,6 +702,10 @@ class _BulkBar extends StatelessWidget {
             builder: (context) => VpButton(label: 'Add to view', small: true, onTap: none ? null : () => onAddTo(context)),
           ),
           const SizedBox(width: 8),
+          if (onFill != null) ...[
+            VpButton(label: 'Fill in from files', small: true, onTap: none ? null : onFill),
+            const SizedBox(width: 8),
+          ],
           VpButton(label: 'Hide', small: true, onTap: none ? null : onHide),
           const SizedBox(width: 8),
           VpButton(label: 'Done', small: true, tone: VpTone.quiet, onTap: onDone),

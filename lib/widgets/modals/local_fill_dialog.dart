@@ -4,10 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/library_local_fetch_provider.dart';
 import '../../providers/library_provider.dart';
 import '../../theme.dart';
+import '../../utils/app_paths.dart' show isDevBuild;
 import '../common/kit.dart';
 
-/// Local fetch over the whole library (#48): start, progress, and what it
-/// changed with undo. The run goes on if the dialog is closed.
+/// Local fetch over the whole library (#48): start it now or when the next
+/// game is played, its progress, and what it changed with undo. The run goes
+/// on if the dialog is closed.
 Future<void> showLocalFillDialog(BuildContext context) => showDialog<void>(context: context, builder: (_) => const _LocalFillDialog());
 
 class _LocalFillDialog extends ConsumerStatefulWidget {
@@ -19,12 +21,17 @@ class _LocalFillDialog extends ConsumerStatefulWidget {
 
 class _LocalFillDialogState extends ConsumerState<_LocalFillDialog> {
   bool _replace = false;
+  bool _again = false;
 
   @override
   Widget build(BuildContext context) {
     final run = ref.watch(localFillProvider);
     final notifier = ref.read(localFillProvider.notifier);
-    final games = LocalFillNotifier.targets(ref.watch(libraryGroupsProvider)).length;
+    final groups = ref.watch(libraryGroupsProvider);
+    final games = LocalFillNotifier.targets(groups).length;
+    final unread = LocalFillNotifier.unread(groups).length;
+    final todo = _again ? games : unread;
+    final idle = !run.running && !run.scheduled;
     final open = run.changes.where((c) => !c.undone).length;
     return Dialog(
       child: SizedBox(
@@ -43,10 +50,18 @@ class _LocalFillDialogState extends ConsumerState<_LocalFillDialog> {
               ),
               const SizedBox(height: 6),
               Text(
-                "Runs Local fetch on every Ren'Py game ($games in the library): the name, version and main menu art from "
-                "its own files. Nothing goes online. Games already fetched online are skipped, a game it reads nothing from "
-                "is left alone, and every change can be undone.",
+                "Reads each Ren'Py game's own files for its name, version and main menu art, and fills in what's missing. "
+                "Nothing goes online. Games already fetched online are skipped, a game it reads nothing from is left alone, "
+                "and every change can be undone.",
                 style: AppText.ui(fontSize: 12, color: AppColors.textMuted),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                unread == games
+                    ? 'The first run reads all $games games and can take several minutes on a big library. You can keep '
+                        'using the app meanwhile, though it may be slower. After that, only new games are read.'
+                    : '$unread of $games games are new since the last run. Only those are read.',
+                style: AppText.ui(fontSize: 12, color: AppColors.textSecondary),
               ),
               const SizedBox(height: 4),
               Text(
@@ -54,30 +69,54 @@ class _LocalFillDialogState extends ConsumerState<_LocalFillDialog> {
                 style: AppText.ui(fontSize: 11, color: AppColors.warning),
               ),
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  Checkbox(
-                    value: _replace,
-                    onChanged: run.running ? null : (b) => setState(() => _replace = b ?? false),
-                    visualDensity: VisualDensity.compact,
-                  ),
+              _Check(
+                value: _replace,
+                enabled: idle,
+                label: 'Also replace a title, version or cover a game already has (not on games fetched online)',
+                onChanged: (b) => setState(() => _replace = b),
+              ),
+              // Development builds always offer it, to test a whole library.
+              if (unread != games || isDevBuild)
+                _Check(
+                  value: _again,
+                  enabled: idle,
+                  label: 'Read every game again ($games)${isDevBuild ? ' (development builds: always shown)' : ''}',
+                  onChanged: (b) => setState(() => _again = b),
+                ),
+              const SizedBox(height: 8),
+              if (run.running)
+                Row(children: [
+                  const Spacer(),
+                  VpButton(label: run.stopping ? 'Stopping…' : 'Stop', tone: VpTone.quiet, small: true, onTap: run.stopping ? null : notifier.stop),
+                ])
+              else if (run.scheduled)
+                Row(children: [
                   Expanded(
                     child: Text(
-                      'Also replace a title, version or cover a game already has (not on games fetched online)',
-                      style: AppText.ui(fontSize: 12, color: AppColors.textSecondary),
+                      'Waiting for your next game: it starts a minute after the game opens, one game at a time.',
+                      style: AppText.ui(fontSize: 12, color: AppColors.accent),
                     ),
                   ),
-                  if (run.running)
-                    VpButton(label: run.stopping ? 'Stopping…' : 'Stop', tone: VpTone.quiet, small: true, onTap: run.stopping ? null : notifier.stop)
-                  else
-                    VpButton(
-                      label: 'Start',
-                      tone: VpTone.primary,
-                      small: true,
-                      onTap: games == 0 ? null : () => notifier.start(replace: _replace),
-                    ),
-                ],
-              ),
+                  VpButton(label: "Don't wait", tone: VpTone.quiet, small: true, onTap: notifier.cancelSchedule),
+                ])
+              else
+                Row(children: [
+                  const Spacer(),
+                  VpButton(label: 'Cancel', tone: VpTone.quiet, small: true, onTap: () => Navigator.pop(context)),
+                  const SizedBox(width: 8),
+                  VpButton(
+                    label: 'When I next play a game',
+                    small: true,
+                    onTap: todo == 0 || _again ? null : () => notifier.schedule(replace: _replace),
+                  ),
+                  const SizedBox(width: 8),
+                  VpButton(
+                    label: 'Start now',
+                    tone: VpTone.primary,
+                    small: true,
+                    onTap: todo == 0 ? null : () => notifier.start(replace: _replace, again: _again),
+                  ),
+                ]),
               if (run.running) ...[
                 const SizedBox(height: 8),
                 LinearProgressIndicator(
@@ -87,7 +126,18 @@ class _LocalFillDialogState extends ConsumerState<_LocalFillDialog> {
                   backgroundColor: AppColors.bgInput,
                 ),
                 const SizedBox(height: 4),
-                Text('${run.done} of ${run.total} read · ${run.changes.length} filled in · ${run.skipped} skipped (fetched online)', style: AppText.ui(fontSize: 11, color: AppColors.textMuted)),
+                Text(
+                  '${run.done} of ${run.total} read · ${run.changes.length} filled in · ${run.skipped} skipped (fetched online)'
+                  '${run.timedOut.isEmpty ? '' : ' · ${run.timedOut.length} too slow'}',
+                  style: AppText.ui(fontSize: 11, color: AppColors.textMuted),
+                ),
+              ],
+              if (run.timedOut.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Took too long to read, fill these in by hand (Fetch Metadata → Local): ${run.timedOut.join(', ')}',
+                  style: AppText.ui(fontSize: 11, color: AppColors.warning),
+                ),
               ],
               const SizedBox(height: 14),
               Row(
@@ -140,4 +190,20 @@ class _LocalFillDialogState extends ConsumerState<_LocalFillDialog> {
       ),
     );
   }
+}
+
+class _Check extends StatelessWidget {
+  final bool value;
+  final bool enabled;
+  final String label;
+  final ValueChanged<bool> onChanged;
+  const _Check({required this.value, required this.enabled, required this.label, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          Checkbox(value: value, onChanged: enabled ? (b) => onChanged(b ?? false) : null, visualDensity: VisualDensity.compact),
+          Expanded(child: Text(label, style: AppText.ui(fontSize: 12, color: AppColors.textSecondary))),
+        ],
+      );
 }

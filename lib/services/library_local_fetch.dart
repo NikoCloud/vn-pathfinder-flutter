@@ -96,8 +96,20 @@ bool _touched(String name) {
 /// Reads [folder] (a Ren'Py version) and fills in what [planFill] allows,
 /// first copying the files it changes into [backupDir]. Null when it read
 /// nothing useful or there was nothing to fill: such a game isn't touched.
-FillChange? fillOne(String folder, {required String name, required String folderVersion, required String backupDir, bool replace = false}) {
-  final info = localFetch(Directory(folder));
+FillChange? fillOne(String folder, {required String name, required String folderVersion, required String backupDir, bool replace = false}) =>
+    readAndFill(folder, name: name, folderVersion: folderVersion, backupDir: backupDir, replace: replace).change;
+
+/// [fillOne], giving up on a game that takes longer than [timeLimit] to
+/// read: that game is left to look up by hand ([timedOut]).
+({FillChange? change, bool timedOut}) readAndFill(String folder,
+    {required String name, required String folderVersion, required String backupDir, bool replace = false, Duration? timeLimit}) {
+  final info = localFetch(Directory(folder), timeLimit: timeLimit);
+  if (info.timedOut) return (change: null, timedOut: true);
+  return (change: _fill(folder, info, name: name, folderVersion: folderVersion, backupDir: backupDir, replace: replace), timedOut: false);
+}
+
+FillChange? _fill(String folder, LocalGameInfo info,
+    {required String name, required String folderVersion, required String backupDir, required bool replace}) {
   if (info.isEmpty) return null;
   final vnpf = Directory(p.join(folder, _vnpf));
   final metaFile = File(p.join(vnpf.path, _metadata));
@@ -188,4 +200,22 @@ void saveRunLog(String runDir, List<FillChange> changes, {required bool replace}
   } catch (_) {
     return null;
   }
+}
+
+/// The games a run has already read, by folder, so the next run reads only
+/// new ones: 'read', or 'timed out' for a game that took too long.
+Map<String, String> loadReadGames(String root) {
+  try {
+    final m = jsonDecode(File(p.join(root, 'read.json')).readAsStringSync());
+    return {for (final e in (m as Map).entries) '${e.key}': '${e.value}'};
+  } catch (_) {
+    return {};
+  }
+}
+
+void saveReadGames(String root, Map<String, String> read) {
+  try {
+    Directory(root).createSync(recursive: true);
+    File(p.join(root, 'read.json')).writeAsStringSync(jsonEncode(read));
+  } catch (_) {}
 }
