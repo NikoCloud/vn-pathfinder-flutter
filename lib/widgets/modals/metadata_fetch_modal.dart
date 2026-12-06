@@ -12,11 +12,11 @@ import '../../providers/settings_provider.dart';
 import '../../services/fetch_merge.dart';
 import '../../services/metadata_service.dart';
 import '../../services/scraping_service.dart' show ScrapingException, ScrapingService, scrapingServiceProvider, scrapingSessionProvider;
-import '../../services/scanner_service.dart';
 import '../../utils/formatters.dart';
 import 'local_fetch_panel.dart';
 import '../../providers/update_provider.dart';
 import '../../services/folder_reach.dart';
+import '../../services/game_layers.dart';
 import '../common/kit.dart' show TapTarget;
 
 // ── Entry point ───────────────────────────────────────────────────────────────
@@ -660,7 +660,8 @@ class _MetadataFetchModalState extends ConsumerState<MetadataFetchModal> {
               ?.sourceUrl;
       if (primaryUrl != null) meta['source_url'] = primaryUrl;
 
-      await saveGameMetadata(v.folderPath, meta);
+      // An online fetch writes only its own layer (#75 layers).
+      saveLayer(v.folderPath, layerOnline, meta);
       // What each forum thread of this game says now counts for update
       // alerts straight away, not after the daily check.
       for (final MapEntry(key: provider, value: r) in _pickedByProvider.entries) {
@@ -692,6 +693,7 @@ class _MetadataFetchModalState extends ConsumerState<MetadataFetchModal> {
             if (mounted) setState(() { _dlDone = done; _dlTotal = total; });
           },
         );
+        claimShownCover(v.folderPath, layerOnline);
         final notes = ref.read(notificationProvider.notifier);
         if (images.saved == 0) {
           notes.warning("The images couldn't be downloaded. Try another source.");
@@ -2317,4 +2319,4 @@ class _SourceTabs extends StatelessWidget {
 /// A game's saved info, read on a background isolate within a time limit
 /// (#62). Top-level, so only the path is sent to the isolate.
 Future<Map<String, dynamic>> _loadMetaInBackground(String folder) =>
-    FolderReach.run(folder, () => loadGameMetadata(Directory(folder)));
+    FolderReach.run(folder, () => loadLayer(Directory(folder), layerOnline));

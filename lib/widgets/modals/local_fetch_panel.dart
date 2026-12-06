@@ -10,8 +10,8 @@ import '../../models/game_group.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/notification_provider.dart';
 import '../../services/game_detect.dart';
+import '../../services/game_layers.dart';
 import '../../services/renpy_local.dart';
-import '../../services/scanner_service.dart';
 import '../../theme.dart';
 import '../common/kit.dart';
 
@@ -53,16 +53,15 @@ class _LocalFetchPanelState extends ConsumerState<LocalFetchPanel> {
       info = const LocalGameInfo();
     }
     if (!mounted) return;
-    final meta = v.metadata;
-    final hasCover = Directory(p.join(folder, '.vnpf')).existsSync() &&
-        Directory(p.join(folder, '.vnpf')).listSync().any((f) => p.basename(f.path).toLowerCase().startsWith('cover.'));
     setState(() {
       _info = info;
       _reading = false;
       // Don't offer to replace what's already there unless asked.
-      _useTitle = info.title != null && (meta['title'] as String? ?? '').isEmpty;
+      // It goes in its own layer, so it hides nothing the game already shows
+      // unless Game files is ranked first in the View menu.
+      _useTitle = info.title != null;
       _useVersion = info.version != null && v.versionStr.isEmpty;
-      _useCover = info.cover != null && !hasCover;
+      _useCover = info.cover != null;
     });
   }
 
@@ -71,21 +70,18 @@ class _LocalFetchPanelState extends ConsumerState<LocalFetchPanel> {
     if (v == null || info == null) return;
     setState(() => _applying = true);
     try {
-      final meta = Map<String, dynamic>.from(loadGameMetadata(v.folderPath));
+      // Local fetch writes only its own layer: it never hides what an online
+      // fetch or a hand edit put there, unless the View menu ranks it first.
+      final meta = loadLayer(v.folderPath, layerLocal);
       if (_useTitle && info.title != null) meta['title'] = info.title;
       if (_useVersion && info.version != null) meta['local_version'] = info.version;
       meta['local_fetched'] = DateTime.now().toIso8601String();
-      await saveGameMetadata(v.folderPath, meta);
-      final vnpf = Directory(p.join(v.folderPath.path, '.vnpf'))..createSync(recursive: true);
+      final dir = layerDir(v.folderPath, layerLocal)..createSync(recursive: true);
+      if (_useCover && info.icon != null) File(p.join(dir.path, 'icon.png')).writeAsBytesSync(info.icon!);
       if (_useCover && info.cover != null) {
-        for (final f in vnpf.listSync().whereType<File>()) {
-          if (p.basename(f.path).toLowerCase().startsWith('cover.')) f.deleteSync();
-        }
-        File(p.join(vnpf.path, 'cover${info.coverExt}')).writeAsBytesSync(info.cover!);
+        setLayerCover(v.folderPath, layerLocal, info.cover, ext: info.coverExt);
       }
-      // The game's own icon goes with its cover; title or version alone
-      // changes no pictures.
-      if (_useCover && info.icon != null) File(p.join(vnpf.path, 'icon.png')).writeAsBytesSync(info.icon!);
+      saveLayer(v.folderPath, layerLocal, meta);
       // Only this game changed, so only it is read again and Apply returns
       // at once; waiting for a full scan here meant waiting for the whole
       // library. The full scan still runs, in the background, to settle

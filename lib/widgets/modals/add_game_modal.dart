@@ -8,6 +8,7 @@ import '../../utils/formatters.dart';
 import '../../models/game_version.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../services/game_layers.dart';
 import '../../services/scanner_service.dart';
 import '../common/kit.dart' show TapTarget;
 
@@ -363,10 +364,10 @@ class _AddGameModalState extends ConsumerState<AddGameModal> {
           final name = _nameCtrl.text.trim();
           final ver = _versionCtrl.text.trim();
           if (name.isNotEmpty || ver.isNotEmpty) {
-            final meta = Map<String, dynamic>.from(version.metadata);
-            if (name.isNotEmpty) meta['title'] = name;
-            if (ver.isNotEmpty) meta['version_override'] = ver;
-            await saveGameMetadata(version.folderPath, meta);
+            editManual(version.folderPath, (meta) {
+              if (name.isNotEmpty) meta['title'] = name;
+              if (ver.isNotEmpty) meta['version_override'] = ver;
+            });
           }
         }
       } catch (e) {
@@ -391,10 +392,10 @@ class _AddGameModalState extends ConsumerState<AddGameModal> {
       final ver = _versionCtrl.text.trim();
 
       if (name.isNotEmpty || ver.isNotEmpty) {
-        final meta = Map<String, dynamic>.from(version.metadata);
-        if (name.isNotEmpty) meta['title'] = name;
-        if (ver.isNotEmpty) meta['version_override'] = ver;
-        await saveGameMetadata(version.folderPath, meta);
+        editManual(version.folderPath, (meta) {
+          if (name.isNotEmpty) meta['title'] = name;
+          if (ver.isNotEmpty) meta['version_override'] = ver;
+        });
       }
     }
 

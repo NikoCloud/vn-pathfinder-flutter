@@ -12,6 +12,7 @@ import 'package:path/path.dart' as p;
 import '../models/game_group.dart';
 import '../models/game_version.dart';
 import '../services/game_detect.dart' show GameEngine;
+import '../services/game_layers.dart';
 import '../services/library_local_fetch.dart';
 import '../utils/app_paths.dart';
 import 'library_provider.dart';
@@ -151,6 +152,18 @@ const localFillTimeLimit = Duration(seconds: 5);
 /// clear of the game's own loading.
 const localFillAfterLaunch = Duration(seconds: 60);
 
+// The jobs sent to a background isolate are made here, at the top level, so
+// they carry only what they're given: a closure made inside the notifier
+// would carry the run's timers too, and those can't be sent.
+(FillChange?, bool) Function() _fillJob(String folder, String name, String version, String backup, bool replace, LayerView view) =>
+    () {
+      final r = readAndFill(folder,
+          name: name, folderVersion: version, backupDir: backup, replace: replace, timeLimit: localFillTimeLimit, view: view);
+      return (r.change, r.timedOut);
+    };
+
+void Function() _undoJob(FillChange change, LayerView view) => () => undoFill(change, view: view);
+
 class LocalFillNotifier extends StateNotifier<LocalFillRun> {
   final Ref ref;
   Timer? _wait;
@@ -222,7 +235,8 @@ class LocalFillNotifier extends StateNotifier<LocalFillRun> {
     final read = loadReadGames(localFillRoot);
     final changes = <FillChange>[];
     final slow = <String>[];
-    var next = 0, done = 0, skipped = 0;
+    var next = 0, done = 0;
+    final view = LayerView.current;
     Future<void> worker() async {
       while (next < todo.length && !state.stopping) {
         final i = next++;
@@ -231,27 +245,24 @@ class LocalFillNotifier extends StateNotifier<LocalFillRun> {
         final backup = p.join(runDir, '$i');
         final clock = Stopwatch()..start();
         try {
-          final (online, c, timedOut) = await Isolate.run(() {
-            if (fetchedOnline(folder)) return (true, null, false);
-            final r = readAndFill(folder, name: name, folderVersion: version, backupDir: backup, replace: repl, timeLimit: localFillTimeLimit);
-            return (false, r.change, r.timedOut);
-          });
-          if (online) skipped++;
+          // Every game, fetched online or not: the fill writes only the
+          // game-files layer, so what came from the site is never touched.
+          final (c, timedOut) = await Isolate.run(_fillJob(folder, name, version, backup, repl, view));
           if (c != null) changes.add(c);
           if (timedOut) slow.add(name);
           read[folder] = timedOut ? 'timed out' : 'read';
           watch.game(name, clock.elapsedMilliseconds,
-              online ? 'skipped, fetched online' : timedOut ? 'TIMED OUT' : c == null ? 'nothing to fill' : 'filled ${c.fields.join(', ')}');
+              timedOut ? 'TIMED OUT' : c == null ? 'nothing to fill' : 'filled ${c.fields.join(', ')}');
         } catch (e) {
           watch.game(name, clock.elapsedMilliseconds, 'error: $e'); // a game it can't read is left as it was
         }
         done++;
-        if (mounted) state = state.copyWith(done: done, skipped: skipped, changes: List.of(changes), timedOut: List.of(slow));
+        if (mounted) state = state.copyWith(done: done, changes: List.of(changes), timedOut: List.of(slow));
       }
     }
 
     await Future.wait([for (var w = 0; w < atOnce; w++) worker()]);
-    watch.stop('Fill-in done: ${changes.length} filled, $skipped skipped (online), ${slow.length} timed out'
+    watch.stop('Fill-in done: ${changes.length} filled, ${slow.length} timed out'
         '${state.stopping ? ', stopped by hand' : ''}');
     saveReadGames(localFillRoot, read);
     if (changes.isNotEmpty) saveRunLog(runDir, changes, replace: repl);
@@ -264,7 +275,6 @@ class LocalFillNotifier extends StateNotifier<LocalFillRun> {
           todo.isEmpty
               ? 'No new games to fill in from their files'
               : '${stopped ? 'Stopped. ' : ''}Filled in $n game${n == 1 ? '' : 's'} from their files'
-                  '${skipped == 0 ? '' : ', skipped $skipped fetched online'}'
                   '${slow.isEmpty ? '' : ', ${slow.length} took too long (fill those in by hand)'}',
         );
   }
@@ -275,7 +285,8 @@ class LocalFillNotifier extends StateNotifier<LocalFillRun> {
 
   Future<void> undo(FillChange c) async {
     final copy = FillChange.fromJson(c.toJson());
-    await Isolate.run(() => undoFill(copy));
+    final view = LayerView.current;
+    await Isolate.run(_undoJob(copy, view));
     c.undone = true;
     saveRunLog(state.runDir, state.changes, replace: state.replace);
     state = state.copyWith(changes: List.of(state.changes));
@@ -283,10 +294,11 @@ class LocalFillNotifier extends StateNotifier<LocalFillRun> {
   }
 
   Future<void> undoAll() async {
+    final view = LayerView.current;
     for (final c in state.changes.where((c) => !c.undone).toList()) {
       final copy = FillChange.fromJson(c.toJson());
       try {
-        await Isolate.run(() => undoFill(copy));
+        await Isolate.run(_undoJob(copy, view));
         c.undone = true;
       } catch (_) {}
     }

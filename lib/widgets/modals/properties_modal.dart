@@ -9,6 +9,7 @@ import '../../models/game_version.dart';
 import '../../models/user_data.dart';
 import '../../providers/library_provider.dart';
 import '../../services/gallery_service.dart';
+import '../../services/game_layers.dart';
 import '../../services/scanner_service.dart';
 import '../common/kit.dart' show TapTarget;
 import '../../services/folder_picker.dart';
@@ -479,9 +480,7 @@ class _GeneralPanelState extends ConsumerState<_GeneralPanel> {
     //    it up immediately — this is what every widget reads for display.
     final v = widget.group.latestVersion;
     if (v != null) {
-      final meta = Map<String, dynamic>.from(loadGameMetadata(v.folderPath));
-      meta['title'] = name;
-      await saveGameMetadata(v.folderPath, meta);
+      editManual(v.folderPath, (meta) => meta['title'] = name);
       // Re-scan so the library list and detail panel update in real time.
       ref.read(libraryProvider.notifier).scan();
     }
@@ -586,10 +585,7 @@ class _LaunchPanelState extends ConsumerState<_LaunchPanel> {
     if (v == null) return;
 
     final args = _argsCtrl.text.trim();
-    final meta = Map<String, dynamic>.from(v.metadata)
-      ..['launch_arguments'] = args;
-    
-    await saveGameMetadata(v.folderPath, meta);
+    editManual(v.folderPath, (meta) => meta['launch_arguments'] = args);
     ref.read(libraryProvider.notifier).scan();
   }
 
@@ -598,9 +594,7 @@ class _LaunchPanelState extends ConsumerState<_LaunchPanel> {
     if (picked != null) {
       final path = picked;
       if (v != null) {
-        final meta = Map<String, dynamic>.from(v.metadata)
-          ..['exe_override'] = path;
-        await saveGameMetadata(v.folderPath, meta);
+        editManual(v.folderPath, (meta) => meta['exe_override'] = path);
         ref.read(libraryProvider.notifier).scan();
       }
     }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
 import 'app.dart';
+import 'providers/layer_view_provider.dart';
 import 'services/crash_log.dart';
 import 'widgets/crash_report_prompt.dart';
 import 'utils/app_paths.dart';
@@ -11,6 +12,8 @@ void main() async {
   seedDevData();
   // Before anything else, so the last run's log is read before this one writes.
   final crashReport = CrashLog.start();
+  // Which layers of game data show, before anything saves a game's data.
+  loadLayerView();
 
   await windowManager.ensureInitialized();
 

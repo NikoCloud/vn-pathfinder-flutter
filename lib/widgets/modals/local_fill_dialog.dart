@@ -49,9 +49,10 @@ class _LocalFillDialogState extends ConsumerState<_LocalFillDialog> {
               ),
               const SizedBox(height: 6),
               Text(
-                "Reads each Ren'Py game's own files for its name, version and main menu art, and fills in what's missing. "
-                "Nothing goes online. Games already fetched online are skipped, a game it reads nothing from is left alone, "
-                "and every change can be undone.",
+                "Reads each Ren'Py game's own files for its name, version and main menu art. Nothing goes online. "
+                "What it finds is kept apart, in the Game files layer: it never changes what an online fetch or your own "
+                "edits put there, and shows only where those have nothing, unless you change the View in the ⋯ menu. "
+                "Every change can be undone.",
                 style: AppText.ui(fontSize: 12, color: AppColors.textMuted),
               ),
               const SizedBox(height: 6),
@@ -71,7 +72,7 @@ class _LocalFillDialogState extends ConsumerState<_LocalFillDialog> {
               _Check(
                 value: _replace,
                 enabled: idle,
-                label: 'Also replace a title, version or cover a game already has (not on games fetched online)',
+                label: 'Also replace what an earlier run read from the game files',
                 onChanged: (b) => setState(() => _replace = b),
               ),
               const SizedBox(height: 8),
@@ -98,14 +99,25 @@ class _LocalFillDialogState extends ConsumerState<_LocalFillDialog> {
                   VpButton(
                     label: 'When I next play a game',
                     small: true,
-                    onTap: todo == 0 ? null : () => notifier.schedule(replace: _replace, again: _again),
+                    onTap: todo == 0
+                        ? null
+                        : () {
+                            notifier.schedule(replace: _replace, again: _again);
+                            Navigator.pop(context);
+                          },
                   ),
                   const SizedBox(width: 8),
                   VpButton(
                     label: 'Start now',
                     tone: VpTone.primary,
                     small: true,
-                    onTap: todo == 0 ? null : () => notifier.start(replace: _replace, again: _again),
+                    onTap: todo == 0
+                        ? null
+                        : () {
+                            // Runs on with the window closed; the toolbar chip shows it.
+                            notifier.start(replace: _replace, again: _again);
+                            Navigator.pop(context);
+                          },
                   ),
                 ]),
               // Under the buttons: unticked reads only games no run has read.
@@ -130,7 +142,7 @@ class _LocalFillDialogState extends ConsumerState<_LocalFillDialog> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${run.done} of ${run.total} read · ${run.changes.length} filled in · ${run.skipped} skipped (fetched online)'
+                  '${run.done} of ${run.total} read · ${run.changes.length} filled in'
                   '${run.timedOut.isEmpty ? '' : ' · ${run.timedOut.length} too slow'}',
                   style: AppText.ui(fontSize: 11, color: AppColors.textMuted),
                 ),

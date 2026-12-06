@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:vn_pathfinder/services/game_layers.dart';
 import 'package:vn_pathfinder/services/library_local_fetch.dart';
 import 'package:vn_pathfinder/services/renpy_local.dart';
 
@@ -26,28 +27,31 @@ void main() {
     });
   });
 
-  test('fillOne writes with a copy, undoFill puts it back', () {
+  test('fillOne writes only the game-files layer, with a copy; undoFill puts it back', () {
     final root = Directory.systemTemp.createTempSync('vnpf_fill');
     addTearDown(() => root.deleteSync(recursive: true));
     final game = Directory(p.join(root.path, 'Game'))..createSync();
     Directory(p.join(game.path, 'game')).createSync();
     File(p.join(game.path, 'game', 'options.rpy')).writeAsStringSync('define config.name = _("Real Name")\ndefine config.version = "0.4"\n');
     final vnpf = Directory(p.join(game.path, '.vnpf'))..createSync();
-    final meta = File(p.join(vnpf.path, 'metadata.json'))..writeAsStringSync(jsonEncode({'developer': 'Dev'}));
-    final before = meta.readAsStringSync();
+    final meta = File(p.join(vnpf.path, 'metadata.json'))..writeAsStringSync(jsonEncode({'developer': 'Dev', 'title': 'Site', 'source_url': 'u'}));
 
-    final change = fillOne(game.path, name: 'Game', folderVersion: '', backupDir: p.join(root.path, 'run', '0'));
+    final change = fillOne(game.path, name: 'Game', folderVersion: '', backupDir: p.join(root.path, 'run', '0'), view: LayerView.normal);
     expect(change, isNotNull);
     expect(change!.fields, containsAll(['title', 'version']));
+    expect(loadLayer(game, layerLocal)['title'], 'Real Name');
+    expect(loadLayer(game, layerOnline)['title'], 'Site', reason: 'what came from the site is untouched');
     final after = jsonDecode(meta.readAsStringSync()) as Map;
-    expect(after['title'], 'Real Name');
-    expect(after['developer'], 'Dev', reason: 'other values kept');
+    expect(after['title'], 'Site', reason: 'online ranks above game files');
+    expect(after['local_version'], '0.4');
+    expect(after['developer'], 'Dev');
 
     expect(fillOne(game.path, name: 'Game', folderVersion: '', backupDir: p.join(root.path, 'run2', '0')), isNull,
         reason: 'nothing missing any more');
 
-    undoFill(change);
-    expect(meta.readAsStringSync(), before);
+    undoFill(change, view: LayerView.normal);
+    expect(loadLayer(game, layerLocal), isEmpty);
+    expect((jsonDecode(meta.readAsStringSync()) as Map).containsKey('local_version'), isFalse);
     expect(change.undone, isTrue);
 
     saveRunLog(p.join(root.path, 'runs', '2026-12-03'), [change], replace: false);

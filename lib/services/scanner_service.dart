@@ -15,6 +15,7 @@ import 'package:archive/archive_io.dart';
 import 'extraction_service.dart';
 import 'game_detect.dart';
 import 'folder_names.dart';
+import 'game_layers.dart' show customArtShown;
 export 'folder_names.dart';
 
 // Ported from 1.0 Python logic.
@@ -291,8 +292,9 @@ File? findArtPath(Directory gamePath) {
 
 /// Returns ordered image paths for the carousel (cover first, then screenshots).
 List<File> groupCarouselPaths(GameGroup g, String? customArtPath) {
-  // Custom art override
-  if (customArtPath != null) {
+  // Custom art override: a manual edit, so only while the View shows manual
+  // edits above the layer the cover came from (see game_layers.dart).
+  if (customArtPath != null && customArtShown(g.latestVersion?.metadata ?? const {})) {
     final cf = File(customArtPath);
     if (cf.existsSync()) {
       final paths = <File>[cf];

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import 'game_layers.dart';
 import 'renpy_local.dart';
 
 /// Local fetch over the whole library (#48): what to fill in for one game,
@@ -87,41 +88,48 @@ bool fetchedOnline(String folder) {
   }
 }
 
-/// The files a fill can change, in a game's `.vnpf` folder.
+/// The files a fill can change, in a game's local layer.
 bool _touched(String name) {
   final n = name.toLowerCase();
   return n == _metadata || n == 'icon.png' || n.startsWith('cover.');
 }
 
-/// Reads [folder] (a Ren'Py version) and fills in what [planFill] allows,
-/// first copying the files it changes into [backupDir]. Null when it read
-/// nothing useful or there was nothing to fill: such a game isn't touched.
-FillChange? fillOne(String folder, {required String name, required String folderVersion, required String backupDir, bool replace = false}) =>
-    readAndFill(folder, name: name, folderVersion: folderVersion, backupDir: backupDir, replace: replace).change;
+/// Reads [folder] (a Ren'Py version) and fills its local layer (see
+/// game_layers.dart) with what [planFill] allows, first copying that layer
+/// into [backupDir]. Only the local layer is written: what an online fetch
+/// or a hand edit put there is never touched, and shows over it unless the
+/// View menu says otherwise. Null when it read nothing useful or the layer
+/// already says the same: such a game isn't touched. [replace] also
+/// replaces what an earlier fill put in the layer.
+FillChange? fillOne(String folder,
+        {required String name, required String folderVersion, required String backupDir, bool replace = false, LayerView? view}) =>
+    readAndFill(folder, name: name, folderVersion: folderVersion, backupDir: backupDir, replace: replace, view: view).change;
 
 /// [fillOne], giving up on a game that takes longer than [timeLimit] to
 /// read: that game is left to look up by hand ([timedOut]).
 ({FillChange? change, bool timedOut}) readAndFill(String folder,
-    {required String name, required String folderVersion, required String backupDir, bool replace = false, Duration? timeLimit}) {
+    {required String name,
+    required String folderVersion,
+    required String backupDir,
+    bool replace = false,
+    Duration? timeLimit,
+    LayerView? view}) {
   final info = localFetch(Directory(folder), timeLimit: timeLimit);
   if (info.timedOut) return (change: null, timedOut: true);
-  return (change: _fill(folder, info, name: name, folderVersion: folderVersion, backupDir: backupDir, replace: replace), timedOut: false);
+  return (
+    change: _fill(folder, info, name: name, folderVersion: folderVersion, backupDir: backupDir, replace: replace, view: view),
+    timedOut: false
+  );
 }
 
 FillChange? _fill(String folder, LocalGameInfo info,
-    {required String name, required String folderVersion, required String backupDir, required bool replace}) {
+    {required String name, required String folderVersion, required String backupDir, required bool replace, LayerView? view}) {
   if (info.isEmpty) return null;
-  final vnpf = Directory(p.join(folder, _vnpf));
-  final metaFile = File(p.join(vnpf.path, _metadata));
-  Map<String, dynamic> meta = {};
-  if (metaFile.existsSync()) {
-    try {
-      meta = Map<String, dynamic>.from(jsonDecode(metaFile.readAsStringSync()) as Map);
-    } catch (_) {
-      return null; // a metadata file it can't read: leave it alone
-    }
-  }
-  final hasCover = vnpf.existsSync() && vnpf.listSync().any((f) => p.basename(f.path).toLowerCase().startsWith('cover.'));
+  final game = Directory(folder);
+  ensureLayers(game);
+  final dir = layerDir(game, layerLocal);
+  final meta = loadLayer(game, layerLocal);
+  final hasCover = dir.existsSync() && dir.listSync().any((f) => p.basename(f.path).toLowerCase().startsWith('cover.'));
   final fill = planFill(
     info,
     title: meta['title'] as String? ?? '',
@@ -132,50 +140,47 @@ FillChange? _fill(String folder, LocalGameInfo info,
   );
   if (fill.isEmpty) return null;
 
-  // The copy first: what the fill changes, and a list of what was there.
+  // The copy first: the layer as it was, and a list of what was there.
   final backup = Directory(backupDir)..createSync(recursive: true);
   final had = <String>[];
-  if (vnpf.existsSync()) {
-    for (final f in vnpf.listSync().whereType<File>()) {
+  if (dir.existsSync()) {
+    for (final f in dir.listSync().whereType<File>()) {
       final n = p.basename(f.path);
       if (!_touched(n)) continue;
       f.copySync(p.join(backup.path, n));
       had.add(n);
     }
   }
-  File(p.join(backup.path, 'had.json')).writeAsStringSync(jsonEncode({'folder': folder, 'files': had}));
+  File(p.join(backup.path, 'had.json')).writeAsStringSync(jsonEncode({'folder': folder, 'layer': layerLocal, 'files': had}));
 
-  vnpf.createSync(recursive: true);
+  dir.createSync(recursive: true);
   if (fill.title != null) meta['title'] = fill.title;
   if (fill.version != null) meta['local_version'] = fill.version;
   meta['local_fetched'] = DateTime.now().toIso8601String();
-  metaFile.writeAsStringSync(const JsonEncoder.withIndent('  ').convert(meta));
-  if (fill.cover) {
-    for (final f in vnpf.listSync().whereType<File>()) {
-      if (p.basename(f.path).toLowerCase().startsWith('cover.')) f.deleteSync();
-    }
-    File(p.join(vnpf.path, 'cover${info.coverExt}')).writeAsBytesSync(info.cover!);
-    if (info.icon != null) File(p.join(vnpf.path, 'icon.png')).writeAsBytesSync(info.icon!);
-  }
+  if (fill.cover && info.icon != null) File(p.join(dir.path, 'icon.png')).writeAsBytesSync(info.icon!);
+  if (fill.cover) setLayerCover(game, layerLocal, info.cover, ext: info.coverExt, view: view);
+  saveLayer(game, layerLocal, meta, view: view);
   return FillChange(folder: folder, name: name, fields: fill.fields, backup: backup.path);
 }
 
-/// Puts back what [change] replaced: the files it changed are removed and
-/// the copies restored. Throws when the copy is gone.
-void undoFill(FillChange change) {
+/// Puts back what [change] replaced: the local layer as it was, and what's
+/// shown rebuilt. Throws when the copy is gone.
+void undoFill(FillChange change, {LayerView? view}) {
   final had = File(p.join(change.backup, 'had.json'));
   if (!had.existsSync()) throw const FileSystemException('The copy of what it replaced is gone');
   final files = [for (final f in (jsonDecode(had.readAsStringSync()) as Map)['files'] as List) '$f'];
-  final vnpf = Directory(p.join(change.folder, _vnpf));
-  if (vnpf.existsSync()) {
-    for (final f in vnpf.listSync().whereType<File>()) {
+  final game = Directory(change.folder);
+  final dir = layerDir(game, layerLocal);
+  if (dir.existsSync()) {
+    for (final f in dir.listSync().whereType<File>()) {
       if (_touched(p.basename(f.path))) f.deleteSync();
     }
   }
-  if (files.isNotEmpty) vnpf.createSync(recursive: true);
+  if (files.isNotEmpty) dir.createSync(recursive: true);
   for (final n in files) {
-    File(p.join(change.backup, n)).copySync(p.join(vnpf.path, n));
+    File(p.join(change.backup, n)).copySync(p.join(dir.path, n));
   }
+  showLayers(game, view ?? LayerView.current);
   change.undone = true;
 }
 

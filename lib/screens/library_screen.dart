@@ -27,6 +27,7 @@ import '../widgets/library/game_context_menu.dart';
 import '../widgets/library/library_card.dart';
 import '../providers/library_local_fetch_provider.dart';
 import '../services/library_local_fetch.dart' show libraryLocalFetchReady;
+import '../widgets/modals/layer_view_menu.dart';
 import '../utils/app_paths.dart' show isDevBuild;
 import '../widgets/modals/add_game_modal.dart';
 import '../widgets/modals/local_fill_dialog.dart';
@@ -468,6 +469,7 @@ class _Toolbar extends ConsumerWidget {
           ],
           const _BackgroundSearchNote(),
           const _LocalFillChip(),
+          Builder(builder: (context) => LayerViewChip(onTap: () => _openMore(context))),
           const _SizeSlider(),
           const SizedBox(width: 6),
           VpIconButton(icon: Icons.add, tooltip: 'Add a game', size: 32, onTap: () => showAddGameModal(context)),
@@ -477,25 +479,27 @@ class _Toolbar extends ConsumerWidget {
             size: 32,
             onTap: () => ref.read(libraryProvider.notifier).scan(),
           ),
-          // Things done now and then, not every day.
-          if (isDevBuild || libraryLocalFetchReady)
-            Builder(
-              builder: (context) => VpIconButton(
-                icon: Icons.more_horiz,
-                tooltip: 'More',
-                size: 32,
-                onTap: () async {
-                  final choice = await showVpMenuBelow<String>(context, [
-                    const VpMenuItem('fill', 'Fill in from game files…', icon: Icons.auto_fix_high_outlined),
-                  ]);
-                  if (choice == 'fill' && context.mounted) showLocalFillDialog(context);
-                },
-              ),
+          // Things done now and then, not every day: the View (which layers
+          // of game data show) and Fill in from game files.
+          Builder(
+            builder: (context) => VpIconButton(
+              icon: Icons.more_horiz,
+              tooltip: 'More',
+              size: 32,
+              onTap: () => _openMore(context),
             ),
+          ),
         ],
       ),
     );
   }
+}
+
+Future<void> _openMore(BuildContext context) async {
+  final choice = await showLibraryMoreMenu(context, actions: [
+    if (isDevBuild || libraryLocalFetchReady) ('fill', 'Fill in from game files…', Icons.auto_fix_high_outlined),
+  ]);
+  if (choice == 'fill' && context.mounted) showLocalFillDialog(context);
 }
 
 /// While new or moved games are looked for behind a library that's already
