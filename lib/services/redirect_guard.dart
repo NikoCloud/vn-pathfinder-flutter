@@ -78,6 +78,11 @@ const forumSites = ['f95zone.to', 'lewdcorner.com', 'azkoselscorner.com'];
 
 bool isForumSite(String site) => forumSites.contains(site);
 
+/// A forum page the app may open in its signed-in browser: https, on one of
+/// the forums. Links saved in a game's data are checked with this first, since
+/// that data can come from anywhere.
+bool isForumUrl(String url) => Uri.tryParse(url)?.scheme == 'https' && isForumSite(siteOf(url));
+
 /// Mega's site saves files from inside the page, so the browser never reports
 /// them as downloads; the download folder is watched instead.
 bool isMegaSite(String site) => site == 'mega.nz' || site == 'mega.io' || site == 'mega.co.nz';

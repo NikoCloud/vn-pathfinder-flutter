@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../providers/app_update_provider.dart';
 import '../../services/app_update_service.dart';
 import '../../theme.dart';
 import '../common/kit.dart';
 import '../common/release_notes.dart';
+import '../../utils/web_link.dart';
 
 /// What's new in the available release, and the button that installs it.
 void showAppUpdateDialog(BuildContext context) {
@@ -106,7 +106,7 @@ class _AppUpdateDialog extends ConsumerWidget {
                     label: 'Release page',
                     icon: Icons.open_in_new,
                     tone: VpTone.quiet,
-                    onTap: () => launchUrl(Uri.parse(release.pageUrl)),
+                    onTap: () => launchWebUrl(release.pageUrl),
                   ),
                   const Spacer(),
                   VpButton(

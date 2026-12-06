@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import '../theme.dart';
 import '../utils/app_paths.dart';
+import '../utils/safe_file.dart';
 import '../services/fetch_merge.dart' show tagKey;
 
 // ── Settings Model ────────────────────────────────────────────────────────────
@@ -297,7 +298,10 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
     try {
       final raw = jsonDecode(f.readAsStringSync()) as Map<String, dynamic>;
       state = AppSettings.fromJson(raw);
-    } catch (_) {}
+    } catch (e) {
+      // Starts from the defaults, but what was there is kept, not overwritten.
+      debugPrint(keepUnreadable(f, e));
+    }
   }
 
   Future<void>? _saving;
@@ -318,9 +322,7 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
     do {
       _saveAgain = false;
       try {
-        final f = _settingsFile();
-        f.parent.createSync(recursive: true);
-        await f.writeAsString(const JsonEncoder.withIndent('  ').convert(state.toJson()));
+        await writeAtomic(_settingsFile(), const JsonEncoder.withIndent('  ').convert(state.toJson()));
       } catch (e) {
         debugPrint('Saving settings failed: $e');
       }

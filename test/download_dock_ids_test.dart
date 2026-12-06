@@ -2,6 +2,7 @@
 // dock must keep a finished download apart from a new one with the same
 // browser number: no shared progress, and closing one card leaves the other.
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -78,6 +79,9 @@ void main() {
     expect(isProgramFile(r'C:\lib\Setup.EXE'), isTrue);
     expect(isProgramFile('game.zip'), isFalse);
     expect(isProgramFile('game-1.0-pc.rar'), isFalse);
+    expect(isProgramFile('setup.exe.'), isTrue, reason: 'Windows drops the trailing dot');
+    expect(isProgramFile('setup.exe . '), isTrue);
+    expect(isProgramFile('game.iso'), isTrue);
 
     await send(_event(1, WebviewDownloadState.started, path: 'Setup.exe'));
     await send(_event(2, WebviewDownloadState.started, path: 'game.zip'));
@@ -96,5 +100,18 @@ void main() {
     // Cancelled in the browser, which then reports it interrupted.
     await send(_event(3, WebviewDownloadState.interrupted, path: 'free_gift.scr'));
     expect(c.read(downloadsProvider)[2].stage, JobStage.failed);
+
+    // A small program finishes before the pause reaches the browser: it still
+    // waits for the answer, and Cancel deletes it.
+    final tmp = Directory.systemTemp.createTempSync('vnpf_dock');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    final exe = File('${tmp.path}${Platform.pathSeparator}tiny.bat')..writeAsStringSync('@echo off');
+    await send(_event(4, WebviewDownloadState.started, path: exe.path));
+    await send(_event(4, WebviewDownloadState.completed, path: exe.path, received: 9));
+    jobs = c.read(downloadsProvider);
+    expect(jobs[3].stage, JobStage.asking, reason: 'not marked saved behind your back');
+    dock.answer(jobs[3], download: false);
+    expect(c.read(downloadsProvider)[3].stage, JobStage.failed);
+    expect(exe.existsSync(), isFalse);
   });
 }

@@ -76,6 +76,19 @@ void main() {
     onlyLeft(['Game-1.0']);
   });
 
+  test("a .vnpf folder inside the archive is dropped; the app's own data is kept on update", () async {
+    final target = await place(zip('Game-1.0.zip', {
+      ...renpyGame('Game/'),
+      'Game/.vnpf/metadata.json': '{"launch_arguments":"-evil"}',
+    }));
+    expect(tree(target).where((f) => f.startsWith('.vnpf/')), isEmpty);
+    File(p.join(target, '.vnpf', 'metadata.json'))
+      ..createSync(recursive: true)
+      ..writeAsStringSync('{"title":"Mine"}');
+    await place(zip('Game-1.0.zip', {...renpyGame('Game/'), 'Game/.vnpf/metadata.json': '{}'}), previous: target);
+    expect(File(p.join(target, '.vnpf', 'metadata.json')).readAsStringSync(), '{"title":"Mine"}');
+  });
+
   test('2. one folder with everything inside is lifted out', () async {
     final target = await place(zip('Game.zip', renpyGame('Game-1.0-pc/')));
     expect(tree(target), contains('Game.exe'));

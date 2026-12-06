@@ -20,6 +20,8 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import '../utils/safe_file.dart';
+
 /// The layers, as they're named on disk.
 const layerManual = 'manual', layerOnline = 'online', layerLocal = 'local';
 const allLayers = [layerManual, layerOnline, layerLocal];
@@ -98,10 +100,7 @@ Map<String, dynamic> _readJson(File f) {
   }
 }
 
-void _writeJson(File f, Map<String, dynamic> m) {
-  f.parent.createSync(recursive: true);
-  f.writeAsStringSync(const JsonEncoder.withIndent('  ').convert(m));
-}
+void _writeJson(File f, Map<String, dynamic> m) => writeAtomicSync(f, const JsonEncoder.withIndent('  ').convert(m));
 
 File? _coverIn(Directory dir) {
   if (!dir.existsSync()) return null;
@@ -268,7 +267,7 @@ void showLayers(Directory game, LayerView view) {
 
   final text = const JsonEncoder.withIndent('  ').convert(merged);
   final file = File(p.join(vnpf.path, _meta));
-  if (!file.existsSync() || file.readAsStringSync() != text) file.writeAsStringSync(text);
+  if (!file.existsSync() || file.readAsStringSync() != text) writeAtomicSync(file, text);
 }
 
 /// Sorts and shows every game folder in [folders] for [view], for the View

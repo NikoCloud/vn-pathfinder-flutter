@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:vn_pathfinder/services/gallery_service.dart';
 import 'package:vn_pathfinder/services/game_layers.dart';
 
 void main() {
@@ -129,5 +130,26 @@ void main() {
     expect(LayerView.fromJson(jsonDecode(jsonEncode(v.toJson()))), v);
     expect(LayerView.fromJson({'order': ['online', 'bogus']}).order, [layerOnline, layerManual, layerLocal]);
     expect(LayerView.fromJson(null).isNormal, isTrue);
+  });
+
+  test('a cover picked in the gallery is a manual edit and survives a View change', () {
+    oldData({'source_url': 'u'}, cover: [1, 1, 1]);
+    final vnpf = Directory(p.join(game.path, '.vnpf'));
+    File(p.join(vnpf.path, 'screenshot_1.png')).writeAsBytesSync([7, 7]);
+    GalleryService.setCover(vnpf, File(p.join(vnpf.path, 'screenshot_1.png')));
+    expect(shownCover().readAsBytesSync(), [7, 7]);
+    expect(File(p.join(layerDir(game, layerManual).path, 'cover.png')).readAsBytesSync(), [7, 7]);
+    showLayers(game, const LayerView(order: [layerOnline, layerManual, layerLocal]));
+    expect(shownCover().readAsBytesSync(), [1, 1, 1], reason: 'online ranked first');
+    showLayers(game, LayerView.normal);
+    expect(shownCover().readAsBytesSync(), [7, 7], reason: 'still there');
+  });
+
+  test('the first image added to a game without a cover becomes its manual cover', () {
+    final pick = File(p.join(game.path, 'pick.jpg'))..writeAsBytesSync([3]);
+    GalleryService.add(Directory(p.join(game.path, '.vnpf')), [pick]);
+    showLayers(game, LayerView.normal);
+    expect(shownCover().readAsBytesSync(), [3]);
+    expect(File(p.join(layerDir(game, layerManual).path, 'cover.jpg')).existsSync(), isTrue);
   });
 }

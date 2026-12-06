@@ -39,6 +39,8 @@ class _RemotePlayPanelState extends ConsumerState<RemotePlayPanel> {
     final running = rp.status == RemotePlayStatus.running;
     final link =
         remotePlayLink(lan: rp.lan, tailscale: rp.tailscale, useTailscale: settings.remotePlayTailscale, https: rp.https);
+    final tailscaleOnly = settings.remotePlayTailscale && (rp.tailscale?.running ?? false);
+    final awayLink = settings.remotePlayRouter && !tailscaleOnly ? remotePlayInternetLink(rp.publicIp) : null;
 
     return ColoredBox(
       color: AppColors.bgSecondary,
@@ -95,7 +97,7 @@ class _RemotePlayPanelState extends ConsumerState<RemotePlayPanel> {
           ]),
 
           _Group(title: 'PAIRING', children: [
-            _Dim(enabled: running, child: _PairingSection(rp: rp, link: link)),
+            _Dim(enabled: running, child: _PairingSection(rp: rp, link: link, awayLink: awayLink)),
           ]),
 
           _Group(title: 'PAIRED DEVICES', children: [
@@ -254,8 +256,8 @@ class _TailscaleSection extends ConsumerWidget {
           const SizedBox(height: 6),
           // Always readable and usable: this is how people find out about it.
           Text(
-            'Without Tailscale, remote play works only on the same network as this PC, such as your home Wi-Fi. Nothing '
-            'is reachable from outside it.\n\n'
+            'Without Tailscale, remote play works only on the same network as this PC, such as your home Wi-Fi, unless '
+            'you turn on the router option below.\n\n'
             'With Tailscale it works anywhere. Tailscale links your own devices directly and encrypts everything between '
             'them, so the stream never passes through anyone else\'s server in a form they can read. Install it on this PC '
             'and on your phone, and sign in to the same account on both. It is free for personal use.',
@@ -361,7 +363,7 @@ class _RouterSectionState extends ConsumerState<_RouterSection> {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text('Away from home without Tailscale: open it through my router',
+                  child: Text('Away from home without Tailscale: open it through my router (experimental)',
                       style: AppText.ui(fontSize: 13, color: AppColors.textPrimary)),
                 ),
               ],
@@ -371,6 +373,12 @@ class _RouterSectionState extends ConsumerState<_RouterSection> {
               'Asks your router to pass remote play\'s connections from the internet to this PC. Tailscale is the better '
               'way when you can use it; this is for when you can\'t.',
               style: small,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Experimental. Over the internet the page travels unencrypted, so on a network you don\'t trust (café or '
+              'hotel Wi-Fi) someone could alter it and take over the phone\'s pairing. Use Tailscale if you can.',
+              style: AppText.ui(fontSize: 11, color: AppColors.warning),
             ),
             if (ticked && tailscaleOnly) ...[
               const SizedBox(height: 6),
@@ -435,13 +443,27 @@ class _RouterSectionState extends ConsumerState<_RouterSection> {
   }
 }
 
-class _PairingSection extends ConsumerWidget {
+class _PairingSection extends ConsumerStatefulWidget {
   final RemotePlayState rp;
   final String? link;
-  const _PairingSection({required this.rp, required this.link});
+
+  /// The router's link away from home, when that's on: the QR can carry it
+  /// instead of the home link, for pairing a phone that's away.
+  final String? awayLink;
+  const _PairingSection({required this.rp, required this.link, this.awayLink});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_PairingSection> createState() => _PairingSectionState();
+}
+
+class _PairingSectionState extends ConsumerState<_PairingSection> {
+  bool _away = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final rp = widget.rp;
+    final away = _away && widget.awayLink != null;
+    final link = away ? widget.awayLink : widget.link;
     final notifier = ref.read(remotePlayProvider.notifier);
     final req = rp.request;
     final pairing = rp.pairing;
@@ -474,7 +496,7 @@ class _PairingSection extends ConsumerWidget {
             Container(
               color: Colors.white,
               padding: const EdgeInsets.all(10),
-              child: SizedBox(width: 168, height: 168, child: QrView(data: pairing.qrData(link!))),
+              child: SizedBox(width: 168, height: 168, child: QrView(data: pairing.qrData(link))),
             ),
             const SizedBox(width: 18),
             Expanded(
@@ -482,6 +504,31 @@ class _PairingSection extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('Scan this with the phone\'s camera.', style: AppText.ui(fontSize: 13, color: AppColors.textPrimary)),
+                  if (widget.awayLink != null) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        VpButton(
+                          label: 'Home link',
+                          small: true,
+                          tone: away ? VpTone.quiet : VpTone.primary,
+                          onTap: () => setState(() => _away = false),
+                        ),
+                        const SizedBox(width: 6),
+                        VpButton(
+                          label: 'Away link',
+                          small: true,
+                          tone: away ? VpTone.primary : VpTone.quiet,
+                          onTap: () => setState(() => _away = true),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      away ? 'For a phone away from home, through your router.' : 'For a phone on your home network.',
+                      style: AppText.ui(fontSize: 11, color: AppColors.textMuted),
+                    ),
+                  ],
                   const SizedBox(height: 10),
                   Text('Or open the link on the phone and type:', style: AppText.ui(fontSize: 12, color: AppColors.textSecondary)),
                   const SizedBox(height: 4),

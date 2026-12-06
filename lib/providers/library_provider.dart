@@ -16,6 +16,7 @@ import '../services/scanner_service.dart';
 import 'notification_provider.dart';
 import 'settings_provider.dart';
 import '../utils/app_paths.dart';
+import '../utils/safe_file.dart';
 import '../models/version_stats.dart';
 
 // ── Image Epoch ───────────────────────────────────────────────────────────────
@@ -45,7 +46,11 @@ class UserDataNotifier extends StateNotifier<UserData> {
     try {
       final raw = jsonDecode(f.readAsStringSync()) as Map<String, dynamic>;
       state = UserData.fromJson(raw);
-    } catch (_) {}
+    } catch (e) {
+      // A file it can't read is kept, and not backed up over the good copies.
+      debugPrint(keepUnreadable(f, e));
+      return;
+    }
 
     // Perform background backup on startup
     _performBackup();
@@ -87,12 +92,30 @@ class UserDataNotifier extends StateNotifier<UserData> {
     }
   }
 
-  Future<void> save() async {
-    final f = _userdataFile();
-    f.parent.createSync(recursive: true);
-    await f.writeAsString(
-      const JsonEncoder.withIndent('  ').convert(state.toJson()),
-    );
+  Future<void>? _saving;
+  bool _saveAgain = false;
+
+  /// Writes userdata.json. One write at a time, as settings do: a save asked
+  /// for while one runs (a note typed key by key, a status set on many games)
+  /// waits and then writes the newest data once, and each write replaces the
+  /// file in one step.
+  Future<void> save() {
+    if (_saving != null) {
+      _saveAgain = true;
+      return _saving!;
+    }
+    return _saving = _write().whenComplete(() => _saving = null);
+  }
+
+  Future<void> _write() async {
+    do {
+      _saveAgain = false;
+      try {
+        await writeAtomic(_userdataFile(), const JsonEncoder.withIndent('  ').convert(state.toJson()));
+      } catch (e) {
+        debugPrint('Saving your library data failed: $e');
+      }
+    } while (_saveAgain);
   }
 
   void update(UserData Function(UserData) updater) {

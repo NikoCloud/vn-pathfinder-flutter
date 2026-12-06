@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../services/game_layers.dart';
 import '../utils/app_paths.dart';
+import '../utils/safe_file.dart';
 import 'library_provider.dart';
 
 /// The Library's View: which layers of game data show, in what order (see
@@ -50,9 +51,7 @@ class LayerViewNotifier extends StateNotifier<LayerViewState> {
     if (view == state.view && !state.busy) return;
     LayerView.current = view;
     try {
-      File(_file)
-        ..parent.createSync(recursive: true)
-        ..writeAsStringSync(jsonEncode(view.toJson()));
+      writeAtomicSync(File(_file), jsonEncode(view.toJson()));
     } catch (_) {}
     if (state.busy) {
       _queued = view;

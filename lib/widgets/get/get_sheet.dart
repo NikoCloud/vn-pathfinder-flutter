@@ -23,7 +23,7 @@ import '../../services/thread_parser.dart';
 import '../../services/link_details.dart';
 import '../../providers/feed_provider.dart' show siteSearchProvider;
 import '../../providers/shell_provider.dart';
-import '../../services/redirect_guard.dart' show siteOf;
+import '../../services/redirect_guard.dart' show isForumUrl, siteOf;
 import '../../theme.dart';
 import '../../utils/formatters.dart';
 import '../common/art.dart';
@@ -109,7 +109,8 @@ typedef ThreadSource = ({String source, String url});
 List<ThreadSource> threadSources(RawFeedItem? item, GameGroup? group, WidgetRef ref) {
   final out = <ThreadSource>[];
   void add(String source, String url) {
-    if (url.isNotEmpty && !out.any((s) => s.source == source)) out.add((source: source, url: url));
+    // Only forum threads: these open in the signed-in browser.
+    if (url.isNotEmpty && isForumUrl(url) && !out.any((s) => s.source == source)) out.add((source: source, url: url));
   }
 
   if (item != null) add(item.source, item.url);

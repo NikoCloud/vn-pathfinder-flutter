@@ -130,15 +130,20 @@ int exportShots(List<File> files, String folder) {
 
 /// Puts the image itself on the clipboard, to paste into a chat or an editor.
 Future<bool> copyImageToClipboard(String path) async {
-  final escaped = path.replaceAll("'", "''");
-  final r = await Process.run('powershell', [
-    '-NoProfile',
-    '-STA',
-    '-Command',
-    "Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing; "
-        "\$img = [System.Drawing.Image]::FromFile('$escaped'); "
-        "[System.Windows.Forms.Clipboard]::SetImage(\$img); \$img.Dispose()",
-  ]);
+  // The path goes in an environment variable, never into the script: Windows
+  // PowerShell also ends a string at curly quotes (’), which game names have.
+  final r = await Process.run(
+    'powershell',
+    [
+      '-NoProfile',
+      '-STA',
+      '-Command',
+      r'Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing; '
+          r'$img = [System.Drawing.Image]::FromFile($env:VNPF_CLIP_PATH); '
+          r'[System.Windows.Forms.Clipboard]::SetImage($img); $img.Dispose()',
+    ],
+    environment: {'VNPF_CLIP_PATH': path},
+  );
   return r.exitCode == 0;
 }
 

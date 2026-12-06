@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:path/path.dart' as p;
 import '../models/game_group.dart';
+import 'game_layers.dart';
 
 /// A game's saved images in .vnpf: one cover.* and numbered screenshot_N.*.
 /// Order comes from the numbers, so reordering means renaming.
@@ -49,8 +50,11 @@ class GalleryService {
   }
 
   /// Makes screenshot [image] the cover. The old cover takes its place in the
-  /// screenshots, so nothing is lost.
+  /// screenshots, so nothing is lost. A cover picked here is a manual edit:
+  /// it goes in the manual layer (see game_layers.dart), so changing the View
+  /// or a new fetch doesn't take it away.
   static void setCover(Directory vnpf, File image) {
+    ensureLayers(vnpf.parent);
     final old = cover(vnpf);
     final shots = screenshots(vnpf);
     final position = shots.indexWhere((f) => f.path == image.path);
@@ -66,6 +70,7 @@ class GalleryService {
       remaining.insert(position < 0 ? remaining.length : position.clamp(0, remaining.length), demoted);
     }
     reorder(vnpf, remaining);
+    claimShownCover(vnpf.parent, layerManual);
   }
 
   /// Deletes [image], and closes the gap it leaves in the numbering.
@@ -77,11 +82,14 @@ class GalleryService {
   /// Copies [picked] into the gallery. Without a cover yet, the first one
   /// becomes the cover, as it did in 1.0.
   static void add(Directory vnpf, List<File> picked) {
+    ensureLayers(vnpf.parent);
     vnpf.createSync(recursive: true);
     final files = [...picked];
     if (cover(vnpf) == null && files.isNotEmpty) {
       final first = files.removeAt(0);
       first.copySync(p.join(vnpf.path, 'cover${p.extension(first.path).toLowerCase()}'));
+      // Picked by hand, so it's the manual layer's cover.
+      claimShownCover(vnpf.parent, layerManual);
     }
     final existing = screenshots(vnpf);
     var next = existing.isEmpty ? 1 : screenshotNumber(existing.last) + 1;

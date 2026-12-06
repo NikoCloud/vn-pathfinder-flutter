@@ -3,7 +3,6 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../theme.dart';
 import '../../models/game_group.dart';
 import '../../providers/library_provider.dart';
@@ -18,6 +17,7 @@ import '../../providers/update_provider.dart';
 import '../../services/folder_reach.dart';
 import '../../services/game_layers.dart';
 import '../common/kit.dart' show TapTarget;
+import '../../utils/web_link.dart';
 
 // ── Entry point ───────────────────────────────────────────────────────────────
 
@@ -2092,10 +2092,7 @@ class _SourceLinks extends StatelessWidget {
             spacing: 12,
             runSpacing: 4,
             children: links.map((l) => TapTarget(
-              onTap: () {
-                final uri = Uri.tryParse(l.url);
-                if (uri != null) launchUrl(uri, mode: LaunchMode.externalApplication);
-              },
+              onTap: () => launchWebUrl(l.url),
               child: Text(
                 l.label,
                 style: AppText.ui(

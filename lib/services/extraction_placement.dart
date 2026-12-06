@@ -131,6 +131,20 @@ void applyPlacement(String staging, PlacementPlan plan, String target) {
       File(j).deleteSync();
     }
   }
+  // A `.vnpf` folder that came inside the archive isn't ours: it could carry
+  // links, launch options or a program to run. The app's own data for the
+  // game is written after placing, never taken from a download.
+  final shipped = p.join(plan.root, '.vnpf');
+  switch (FileSystemEntity.typeSync(shipped, followLinks: false)) {
+    case FileSystemEntityType.directory:
+      Directory(shipped).deleteSync(recursive: true);
+    case FileSystemEntityType.link:
+      Link(shipped).deleteSync();
+    case FileSystemEntityType.notFound:
+      break;
+    default:
+      File(shipped).deleteSync();
+  }
   final merging = Directory(target).existsSync();
   if (merging) {
     _mergeInto(plan.root, target);

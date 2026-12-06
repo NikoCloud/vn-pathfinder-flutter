@@ -26,9 +26,14 @@ enum JobStage { asking, downloading, waiting, extracting, ready, saved, failed }
 const programExtensions = {
   '.exe', '.msi', '.msix', '.msixbundle', '.appx', '.appxbundle', '.bat', '.cmd', '.com', '.ps1', '.vbs', '.vbe',
   '.js', '.jse', '.wsf', '.wsh', '.scr', '.pif', '.lnk', '.url', '.hta', '.cpl', '.reg', '.jar',
+  // Disk images open as a drive full of programs; these run or open as apps too.
+  '.iso', '.img', '.vhd', '.vhdx', '.appref-ms', '.application', '.chm', '.sct', '.scf', '.py', '.pyw',
 };
 
-bool isProgramFile(String path) => programExtensions.contains(p.extension(path).toLowerCase());
+/// Windows drops dots and spaces at the end of a file name, so "setup.exe."
+/// is saved as setup.exe: they're ignored here too.
+bool isProgramFile(String path) =>
+    programExtensions.contains(p.extension(path.replaceFirst(RegExp(r'[. ]+$'), '')).toLowerCase());
 
 /// A game on its way into the library.
 class DownloadJob {
@@ -318,6 +323,13 @@ class DownloadsNotifier extends StateNotifier<List<DownloadJob>> {
 
   void _finished(int id, WebviewDownload d) {
     _cards.remove(id);
+    // A small program can finish before the pause reaches the browser. It
+    // still waits for the answer: Download keeps it, Cancel deletes it.
+    if (state.any((j) => j.id == id && j.stage == JobStage.asking)) {
+      _doneWhileAsking.add(id);
+      _update(id, (j) => j.copyWith(received: d.received, total: d.total, path: d.path));
+      return;
+    }
     final ext = p.extension(d.path).toLowerCase();
     if (ext != '.zip' && ext != '.rar' && ext != '.7z') {
       _update(id, (j) => j.copyWith(
@@ -423,6 +435,10 @@ class DownloadsNotifier extends StateNotifier<List<DownloadJob>> {
   /// Set by the site panel while it's on screen.
   bool browserPanelOpen = false;
 
+  /// Program files that finished before they could be paused, still waiting
+  /// for the user's answer.
+  final _doneWhileAsking = <int>{};
+
   void panelClosed() {
     browserPanelOpen = false;
     _releaseBrowser();
@@ -437,6 +453,18 @@ class DownloadsNotifier extends StateNotifier<List<DownloadJob>> {
   /// The user's answer for a program file: download it after all, or not.
   void answer(DownloadJob job, {required bool download}) {
     if (job.stage != JobStage.asking) return;
+    if (_doneWhileAsking.remove(job.id)) {
+      if (download) {
+        _update(job.id, (j) => j.copyWith(stage: JobStage.saved, message: 'In your library folder'));
+        _ref.read(libraryProvider.notifier).scan();
+      } else {
+        try {
+          File(job.path).deleteSync();
+        } catch (_) {}
+        _update(job.id, (j) => j.copyWith(stage: JobStage.failed, message: 'Not downloaded'));
+      }
+      return;
+    }
     if (!download) return cancel(job);
     for (final e in _jobOf.entries) {
       if (e.value == job.id) _ref.read(siteBrowserProvider).resumeDownload(e.key);

@@ -47,6 +47,7 @@ import '../../providers/notification_provider.dart';
 import '../../providers/kept_downloads_provider.dart';
 import 'version_stats_view.dart';
 import 'chapters_view.dart';
+import '../../utils/web_link.dart';
 
 /// The full-window game page, over whichever tab opened it.
 class GamePage extends ConsumerWidget {
@@ -454,7 +455,7 @@ class _GameViewState extends ConsumerState<GameView> {
       const VpMenuItem('thread', 'Open thread', icon: Icons.open_in_new),
       const VpMenuItem('mute', 'Mute this game', icon: Icons.notifications_off_outlined),
     ]);
-    if (choice == 'thread' && ref.read(settingsProvider).allowDownloadLinks) launchUrl(Uri.parse(item.url));
+    if (choice == 'thread' && ref.read(settingsProvider).allowDownloadLinks) launchWebUrl(item.url);
     if (choice == 'mute') {
       ref.read(userDataProvider.notifier).setMuted(key, true);
       widget.onBack?.call();
@@ -1093,7 +1094,7 @@ class _FactsState extends ConsumerState<_Facts> {
                     icon: Icons.open_in_new,
                     tone: VpTone.quiet,
                     small: true,
-                    onTap: () => launchUrl(Uri.parse(s.url)),
+                    onTap: () => launchWebUrl(s.url),
                   ),
               ],
             ),
@@ -1117,7 +1118,7 @@ class _FactsState extends ConsumerState<_Facts> {
                   _SupportPill(
                     link: link,
                     developer: widget.developer,
-                    onTap: () => launchUrl(Uri.parse(link.url)),
+                    onTap: () => launchWebUrl(link.url),
                   ),
               ],
             ),

@@ -15,7 +15,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP,
     KEYEVENTF_UNICODE, MOUSE_EVENT_FLAGS, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
     MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_WHEEL, MOUSEINPUT, SendInput,
-    GetKeyState, MAPVK_VK_TO_VSC, MapVirtualKeyW, VIRTUAL_KEY, VK_CAPITAL, VK_RETURN, VK_SHIFT,
+    GetAsyncKeyState, GetKeyState, MAPVK_VK_TO_VSC, MapVirtualKeyW, VIRTUAL_KEY, VK_CAPITAL, VK_RETURN, VK_SHIFT,
     VkKeyScanW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -141,7 +141,7 @@ fn handle(hwnd: isize, data: &[u8], epoch: u64) {
             }
         }
         Msg::Key { vk, down } => {
-            if !allowed_key(vk) {
+            if !allowed_key(vk, down) {
                 log::warn!("key {vk:#x} isn't sent to the PC");
                 return;
             }
@@ -168,12 +168,19 @@ fn handle(hwnd: isize, data: &[u8], epoch: u64) {
 /// Windows keys, Alt (Alt+Tab, Alt+Esc) or Escape with Ctrl held (Start menu,
 /// Task Manager), so input can't leave the streamed window for the rest of
 /// the PC.
-fn allowed_key(vk: u16) -> bool {
+fn allowed_key(vk: u16, down: bool) -> bool {
     let ok = matches!(vk,
         0x08 | 0x09 | 0x0D | 0x10 | 0x11 | 0x1B | 0x20..=0x28 | 0x2E | 0x30..=0x39 | 0x41..=0x5A | 0x70..=0x7B
         | 0xA0 | 0xA1 | 0xA2 | 0xA3 | 0xBA..=0xC0 | 0xDB..=0xDE);
-    if vk == 0x1B && unsafe { GetKeyState(0x11) } < 0 {
-        return false;
+    // Ctrl as the phone holds it (our own record), or as the PC's keyboard
+    // has it right now. GetKeyState would only see this thread's own view,
+    // which a worker thread never updates.
+    if vk == 0x1B && down {
+        let phone_ctrl = HELD.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|k| matches!(k, 0x11 | 0xA2 | 0xA3));
+        let pc_ctrl = unsafe { GetAsyncKeyState(0x11) } < 0;
+        if phone_ctrl || pc_ctrl {
+            return false;
+        }
     }
     ok
 }
