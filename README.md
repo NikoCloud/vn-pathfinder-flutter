@@ -2,7 +2,7 @@
 
 # VN Pathfinder
 
-**Your visual novel library, organised.** Every version of every game in one place, covers and details from the forums, update alerts, and downloads straight into your library.
+**Your visual novel library, organised.** Every version of every game in one place, details from every forum, update alerts, downloads straight into your library, and your games on your phone.
 
 [![Download](https://img.shields.io/github/v/release/NikoCloud/vn-pathfinder-flutter?label=Download&style=for-the-badge&color=4ac99b)](https://github.com/NikoCloud/vn-pathfinder-flutter/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/NikoCloud/vn-pathfinder-flutter/total?style=for-the-badge&color=f2b84b)](https://github.com/NikoCloud/vn-pathfinder-flutter/releases)
@@ -17,6 +17,15 @@
 </div>
 
 > **Release status:** VN Pathfinder 2.0 is in beta. Download it from [Releases](https://github.com/NikoCloud/vn-pathfinder-flutter/releases). Expect rough edges, and please [report them](https://github.com/NikoCloud/vn-pathfinder-flutter/issues).
+
+## Why VN Pathfinder
+
+- **Every source, one library.** Details and covers from F95Zone, LewdCorner, Azkosel's Corner, VNDB and itch.io, and a Feed of new releases from all three forums. **Local** reads a Ren'Py game's own files for its name, version and cover, with nothing going online.
+- **See where every detail came from.** Your edits, online data and what the game's files say are kept apart, and the **View** chooses which show and which wins. A new fetch never undoes your edits.
+- **Know a version before you play it.** For Ren'Py games: what's in each version (renders, animations, words), what changed between two versions scene by scene, and how much you've read.
+- **From a link to a game you can play.** Download inside the app, past file hosts' ads, or paste any link. Archives unpack into one tidy folder, passwords and archives inside archives included. Mods switch on and off per version, and old versions can be kept.
+- **Your games on your phone.** Remote play streams the PC's games to a paired phone's browser, at home or anywhere over Tailscale, with no server in between and your saves staying on the PC.
+- **Offline and private by default.** Lockdown Mode is on until you turn it off. No accounts, no telemetry, and the code is open.
 
 ## Screenshots
 
@@ -35,7 +44,10 @@
 
 ## Features
 
-### Library
+Open a section for the details.
+
+<details>
+<summary><b>Library</b>: folders on any drive, every version under one game, views, filters, keyboard, themes</summary>
 
 - Finds games in your library folders and in folders inside them (Search subfolders, on by default per folder), and recognises their engine: Ren'Py, Unity, Unreal, RPG Maker, Godot, Wolf RPG, Kirikiri, HTML and Flash. Add as many folders as you like, on any drive, in **Settings → General**. Versions of one game in different folders show as one game. For now only Ren'Py games are officially supported. Support for other engines is planned and on its way; until then their games are often found and can be played, and some features may work for them, but use them at your own risk
 - Each folder shows how much room its drive has left. Downloads go to the first folder, and you drag the folders to choose which one that is
@@ -63,13 +75,19 @@
 - Automatic backups of your user data
 - The same version of a game in two folders gets a banner. **Review** shows what a merge would do: the copy in your highest library folder stays, saves move into it (the newer one wins), and the other copy goes to the Recycle Bin or is deleted. Copies on removable drives or network shares are only deleted, since their trash stays hidden on the drive
 
+</details>
 
-### Home
+<details>
+<summary><b>Home</b>: where you left off, and new games ordered by your taste</summary>
 
 - Picks up where you left off: your last game, its last save, and your other recent games
 - New versions for your games, new releases on the Feed, and what's ready to play
+- New releases and games ready to play are ordered by how well their tags match your library, and each card says why it was picked. Star the tags you like best; **Stats → Tag scores** shows every tag's score
 
-### Game page
+</details>
+
+<details>
+<summary><b>Game page</b>: version path, progress, your screenshots, what's in it and what changed</summary>
 
 Every game has one page, whether you own it or found it on the Feed.
 
@@ -77,10 +95,16 @@ Every game has one page, whether you own it or found it on the Feed.
 - A version path from what you have to the latest, with what changed in each version when the thread lists it
 - Screenshots, tags and notes
 - Your status, play time and sessions, plus patches and properties
+- **Your progress** in Ren'Py games: where your latest save is and its scene, your furthest save, and how much of the newest version you've read, from Ren'Py's own record of seen lines
+- **Your screenshots** (S in Ren'Py games), newest first, to copy, export or use as the game's card image. **Stats → Screenshots** has every game's
+- A game that ships each chapter as its own game can be split into one game per chapter, and joined back
 - **What's in it** for Ren'Py games: renders, animations, words, audio and size per version, counted from the game's own files when you open its page. With two or more versions counted, a chart of how the game grew and what each update added or removed
 - **What changed** between two recorded versions: pictures removed, changed or added, and lines removed or rewritten, scene by scene, plus everything earlier versions had that the newest doesn't, with the last version that still had it. Before an update removes the old version, it's recorded and thumbnails of what the new one dropped are kept
 
-### Game status
+</details>
+
+<details>
+<summary><b>Game status</b>: set for you from your saves and play history</summary>
 
 Every game gets a status automatically, based on its save files and play history:
 
@@ -93,7 +117,10 @@ Every game gets a status automatically, based on its save files and play history
 
 Set a status yourself under **Your copy** on a game's page, or from the right-click menu. You can also pick **On Hold**, **Completed** or **Abandoned**. Choosing **Auto** hands the game back to detection.
 
-### Update alerts
+</details>
+
+<details>
+<summary><b>Update alerts</b>: new versions from three forums, matched to your games</summary>
 
 - A badge marks games with a newer version on F95Zone, LewdCorner or Azkosel's Corner, one per game: the newest version, pointing to the site that posted it first, with the others still on offer when you download
 - The Library tab counts games with an update, the same list as its **Updates** view. The Feed tab counts releases for your games since you last pressed **Mark all seen**
@@ -103,7 +130,10 @@ Set a status yourself under **Your copy** on a game's page, or from the right-cl
 
 Updates come from the Feed, which reads all three sites, and from F95Zone's version checker once a day. The Feed keeps a plain-text history of every release it sees and which sites posted it, from the day you install the app, so an update is still known after it drops off the Feed's ten days. Games are matched by the forum thread links Fetch Metadata saved. Only games that have been fetched (Local counts) are checked with F95Zone; one without an F95Zone link is looked up there once by its fetched title, and that match only counts when the thread's creator is the game's developer. A newer version matched by title alone shows on the game page as a **Possible update** to check, and isn't counted.
 
-### Metadata
+</details>
+
+<details>
+<summary><b>Metadata</b>: five sources plus the game's own files, kept in layers</summary>
 
 - Fetch details and images from **VNDB**, **F95Zone**, **LewdCorner**, **itch.io** and **Azkosel's Corner**. Tags combine across sources without duplicates, and creator links are picked one by one, starting from the developer's own; a source that picked a different game adds nothing unless you tick it
 - A game's page shows the developer's support links (Patreon, SubscribeStar, Ko-fi, Discord and more) and their other games, which open in the app
@@ -116,7 +146,10 @@ Updates come from the Feed, which reads all three sites, and from F95Zone's vers
 - Log in to the forums through the built-in browser, including sites behind Cloudflare
 - The **Unfetched** filter shows games with no saved metadata yet
 
-### Archives and mods
+</details>
+
+<details>
+<summary><b>Archives and mods</b>: extract, clean up, add links, mods per version</summary>
 
 - Browse the ZIP, RAR, RPA and RPY files in your library folders
 - Downloads from the Feed and files that match a game you have show as cards with their art. Anything else is a plain row
@@ -139,7 +172,10 @@ Updates come from the Feed, which reads all three sites, and from F95Zone's vers
 - Find leftover files and folders with the **Orphans** button
 - **Downloads** at the top of Archive lists this session's downloads, finished and failed included, until you clear them
 
-### Feed
+</details>
+
+<details>
+<summary><b>Feed</b>: new releases from three forums in one timeline</summary>
 
 - New releases and updates from **F95Zone**, **LewdCorner** and **Azkosel's Corner**, in time order, with the same card for every site
 - A release is a new version of a game, not a new date. Replies and small edits don't send an old release back to the top
@@ -157,7 +193,10 @@ Updates come from the Feed, which reads all three sites, and from F95Zone's vers
 - Tells you when a site's full list didn't answer, when a site stopped answering partway back, or when a site couldn't be reached, keeps what it already had, and picks up on the next refresh
 - Images are kept on your PC, so under Lockdown you still see what was already fetched
 
-### Getting games
+</details>
+
+<details>
+<summary><b>Getting games</b>: from a thread or any link to a game ready to play</summary>
 
 - Download or Update from a card or a game's page
 - Pick the site, platform and file host, and the site's own page opens in the app, exactly as it is on the site, with any check, wait or ad. You finish it there. Ads that open a new tab, or try to send the page to another site, open out of sight instead, so the host's page and its countdown stay put; a note says where the page tried to go, and you can still go there if you meant to. A download that starts from one of those hidden pages is caught like any other
@@ -168,14 +207,19 @@ Updates come from the Feed, which reads all three sites, and from F95Zone's vers
 - **Download a Version…** in a game page's ⋯ menu gets any version of a game you have, even when no update is detected
 - If a connection drops, the download retries by itself and shows which try it's on. It picks up where it stopped if the host allows that, and otherwise starts again. If it gives up, it tells you why
 
-### Remote play
+</details>
+
+<details>
+<summary><b>Remote play</b>: your games on your phone</summary>
 
 - Play VN Pathfinder and your games on your phone while they run on your PC. The phone opens a page in its browser; nothing to install, and your games and saves stay on the PC
 - Turn it on in **Settings → Network**, then open **Settings → Remote play** for the link and **Pair a phone** (scan the QR code, or type the 6-digit code). Each phone pairs once
 - Works on your home network, and anywhere with [Tailscale](https://tailscale.com) installed on the PC and the phone. With **I use Tailscale** ticked and Tailscale connected, it answers only over Tailscale. If HTTPS certificates are switched on for your tailnet, the link is `https://` (the phone can then keep its screen on and add the page to its home screen)
-- Without Tailscale, **open it through my router** asks your router (UPnP) to forward remote play to this PC, so it works away from home too. Forwards last an hour, are renewed while remote play is on and are removed when it's off. Routers with UPnP off, and connections your provider shares, can't do this; the panel says so. Otherwise nothing is reachable from outside your network or tailnet
+- Without Tailscale, **open it through my router** (experimental) asks your router (UPnP) to forward remote play to this PC, so it works away from home too, and the pairing QR code can carry the away link. Forwards last an hour, are renewed while remote play is on and are removed when it's off. Routers with UPnP off, and connections your provider shares, can't do this; the panel says so. Over the internet the page itself travels unencrypted, so on a network you don't trust someone could tamper with it: use Tailscale when you can. Otherwise nothing is reachable from outside your network or tailnet
 - Only paired phones get in. VN Pathfinder's window and what it opens are streamed, and a paired phone uses the app as you would at the PC, so pair only your own devices. Windows asks once whether remote play may use the network: allow it on private networks
 - On Windows 10 the phone hears all of the PC's sound, not only the game's
+
+</details>
 
 ## Requirements
 
@@ -244,8 +288,8 @@ Planned, in no fixed order:
 - Mod manager integration and community mod sharing
 - Translations
 - iOS and Android, after 2.0
-- Code-signing cert for releases
-- Forum credentials encrypted at rest
+- Code signing for releases (weighing the options)
+- Forum logins stored encrypted
 - A watched downloads folder for new versions
 - A warning when old saves may not carry forward
 - Exclude tags from Library, Feed and Home
