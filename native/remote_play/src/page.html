@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0D1017">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
 <title>VN Pathfinder Remote Play</title>
 <style>
   :root { color-scheme: dark; --btn: #222; --line: #333; --accent: #3a5; --main: #2b3a55; }
@@ -263,6 +268,9 @@ body.offline #launcher,body.unpaired #launcher{display:none}
 body.discreet #launcher .cv img,body.discreet #launcher .hero img,body.discreet #launcher #launch img{filter:blur(18px)}
 body.discreet #launcher #limg{filter:blur(40px) brightness(.45)}
 #launcher .pc i.off{background:#F28B8B;box-shadow:0 0 0 3px #f28b8b33}
+#launcher .pc i.busy{background:#F2C14E;box-shadow:0 0 0 3px #f2c14e33;animation:pcpulse 1s ease-in-out infinite alternate}
+@keyframes pcpulse{to{opacity:.35}}
+#launcher .pc{cursor:pointer}
 #launcher #openPc[hidden]{display:none}
 </style>
 </head>
@@ -299,7 +307,7 @@ body.discreet #launcher #limg{filter:blur(40px) brightness(.45)}
 <div id="launcher">
   <div id="shell">
     <header class="top">
-      <div class="pc" title="The PC"><i id="pcdot" class="off"></i><span><b id="pcname">PC</b> · <span id="pcstate">Connecting…</span></span></div>
+      <div class="pc" title="The PC (tap to retry when it isn't connected)"><i id="pcdot" class="busy"></i><span><b id="pcname">PC</b> · <span id="pcstate">Connecting…</span></span></div>
       <span class="sp"></span>
       <button class="ic f" id="openSearch" aria-label="Search games"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
       <button class="ic f" id="openPc" hidden aria-label="Show VN Pathfinder's window (PC view)"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></button>
@@ -475,7 +483,7 @@ let clockOffset = 0;
 
 async function syncClock() {
   const t0 = Date.now();
-  const res = await fetch('/time', { cache: 'no-store' });
+  const res = await fetch('/time', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
   const { now, open } = await res.json();
   clockOffset = now - (t0 + Date.now()) / 2;
   openHost = !!open;
@@ -489,7 +497,7 @@ async function signedPost(path, body) {
     const sig = toHex(hmac(fromHex(device.key), utf8(`POST\n${path}\n${time}\n${nonce}\n${body}`)));
     headers['x-vnpf-auth'] = `${device.id}.${time}.${nonce}.${sig}`;
   }
-  return { res: await fetch(path, { method: 'POST', headers, body }), nonce };
+  return { res: await fetch(path, { method: 'POST', headers, body, signal: AbortSignal.timeout(10000) }), nonce };
 }
 
 function guessName() {
@@ -968,9 +976,46 @@ function waitForGathering(pc, ms) {
 
 // Connected unless the viewer pressed Disconnect; retries only while wanted.
 let wantConnected = true;
-function retry(ms) { setTimeout(() => { if (wantConnected) connect(); }, ms); }
+// What the connection is doing, said everywhere it shows: the launcher's
+// pill and the stream page. 'ok', 'busy' (trying) or 'off'.
+function connState(text, kind) {
+  if (typeof LAUNCHER !== 'undefined') LAUNCHER.onConnection(text, kind);
+  statusEl.textContent = kind === 'ok' ? '' : text;
+}
+// Tapping the pill while it isn't connected tries again now.
+document.querySelector('#shell .pc').addEventListener('click', retryNow);
+// Retries wait a little longer each time (2 s up to 15 s) and count down,
+// so it's clear something is happening. Coming back to the page, or the
+// phone getting a network again, tries at once.
+let retryTimer = 0, retryTick = 0, retryAt = 0, attempts = 0, connecting = false, watchdog = 0;
+const RETRY_STEPS = [2, 3, 5, 8, 15];
+function retry(why) {
+  clearRetry();
+  if (!wantConnected) return;
+  const secs = RETRY_STEPS[Math.min(attempts, RETRY_STEPS.length - 1)];
+  attempts++;
+  retryAt = Date.now() + secs * 1000;
+  const show = () => {
+    const left = Math.max(1, Math.ceil((retryAt - Date.now()) / 1000));
+    connState(`${why} · retrying in ${left} s`, 'off');
+  };
+  show();
+  retryTick = setInterval(show, 1000);
+  retryTimer = setTimeout(() => { clearRetry(); connect(); }, secs * 1000);
+}
+function clearRetry() { clearTimeout(retryTimer); clearInterval(retryTick); retryTimer = retryTick = 0; }
+function retryNow() {
+  if (!wantConnected || connecting || (pc && pc.connectionState === 'connected')) return;
+  clearRetry();
+  connect();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) retryNow(); });
+addEventListener('online', retryNow);
+addEventListener('offline', () => { if (wantConnected) connState('This phone is offline', 'off'); });
 function disconnect() {
   wantConnected = false;
+  clearRetry();
+  clearTimeout(watchdog);
   releaseSkip();
   kb.blur();
   const old = pc;
@@ -979,6 +1024,7 @@ function disconnect() {
   video.srcObject = null; sound.srcObject = null;
   statusEl.textContent = '';
   statsEl.textContent = '';
+  connState('Disconnected', 'off');
   document.body.classList.add('offline');
 }
 document.getElementById('disconnectBtn').onclick = disconnect;
@@ -989,14 +1035,23 @@ document.getElementById('connectBtn').onclick = () => {
 };
 
 async function connect() {
-  if (!wantConnected) return;
-  statusEl.textContent = 'Connecting…';
+  if (!wantConnected || connecting) return;
+  connecting = true;
+  try { await connectOnce(); } finally { connecting = false; }
+}
+async function connectOnce() {
+  clearRetry();
+  clearTimeout(watchdog);
+  const old = pc;
+  if (old) { old.onconnectionstatechange = null; old.close(); }
+  pc = null; dc = null;
+  connState(attempts ? `Reaching the PC… (try ${attempts + 1})` : 'Reaching the PC…', 'busy');
   try { await syncClock(); } catch (e) {
-    statusEl.textContent = 'Could not reach the PC.\nRetrying…';
-    retry(3000);
+    retry(navigator.onLine === false ? 'This phone is offline' : "Can't reach the PC");
     return;
   }
   if (!device && !openHost) { showPairing(); return; }
+  connState('Starting the stream…', 'busy');
   pc = new RTCPeerConnection();
   const me = pc;
   const transceiver = pc.addTransceiver('video', { direction: 'recvonly' });
@@ -1022,14 +1077,18 @@ async function connect() {
     }
   };
   pc.onconnectionstatechange = () => {
+    if (pc !== me) return;
     const s = me.connectionState;
-    LAUNCHER.onConnection(s === 'connected' ? 'Connected' : s + '…', s === 'connected');
-    if (s === 'connected') statusEl.textContent = '';
-    else if (s === 'failed' || s === 'disconnected') {
-      statusEl.textContent = 'Connection ' + s + '. Retrying…';
+    if (s === 'connected') {
+      clearTimeout(watchdog);
+      attempts = 0;
+      connState('Connected', 'ok');
+    } else if (s === 'failed' || s === 'disconnected') {
+      clearTimeout(watchdog);
+      me.onconnectionstatechange = null;
       me.close();
-      if (pc === me) retry(2000);
-    } else statusEl.textContent = s + '…';
+      retry(s === 'failed' ? "Couldn't connect" : 'Connection lost');
+    } else if (s === 'connecting') connState('Connecting…', 'busy');
   };
   try {
     // Ask for stereo Opus at music quality (browsers offer mono speech by default).
@@ -1052,10 +1111,21 @@ async function connect() {
       throw new Error("the PC's answer wasn't signed by it");
     }
     await pc.setRemoteDescription({ type: 'answer', sdp });
+    // A connection that never comes up would otherwise sit at "Connecting"
+    // for half a minute before the browser gives up.
+    watchdog = setTimeout(() => {
+      if (pc !== me || me.connectionState === 'connected') return;
+      me.onconnectionstatechange = null;
+      me.close();
+      retry("Couldn't connect");
+    }, 12000);
   } catch (err) {
     if (pc !== me) return; // disconnected meanwhile
-    statusEl.textContent = 'Could not connect: ' + err.message + '\nRetrying…';
-    retry(3000);
+    me.onconnectionstatechange = null;
+    me.close();
+    const why = err.name === 'TimeoutError' ? 'The PC took too long to answer' : "Couldn't connect";
+    console.warn('connect', err);
+    retry(why);
   }
 }
 
@@ -1082,7 +1152,8 @@ setInterval(async () => {
     `lost ${inbound.packetsLost || 0}`;
 }, 1000);
 
-{
+// Starts once the whole page is read: the launcher's script comes after this one.
+addEventListener('DOMContentLoaded', () => {
   const secret = new URLSearchParams(location.hash.slice(1)).get('p');
   if (secret) {
     showPairing();
@@ -1090,7 +1161,7 @@ setInterval(async () => {
   } else {
     connect();
   }
-}
+});
 </script>
 <script>
 // ── The phone launcher (#77) ─────────────────────────────────────────────────
@@ -1387,7 +1458,11 @@ return {
     return false;
   },
   onOpen() { send({ t: 'library' }); },
-  onConnection(text, ok) { $('pcstate').textContent = text; $('pcdot').classList.toggle('off', !ok); },
+  onConnection(text, kind) {
+    $('pcstate').textContent = text;
+    $('pcdot').classList.toggle('off', kind === 'off');
+    $('pcdot').classList.toggle('busy', kind === 'busy');
+  },
 };
 })();
 </script>

@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "VN Pathfinder",
+  "short_name": "VN Pathfinder",
+  "description": "Your VN Pathfinder library and remote play, from your PC.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0D1017",
+  "theme_color": "#0D1017",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

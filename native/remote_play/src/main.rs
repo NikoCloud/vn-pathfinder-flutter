@@ -77,6 +77,10 @@ const PAGE: &str = include_str!("page.html");
 /// The launcher's title font: the app's own Newsreader (OFL), served here so
 /// the page never asks an outside server for anything.
 const TITLE_FONT: &[u8] = include_bytes!("../../../assets/fonts/Newsreader-Display-SemiBold.ttf");
+/// For adding the page to a phone's home screen as an app.
+const MANIFEST: &str = include_str!("../web/manifest.webmanifest");
+const ICON_192: &[u8] = include_bytes!("../web/icon-192.png");
+const ICON_512: &[u8] = include_bytes!("../web/icon-512.png");
 
 struct App {
     factory: PeerConnectionFactory,
@@ -347,6 +351,9 @@ async fn main() -> anyhow::Result<()> {
             "/newsreader.ttf",
             get(|| async { ([(header::CONTENT_TYPE, "font/ttf"), (header::CACHE_CONTROL, "max-age=604800")], TITLE_FONT) }),
         )
+        .route("/manifest.webmanifest", get(|| async { ([(header::CONTENT_TYPE, "application/manifest+json")], MANIFEST) }))
+        .route("/icon-192.png", get(|| async { ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "max-age=604800")], ICON_192) }))
+        .route("/icon-512.png", get(|| async { ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "max-age=604800")], ICON_512) }))
         .route("/time", get(|State(app): State<Arc<App>>| async move { Json(serde_json::json!({ "now": auth::now_ms(), "open": app.open })) }))
         .route("/pair/start", post(pair_start))
         .route("/pair/finish", post(pair_finish))
