@@ -38,6 +38,17 @@
     <td width="50%"><img src="docs/screenshots/home.png" alt="Home with Continue playing and recent games"><br><sub><b>Home.</b> Continue playing from your last save, and pick up your other recent games.</sub></td>
     <td width="50%"><img src="docs/screenshots/light-library.png" alt="Library in the light Paperback theme"><br><sub><b>Paperback.</b> The light theme, for daytime.</sub></td>
   </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/what-changed-pictures.png" alt="What changed between two versions: pictures removed, redrawn and added"><br><sub><b>What changed: pictures.</b> Which pictures an update removed, redrew or added.</sub></td>
+    <td width="50%"><img src="docs/screenshots/what-changed-dialogue.png" alt="What changed between two versions: rewritten and removed lines, scene by scene"><br><sub><b>What changed: dialogue.</b> Rewritten and removed lines, scene by scene.</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/progress.png" alt="Progress on a game page: latest save, furthest save and percent read"><br><sub><b>Progress.</b> Where your latest and furthest saves are, and how much of the script you've read.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/phone-remote-play.png" alt="Remote play: a game on a phone with buttons at the sides"><br><sub><b>Remote play.</b> Play the game running on your PC from your phone.</sub></td>
+    <td width="50%"><img src="docs/screenshots/download-dock.png" alt="Download dock: one game unpacking, one downloading, one ready"><br><sub><b>Downloads.</b> Games download and unpack into your library.</sub></td>
+  </tr>
 </table>
 
 <sub>The games in these screenshots are made up, with placeholder art.</sub>
