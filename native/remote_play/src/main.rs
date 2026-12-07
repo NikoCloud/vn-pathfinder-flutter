@@ -74,6 +74,9 @@ const MAX_PEERS: usize = 4;
 /// A connection that hasn't come up by then never will.
 const CONNECT_WAIT: Duration = Duration::from_secs(30);
 const PAGE: &str = include_str!("page.html");
+/// The launcher's title font: the app's own Newsreader (OFL), served here so
+/// the page never asks an outside server for anything.
+const TITLE_FONT: &[u8] = include_bytes!("../../../assets/fonts/Newsreader-Display-SemiBold.ttf");
 
 struct App {
     factory: PeerConnectionFactory,
@@ -340,6 +343,10 @@ async fn main() -> anyhow::Result<()> {
 
     let router = Router::new()
         .route("/", get(|| async { Html(PAGE) }))
+        .route(
+            "/newsreader.ttf",
+            get(|| async { ([(header::CONTENT_TYPE, "font/ttf"), (header::CACHE_CONTROL, "max-age=604800")], TITLE_FONT) }),
+        )
         .route("/time", get(|State(app): State<Arc<App>>| async move { Json(serde_json::json!({ "now": auth::now_ms(), "open": app.open })) }))
         .route("/pair/start", post(pair_start))
         .route("/pair/finish", post(pair_finish))

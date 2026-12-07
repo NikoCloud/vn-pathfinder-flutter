@@ -71,6 +71,187 @@
   #pairBtn { background: var(--accent); color: #000; border: 0; border-radius: 12px; padding: 14px 36px; font: 600 17px system-ui, sans-serif; }
   #pairMsg { min-height: 1.4em; color: #fc8; }
   #status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; pointer-events: none; }
+
+  /* Back to the launcher from a game, beside the drawer tab. */
+  #libTab { position: absolute; top: 0; left: calc(50% - 128px); width: 84px; height: 22px; padding: 0; border-radius: 0 0 14px 14px; border: 0; background: #fff3; color: #fff; font-size: 12px; line-height: 18px; z-index: 3; }
+  body.offline #libTab { display: none !important; }
+  body:not(.pcview) #switch { display: none !important; }
+  #quitGame { color: #fc8; }
+
+  /* ── The phone launcher (#77) ── */
+  @font-face { font-family: "Newsreader"; src: url(/newsreader.ttf) format("truetype"); font-weight: 500 600; font-display: swap; }
+#launcher{color-scheme:dark;--bg:#0D1017;--bg2:#090B10;--card:#151925;--card2:#191E2B;--hov:#1D2230;--act:#2A3044;--ink:#E8EBF1;--ink2:#B2BAC6;--mute:#8E98A8;--line:#252B3A;--acc:#4FD1A5;--onacc:#05241a;--amber:#FFC857;--serif:"Newsreader",Georgia,serif;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#launcher,#launcher *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+#launcher button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+#launcher{position:absolute;inset:0;container:app/size;background:var(--bg)}
+#launcher #shell{position:absolute;inset:0;display:grid;grid-template-rows:auto 1fr auto}
+#launcher .top{display:flex;align-items:center;gap:10px;padding:max(12px,env(safe-area-inset-top)) 16px 8px}
+#launcher .pc{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink2);padding:8px 12px 8px 10px;border-radius:999px;background:var(--card)}
+#launcher .pc i{width:8px;height:8px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 3px #4fd1a533}
+#launcher .pc b{color:var(--ink);font-weight:600}
+#launcher .top .sp{flex:1}
+#launcher .ic{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--card)}
+#launcher .ic svg,#launcher .tab svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#launcher #views{overflow:hidden;position:relative}
+#launcher .view{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding-bottom:24px;scrollbar-width:none;opacity:0;visibility:hidden;transform:translateX(16px);transition:opacity .22s,transform .22s,visibility .22s}
+#launcher .view.on{opacity:1;visibility:visible;transform:none}
+#launcher .view::-webkit-scrollbar{display:none}
+#launcher .tabs{display:flex;justify-content:space-around;padding:6px 8px max(8px,env(safe-area-inset-bottom));background:var(--bg2);border-top:1px solid var(--line)}
+#launcher .tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;font-size:12px;color:var(--mute);border-radius:14px;min-height:52px;justify-content:center}
+#launcher .tab.on{color:var(--acc)}
+#launcher .tab.on svg{stroke-width:2.2}
+#launcher .tab .n{font-size:11px;color:var(--bg);background:var(--amber);border-radius:999px;padding:0 6px;font-weight:700;margin-left:2px}
+/* Continue banner */
+#launcher .hero{position:relative;margin:4px 16px 0;border-radius:22px;overflow:hidden;background:var(--card);aspect-ratio:16/12;display:flex;flex-direction:column;justify-content:flex-end}
+#launcher .hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;animation:fade .5s}
+@keyframes fade{from{opacity:0}}
+#launcher .hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#0d101700 30%,#0d1017e6 78%,#0d1017)}
+#launcher .hero .in{position:relative;z-index:1;padding:18px}
+#launcher .kick{font-size:13px;color:var(--acc);font-weight:600;display:flex;align-items:center;gap:6px}
+#launcher .kick.live::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--acc);animation:pulse 1.6s infinite}
+@keyframes pulse{50%{opacity:.25}}
+#launcher .hero h2{font:600 30px/1.05 var(--serif);margin:4px 0 4px;text-wrap:balance}
+#launcher .meta{font-size:13px;color:var(--ink2);display:flex;gap:6px 10px;flex-wrap:wrap;align-items:center}
+#launcher .acts{display:flex;gap:10px;margin-top:14px}
+#launcher .play{flex:1;height:56px;border-radius:16px;background:var(--acc);color:var(--onacc);font-weight:700;font-size:18px;display:flex;align-items:center;justify-content:center;gap:10px;transition:transform .12s,filter .12s}
+#launcher .play svg{width:20px;height:20px;fill:currentColor}
+#launcher .play:disabled{background:var(--act);color:var(--mute)}
+#launcher .ghost{height:56px;padding:0 20px;border-radius:16px;background:#ffffff14;backdrop-filter:blur(8px);font-weight:600}
+/* Shelves */
+#launcher .shelf{margin-top:24px}
+#launcher .sh{display:flex;align-items:baseline;justify-content:space-between;padding:0 16px;margin-bottom:10px}
+#launcher .sh h3{margin:0;font-size:17px;font-weight:650}
+#launcher .sh h3 small{color:var(--mute);font-weight:500;margin-left:6px;font-size:14px}
+#launcher .sh button{color:var(--acc);font-size:14px;font-weight:600;padding:8px 0 8px 12px}
+#launcher .row{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 16px 8px;scroll-padding:16px;scrollbar-width:none}
+#launcher .row::-webkit-scrollbar{display:none}
+#launcher .row .card{flex:none;width:64cqw;scroll-snap-align:start}
+#launcher .card{display:block;text-align:left;border-radius:16px;padding:0;transition:transform .14s}
+#launcher .cv{position:relative;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:linear-gradient(110deg,var(--card) 40%,var(--hov) 50%,var(--card) 60%) 0 0/300% 100%;animation:shim 1.4s linear infinite}
+#launcher .cv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .35s}
+#launcher .cv img.ok{opacity:1}
+#launcher .cv.done{animation:none;background:var(--card)}
+@keyframes shim{to{background-position:-150% 0}}
+#launcher .cv .ini{position:absolute;inset:0;display:grid;place-items:center;font:600 28px var(--serif);color:var(--mute)}
+#launcher .bdg{position:absolute;top:8px;left:8px;font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;background:var(--amber);color:#2A1B00}
+#launcher .bdg.run{background:var(--acc);color:var(--onacc)}
+#launcher .fav{position:absolute;top:8px;right:8px;width:26px;height:26px;border-radius:50%;background:#0009;display:grid;place-items:center}
+#launcher .fav svg{width:14px;height:14px;fill:#ff8fb1}
+#launcher .card .t{font-weight:600;font-size:15px;margin:8px 2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#launcher .card .m{font-size:13px;color:var(--mute);margin:1px 2px 0;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden}
+#launcher .dot{width:7px;height:7px;border-radius:50%;flex:none}
+/* Library */
+#launcher .lhead{padding:4px 16px 0}
+#launcher .lhead h2{font:600 28px/1.1 var(--serif);margin:0 0 10px}
+#launcher .chips{display:flex;gap:8px;overflow-x:auto;padding:0 16px 4px;scrollbar-width:none}
+#launcher .chips::-webkit-scrollbar{display:none}
+#launcher .chip{flex:none;height:40px;padding:0 16px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:14px;color:var(--ink2)}
+#launcher .chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+#launcher .lbar{display:flex;justify-content:space-between;align-items:center;padding:10px 16px 4px;color:var(--mute);font-size:14px}
+#launcher .lbar button{display:flex;gap:6px;align-items:center;color:var(--ink2);height:40px;padding:0 4px}
+#launcher .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 12px;padding:8px 16px}
+#launcher .empty{padding:40px 24px;text-align:center;color:var(--mute)}
+/* Pressed feel (touch) and focus (controller / keys) */
+#launcher .f:active{transform:scale(.97)}
+body.pad #launcher .f:focus{outline:3px solid var(--acc);outline-offset:3px;border-radius:16px}
+body.pad #launcher .card:focus{outline:0;transform:scale(1.04)}
+body.pad #launcher .card:focus .cv{box-shadow:0 0 0 3px var(--acc),0 14px 30px #000a}
+body.pad #launcher .play:focus{outline-color:#fff}
+#launcher .f:focus:not(:focus-visible){outline:0}
+body:not(.pad) #launcher .f:focus{outline:0}
+/* Controller hints */
+#launcher .hints{display:none;gap:16px;justify-content:center;flex-wrap:wrap;font-size:13px;color:var(--ink2);padding:8px 12px;background:var(--bg2);border-top:1px solid var(--line)}
+body.pad #launcher .hints{display:flex}
+body.pad #launcher .tabs .tab span:last-child{display:none}
+#launcher .g{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 5px;border-radius:11px;background:var(--act);color:var(--ink);font-size:12px;font-weight:700;margin-right:5px}
+#launcher .g.a{background:#3fae5a}
+#launcher .g.b{background:#d5524b}
+#launcher .g.x{background:#3d7bd9}
+#launcher .g.y{background:#d9a93d;color:#221800}
+body.ps #launcher .g.a,body.ps #launcher .g.b,body.ps #launcher .g.x,body.ps #launcher .g.y{background:var(--act);color:var(--ink)}
+/* Layers */
+#launcher .scrim{position:absolute;inset:0;background:#000a;opacity:0;visibility:hidden;transition:.25s;z-index:5}
+#launcher .scrim.on{opacity:1;visibility:visible}
+#launcher #sheet{position:absolute;left:0;right:0;bottom:0;max-height:90%;z-index:6;background:var(--card);border-radius:26px 26px 0 0;transform:translateY(105%);transition:transform .3s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;overflow:hidden}
+#launcher #sheet.open{transform:none}
+#launcher .grab{height:26px;display:grid;place-items:center;flex:none;touch-action:none;cursor:grab}
+#launcher .grab::before{content:"";width:44px;height:5px;border-radius:3px;background:var(--act)}
+#launcher .sbody{overflow-y:auto;padding:0 18px max(18px,env(safe-area-inset-bottom))}
+#launcher .sbody .cv{border-radius:16px}
+#launcher .sbody h2{font:600 28px/1.08 var(--serif);margin:14px 0 2px;text-wrap:balance}
+#launcher .dev{color:var(--ink2);font-size:15px}
+#launcher .facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:16px 0}
+#launcher .sbody .play{width:100%}
+#launcher .facts div{background:var(--card2);border-radius:14px;padding:10px 12px}
+#launcher .facts b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#launcher .facts span{font-size:12px;color:var(--mute)}
+#launcher .note{display:flex;gap:10px;align-items:flex-start;background:#ffc85714;border:1px solid #ffc85740;color:#ffe2a3;border-radius:14px;padding:10px 12px;font-size:14px;margin-bottom:14px}
+#launcher .note.bad{background:#f28b8b14;border-color:#f28b8b40;color:#ffc2c2}
+#launcher .status{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:4px 10px;border-radius:999px;background:var(--card2)}
+/* Search */
+#launcher #search{position:absolute;inset:0;z-index:7;background:var(--bg);display:flex;flex-direction:column;opacity:0;visibility:hidden;transform:translateY(12px);transition:.22s}
+#launcher #search.open{opacity:1;visibility:visible;transform:none}
+#launcher .sfield{display:flex;gap:10px;align-items:center;padding:max(12px,env(safe-area-inset-top)) 16px 8px}
+#launcher .sfield label{flex:1;display:flex;align-items:center;gap:8px;background:var(--card);border-radius:14px;padding:0 14px;height:48px}
+#launcher .sfield svg{width:20px;height:20px;stroke:var(--mute);fill:none;stroke-width:2}
+#launcher #q{flex:1;background:none;border:0;color:var(--ink);font:16px var(--sans);outline:0;height:100%}
+#launcher #sres{overflow-y:auto;padding:4px 8px 24px}
+#launcher .hit{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:8px;border-radius:14px}
+#launcher .hit .cv{width:112px;flex:none;border-radius:10px}
+#launcher .hit b{display:block;font-weight:600}
+#launcher .hit span{font-size:13px;color:var(--mute)}
+/* Launch hand-off */
+#launcher #launch{position:absolute;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px;background:#000;opacity:0;visibility:hidden;transition:opacity .3s}
+#launcher #launch.open{opacity:1;visibility:visible}
+#launcher #limg{position:absolute;inset:-40px;width:calc(100% + 80px);height:calc(100% + 80px);object-fit:cover;filter:blur(28px) brightness(.45);transform:scale(1.1)}
+#launcher #launch>*:not(img){position:relative}
+#launcher #launch .cv{width:min(70%,340px);animation:none;box-shadow:0 30px 80px #000;transform:scale(.9);transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+#launcher #launch.open .cv{transform:none}
+#launcher #launch h2{font:600 26px/1.1 var(--serif);margin:12px 0 0}
+#launcher #lstep{color:var(--ink2);font-size:15px}
+#launcher .bar{width:180px;height:4px;border-radius:2px;background:#ffffff22;overflow:hidden}
+#launcher .bar i{display:block;height:100%;width:30%;background:var(--acc);border-radius:2px;animation:slide 1.1s ease-in-out infinite}
+@keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(340%)}}
+#launcher #launch .ghost{margin-top:10px;height:44px}
+/* Stream stand-in */
+/* Dialog + toast */
+#launcher #modal{position:absolute;inset:0;z-index:12;display:none;align-items:center;justify-content:center;background:#000b;padding:24px}
+#launcher #modal.open{display:flex}
+#launcher #modal .box{background:var(--card);border-radius:22px;padding:20px;max-width:340px;width:100%}
+#launcher #modal h3{margin:0 0 6px;font:600 21px/1.2 var(--serif)}
+#launcher #modal p{margin:0 0 16px;color:var(--ink2);font-size:15px}
+#launcher #modal .acts{margin:0}
+#launcher #toast{position:absolute;left:50%;top:max(14px,env(safe-area-inset-top));transform:translate(-50%,-80px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;font-weight:600;z-index:20;transition:transform .3s;white-space:nowrap}
+#launcher #toast.on{transform:translate(-50%,0)}
+@container app (orientation:landscape){
+#launcher #shell{grid-template-columns:84px 1fr;grid-template-rows:auto 1fr auto}
+#launcher .top{grid-column:2;padding-top:10px}
+#launcher .tabs{grid-row:1/-1;grid-column:1;flex-direction:column;justify-content:center;gap:8px;border-top:0;border-right:1px solid var(--line);padding:max(8px,env(safe-area-inset-left)) 6px}
+#launcher .tab{flex:none;min-height:64px}
+#launcher #views{grid-column:2}
+#launcher .hints{grid-column:2}
+#launcher .home-wrap{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:0 4px;align-items:start}
+#launcher .hero{aspect-ratio:auto;height:calc(100cqh - 96px);min-height:250px;position:sticky;top:0}
+#launcher .hero h2{font-size:26px}
+#launcher .shelf:first-of-type{margin-top:4px}
+#launcher .row .card{width:30cqw}
+#launcher .grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+#launcher #sheet{left:auto;top:0;width:min(470px,58%);max-height:none;border-radius:26px 0 0 26px;transform:translateX(105%)}
+#launcher #sheet.open{transform:none}
+#launcher .grab{display:none}
+#launcher .sbody{padding-top:18px}
+#launcher .sbody .cv{max-height:44cqh;aspect-ratio:16/9}
+}
+@media (prefers-reduced-motion:reduce){
+#launcher,#launcher *{animation:none!important;transition:none!important}
+}
+#launcher{position:fixed;z-index:6;display:none}
+body.launcher #launcher{display:block}
+body.offline #launcher,body.unpaired #launcher{display:none}
+body.discreet #launcher .cv img,body.discreet #launcher .hero img,body.discreet #launcher #launch img{filter:blur(18px)}
+body.discreet #launcher #limg{filter:blur(40px) brightness(.45)}
+#launcher .pc i.off{background:#F28B8B;box-shadow:0 0 0 3px #f28b8b33}
+#launcher #openPc[hidden]{display:none}
 </style>
 </head>
 <body class="nocontrols">
@@ -83,6 +264,7 @@
       <input id="kb" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="enter" aria-label="Keyboard to the PC">
       <div id="status">Connecting…</div>
       <div id="stats"></div>
+      <button id="libTab" aria-label="Back to your library">Library</button>
       <button id="tab" aria-label="More controls">⋯</button>
       <div id="offline"><div>Not connected</div><button id="connectBtn">Connect</button></div>
     </div>
@@ -99,6 +281,36 @@
       <button data-game class="big" data-tap="13" title="Enter">Enter ▶</button>
     </div>
   </div>
+</div>
+<div id="launcher">
+  <div id="shell">
+    <header class="top">
+      <div class="pc" title="The PC"><i id="pcdot" class="off"></i><span><b id="pcname">PC</b> · <span id="pcstate">Connecting…</span></span></div>
+      <span class="sp"></span>
+      <button class="ic f" id="openSearch" aria-label="Search games"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+      <button class="ic f" id="openPc" hidden aria-label="Show VN Pathfinder's window (PC view)"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></button>
+    </header>
+    <main id="views">
+      <section class="view on" id="home"><div class="home-wrap"><div id="hero"></div><div id="shelves"></div></div></section>
+      <section class="view" id="library">
+        <div class="lhead"><h2>Library</h2></div>
+        <div class="chips" id="chips"></div>
+        <div class="lbar"><span id="lcount"></span><button class="f" id="sortBtn"><svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" fill="none" stroke-width="2"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg><span id="sortLbl"></span></button></div>
+        <div class="grid" id="grid"></div>
+      </section>
+    </main>
+    <div class="hints" id="hints"></div>
+    <nav class="tabs" id="tabs">
+      <button class="tab f on" data-tab="home"><svg viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></button>
+      <button class="tab f" data-tab="library"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Library</span></button>
+    </nav>
+  </div>
+  <div class="scrim" id="scrim"></div>
+  <aside id="sheet" aria-label="Game details"><div class="grab" id="grab"></div><div class="sbody" id="sbody"></div></aside>
+  <div id="search" aria-label="Search"><div class="sfield"><label><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" class="f" type="search" placeholder="Search your library" autocomplete="off" aria-label="Search your library"></label><button class="ghost f" id="closeSearch" style="height:48px;background:none">Cancel</button></div><div id="sres"></div></div>
+  <div id="launch"><img id="limg" alt=""><div class="cv done" id="lcv"></div><h2 id="ltitle"></h2><div id="lstep"></div><div class="bar"><i></i></div><button class="ghost f" id="lcancel">Cancel</button></div>
+  <div id="modal"><div class="box"><h3 id="mt"></h3><p id="mp"></p><div class="acts"><button class="ghost f" id="mno" style="background:var(--card2)">Not now</button><button class="play f" id="myes" style="font-size:16px"></button></div></div></div>
+  <div id="toast"></div>
 </div>
 <div id="pair">
   <h1>Pair this phone with VN Pathfinder</h1>
@@ -117,6 +329,7 @@
   <button id="statsBtn">Stats</button>
   <button id="fullBtn">Full screen</button>
   <button id="disconnectBtn" title="Stop streaming; the page stays open">Disconnect</button>
+  <button id="quitGame" data-needgame title="Ask the game to close, like its close button">Quit game</button>
   <button id="closeGame" data-needgame title="Force-close the game">Close game</button>
 </div>
 <script>
@@ -534,14 +747,33 @@ function onState(st) {
   document.body.classList.toggle('none', showing === 'none');
   document.body.classList.toggle('hasgame', !!st.game);
   document.getElementById('switch').textContent = showing === 'game' ? 'Show the app' : 'Back to the game';
+  document.body.classList.toggle('pcview', !!st.pc_view);
   chooseLayout();
+  LAUNCHER.onState(st);
   if (showing === 'none') statusEl.textContent = 'Waiting for VN Pathfinder to open on the PC…';
   else if (statusEl.textContent.startsWith('Waiting for VN')) statusEl.textContent = '';
 }
 document.getElementById('switch').onclick = () => send({ t: 'show', what: showing === 'game' ? 'app' : 'game' });
+document.getElementById('libTab').onclick = () => { releaseSkip(); kb.blur(); send({ t: 'launcher' }); };
+document.getElementById('quitGame').onclick = () => send({ t: 'quit' });
 document.getElementById('closeGame').onclick = () => {
   if (confirm('Force-close the game? Anything not saved is lost.')) send({ t: 'close' });
 };
+
+// Messages from the host. Big ones (the game list, covers) come in parts:
+// {"t":"part","n","i","of","d"}, joined back into one message.
+const parts = {};
+function onMessage(m) {
+  if (m.t === 'part') {
+    const p = parts[m.n] || (parts[m.n] = { got: 0, d: [] });
+    if (p.d[m.i] === undefined) { p.d[m.i] = m.d; p.got++; }
+    if (p.got < m.of) return;
+    delete parts[m.n];
+    return onMessage(JSON.parse(p.d.join('')));
+  }
+  if (m.t === 'state') return onState(m);
+  LAUNCHER.onMessage(m);
+}
 
 function waitForGathering(pc, ms) {
   if (pc.iceGatheringState === 'complete') return Promise.resolve();
@@ -596,8 +828,8 @@ async function connect() {
     try { transceiver.setCodecPreferences(codecs); } catch (e) { console.warn('codec preference', e); }
   }
   dc = pc.createDataChannel('input', { ordered: true });
-  dc.onopen = sendHello;
-  dc.onmessage = e => { try { const m = JSON.parse(e.data); if (m.t === 'state') onState(m); } catch (_) {} };
+  dc.onopen = () => { sendHello(); LAUNCHER.onOpen(); };
+  dc.onmessage = e => { try { onMessage(JSON.parse(e.data)); } catch (err) { console.warn(err); } };
   pc.ontrack = e => {
     if (e.track.kind === 'audio') {
       sound.srcObject = new MediaStream([e.track]);
@@ -609,6 +841,7 @@ async function connect() {
   };
   pc.onconnectionstatechange = () => {
     const s = me.connectionState;
+    LAUNCHER.onConnection(s === 'connected' ? 'Connected' : s + '…', s === 'connected');
     if (s === 'connected') statusEl.textContent = '';
     else if (s === 'failed' || s === 'disconnected') {
       statusEl.textContent = 'Connection ' + s + '. Retrying…';
@@ -676,6 +909,305 @@ setInterval(async () => {
     connect();
   }
 }
+</script>
+<script>
+// ── The phone launcher (#77) ─────────────────────────────────────────────────
+// Shown whenever no game (or PC view) is streamed. Everything it shows comes
+// over the data channel (see the host's launcher.rs): the list, the covers
+// and the answer to Play. Design: the mobile launcher UI session's prototype.
+const LAUNCHER = (() => {
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const H = 3600e3, DAY = 24 * H;
+const STATUS = {unplayed:['Unplayed','#8E98A8'],playing:['Playing','#5BD6A0'],updated:['Updated','#6CB8FF'],'on-hold':['On hold','#E0B878'],completed:['Completed','#C6CFDB'],skimmed:['Skimmed','#BBA2FF'],abandoned:['Abandoned','#F28B8B']};
+let games = [];
+const S = {tab:'home', filter:'all', sort:0, running:null, loaded:false, layers:[], visible:false, pcView:false, launching:null, pending:null};
+const SORTS = [['Recently played',(a,b)=>(b.last_played||0)-(a.last_played||0)],['A to Z',(a,b)=>a.title.localeCompare(b.title)],['Most played',(a,b)=>b.playtime-a.playtime]];
+const FILTERS = [['all','All'],['updates','Updates'],['fav','Favorites'],['playing','Playing'],['unplayed','Unplayed'],['completed','Completed'],['on-hold','On hold']];
+const byId = id => games.find(g => g.id === id);
+const pcName = () => { const h = location.hostname; return /^[\d.:[\]]+$/.test(h) || h === 'localhost' ? 'your PC' : h.split('.')[0]; };
+
+// ── Covers: asked for when they come into view, one reply each.
+const covers = {}, coverV = {}, asked = new Set();
+const seen = new IntersectionObserver(entries => {
+  for (const e of entries) {
+    if (!e.isIntersecting) continue;
+    seen.unobserve(e.target);
+    const g = byId(e.target.dataset.cover);
+    if (!g || g.id in covers) continue;
+    const key = g.id + '\n' + g.art;
+    if (asked.has(key)) continue;
+    asked.add(key);
+    send({ t: 'art', id: g.id, v: g.art });
+  }
+}, { rootMargin: '300px' });
+function watchCovers() {
+  for (const el of document.querySelectorAll('#launcher [data-cover]')) if (!el.querySelector('img')) seen.observe(el);
+}
+function gotArt(m) {
+  const g = byId(m.id);
+  covers[m.id] = m.data ? 'data:image/jpeg;base64,' + m.data : null;
+  if (g) coverV[m.id] = g.art;
+  if (!covers[m.id]) {
+    document.querySelectorAll(`#launcher [data-cover="${CSS.escape(m.id)}"]`).forEach(el => el.classList.add('done'));
+    return;
+  }
+  document.querySelectorAll(`#launcher [data-cover="${CSS.escape(m.id)}"]`).forEach(el => {
+    if (el.querySelector('img')) return;
+    el.querySelector('.ini')?.remove();
+    const im = new Image(); im.alt = ''; im.src = covers[m.id]; el.prepend(im);
+    requestAnimationFrame(() => { im.classList.add('ok'); el.classList.add('done'); });
+  });
+  if (S.launching === m.id) launchArt(m.id);
+}
+function cover(g) {
+  const src = covers[g.id];
+  const ini = esc(g.title.replace(/^The |^A /, '').split(' ').slice(0, 2).map(w => w[0] || '').join(''));
+  return `<div class="cv${g.id in covers ? ' done' : ''}" data-cover="${esc(g.id)}">${src ? `<img class="ok" src="${src}" alt="">` : `<span class="ini">${ini}</span>`}</div>`;
+}
+
+// ── Formatting
+const ago = t => { if (!t) return 'Never played'; const d = Date.now() - t; if (d < H) return 'Just now'; if (d < DAY) return Math.round(d / H) + ' h ago'; if (d < 2 * DAY) return 'Yesterday'; if (d < 30 * DAY) return Math.round(d / DAY) + ' days ago'; return Math.round(d / (30 * DAY)) + ' mo ago'; };
+const dur = s => s < 60 ? '0 m' : s < 3600 ? Math.round(s / 60) + ' m' : Math.floor(s / 3600) + ' h ' + Math.round(s % 3600 / 60) + ' m';
+const sdot = g => `<i class="dot" style="background:${(STATUS[g.status] || STATUS.unplayed)[1]}"></i>`;
+const PLAYI = '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg>';
+function card(g) {
+  return `<button class="card f" data-open="${esc(g.id)}">${cover(g).replace(/<\/div>$/, `${S.running === g.id ? '<span class="bdg run">On PC now</span>' : g.update ? '<span class="bdg">Update</span>' : ''}${g.favorite ? '<span class="fav"><svg viewBox="0 0 24 24"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg></span>' : ''}</div>`)}
+    <div class="t">${esc(g.title)}</div><div class="m">${sdot(g)}${esc(g.version)} · ${g.last_played ? esc(ago(g.last_played)) : esc(g.status_label)}</div></button>`;
+}
+
+// ── Home
+function renderHome() {
+  if (!S.loaded) { $('hero').innerHTML = `<div class="empty" style="padding-top:80px">Loading your library…</div>`; $('shelves').innerHTML = ''; return; }
+  if (!games.length) { $('hero').innerHTML = `<div class="empty" style="padding-top:80px"><h2 style="font:600 26px var(--serif);color:var(--ink);margin:0 0 8px">No games yet</h2>Add a library folder in VN Pathfinder on your PC, and your games show up here.</div>`; $('shelves').innerHTML = ''; return; }
+  const run = byId(S.running);
+  const g = run || games.filter(x => x.last_played).sort(SORTS[0][1])[0] || games[0];
+  $('hero').innerHTML = `<div class="hero"><div data-cover="${esc(g.id)}">${covers[g.id] ? `<img src="${covers[g.id]}" alt="">` : ''}</div><div class="in">
+    <div class="kick${run ? ' live' : ''}">${run ? 'Running on your PC' : g.last_played ? 'Continue' : 'Start something new'}</div>
+    <h2>${esc(g.title)}</h2><div class="meta">${sdot(g)}<span>${esc(g.status_label)}</span><span>${esc(g.version)}</span>${g.playtime ? `<span>${dur(g.playtime)} played</span>` : ''}</div>
+    <div class="acts"><button class="play f" data-play="${esc(g.id)}" ${g.playable || run ? '' : 'disabled'}>${PLAYI}${run ? 'Resume' : 'Play'}</button><button class="ghost f" data-open="${esc(g.id)}">Details</button></div></div></div>`;
+  const shelf = (title, list, more) => list.length ? `<section class="shelf"><div class="sh"><h3>${title}<small>${list.length}</small></h3>${more ? `<button class="f" data-more="${more}">See all</button>` : ''}</div><div class="row">${list.slice(0, 24).map(card).join('')}</div></section>` : '';
+  const rest = games.filter(x => x.id !== g.id);
+  $('shelves').innerHTML = shelf('Updates waiting', rest.filter(x => x.update), 'updates')
+    + shelf('Jump back in', rest.filter(x => x.last_played && x.status !== 'completed').sort(SORTS[0][1]).slice(0, 8))
+    + shelf('Favorites', rest.filter(x => x.favorite), 'fav')
+    + shelf('Not started', rest.filter(x => x.status === 'unplayed'), 'unplayed');
+  const n = games.filter(x => x.update).length; document.querySelector('#launcher [data-tab=library] span:last-child').innerHTML = 'Library' + (n ? `<span class="n">${n}</span>` : '');
+}
+// ── Library
+function renderLib() {
+  const f = S.filter, list = games.filter(g => f === 'all' || (f === 'updates' ? g.update : f === 'fav' ? g.favorite : g.status === f)).sort(SORTS[S.sort][1]);
+  $('chips').innerHTML = FILTERS.map(([k, l]) => `<button class="chip f${k === f ? ' on' : ''}" data-filter="${k}">${l}</button>`).join('');
+  $('lcount').textContent = S.loaded ? list.length + (list.length === 1 ? ' game' : ' games') : '';
+  $('sortLbl').textContent = SORTS[S.sort][0];
+  $('grid').innerHTML = list.length ? list.map(card).join('') : `<div class="empty" style="grid-column:1/-1">${S.loaded ? 'Nothing here. Try another filter.' : 'Loading…'}</div>`;
+}
+function render() { renderHome(); renderLib(); watchCovers(); }
+
+// ── Tabs
+function tab(t, focus) {
+  S.tab = t; document.querySelectorAll('#launcher .tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  document.querySelectorAll('#launcher .view').forEach(v => v.classList.toggle('on', v.id === t));
+  if (focus) setTimeout(() => firstIn($(t)), 30);
+}
+// ── Layers (sheet, search, launch, modal): B / Esc closes the top one
+function openLayer(el) { S.layers = S.layers.filter(x => x !== el); S.layers.push(el); el.classList.add('open'); if (el === $('sheet')) $('scrim').classList.add('on'); }
+function closeLayer(el) { el.classList.remove('open'); S.layers = S.layers.filter(x => x !== el); if (el === $('sheet')) { $('scrim').classList.remove('on'); el.style.transform = ''; } }
+const top = () => S.layers[S.layers.length - 1];
+let lastFocus = null;
+function openSheet(id) {
+  const g = byId(id); if (!g) return; lastFocus = document.activeElement;
+  const run = S.running === id;
+  $('sbody').innerHTML = `${cover(g)}<h2>${esc(g.title)}</h2><div class="dev">${esc(g.dev)}</div>
+    <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><span class="status">${sdot(g)}${esc(g.status_label)}</span>${g.favorite ? '<span class="status">♥ Favorite</span>' : ''}</div>
+    <div class="facts"><div><b>${esc(g.version)}</b><span>${g.versions > 1 ? g.versions + ' versions' : 'Version'}</span></div><div><b>${g.playtime ? dur(g.playtime) : '—'}</b><span>Played</span></div><div><b>${esc(ago(g.last_played))}</b><span>Last played</span></div></div>
+    ${g.update ? `<div class="note">★ <span>A newer version is out. You'll play ${esc(g.version)}, the one on your PC.</span></div>` : ''}
+    ${g.playable || run ? '' : `<div class="note bad">! <span>VN Pathfinder can't find this game's start file on the PC. Fix it in the game's Properties on the PC.</span></div>`}
+    <button class="play f" data-play="${esc(g.id)}" ${g.playable || run ? '' : 'disabled'}>${PLAYI}${run ? 'Resume on phone' : g.last_played ? 'Continue' : 'Play'}</button>
+    <p style="font-size:13px;color:var(--mute);text-align:center;margin:10px 0 0">${run ? 'Already running on your PC.' : 'Starts on your PC and streams here.'}</p>`;
+  openLayer($('sheet')); watchCovers();
+  setTimeout(() => $('sbody').querySelector('.play:not(:disabled)')?.focus({preventScroll:true}) || firstIn($('sheet')), 60);
+}
+function closeSheet() { closeLayer($('sheet')); if (lastFocus && document.body.classList.contains('pad')) lastFocus.focus({preventScroll:true}); }
+// Swipe the sheet down to close it
+{ let y0 = null, dy = 0; const sh = $('sheet');
+  $('grab').addEventListener('pointerdown', e => { y0 = e.clientY; dy = 0; sh.style.transition = 'none'; $('grab').setPointerCapture(e.pointerId); });
+  $('grab').addEventListener('pointermove', e => { if (y0 === null) return; dy = Math.max(0, e.clientY - y0); sh.style.transform = `translateY(${dy}px)`; });
+  const end = () => { if (y0 === null) return; y0 = null; sh.style.transition = ''; if (dy > 90) closeSheet(); else sh.style.transform = ''; };
+  $('grab').addEventListener('pointerup', end); $('grab').addEventListener('pointercancel', end); }
+// ── Search
+function openSearch() { $('q').value = ''; renderSearch(); openLayer($('search')); setTimeout(() => $('q').focus(), 60); }
+function renderSearch() {
+  const q = $('q').value.trim().toLowerCase(); const list = games.filter(g => !q || (g.title + ' ' + g.dev).toLowerCase().includes(q)).sort(SORTS[q ? 1 : 0][1]).slice(0, 60);
+  $('sres').innerHTML = list.length ? list.map(g => `<button class="hit f" data-open="${esc(g.id)}">${cover(g)}<div><b>${esc(g.title)}</b><span>${esc(g.dev)} · ${esc(g.version)}</span></div></button>`).join('') : `<div class="empty">No game matches “${esc(q)}”.</div>`;
+  watchCovers();
+}
+
+// ── Play. Another game running: it has to close first. The phone switches to
+// it and asks it to close, so a "quit?" question from the game is on screen;
+// once it's gone, the new game starts.
+let launchTimer = 0;
+function play(id) {
+  const g = byId(id); if (!g) return;
+  if (S.running === id) return resume();
+  if (!g.playable) return;
+  const other = byId(S.running);
+  if (other) return ask(`Close ${other.title}?`, `It's still running on your PC. The phone shows it and asks it to close; save first if you need to. Then ${g.title} starts.`, 'Close it', () => {
+    S.pending = id;
+    send({ t: 'show', what: 'game' });
+    send({ t: 'quit' });
+    toast(`Closing ${other.title}…`);
+  });
+  launch(g);
+}
+function launchArt(id) { $('limg').src = covers[id] || ''; $('lcv').innerHTML = covers[id] ? `<img class="ok" src="${covers[id]}" alt="">` : ''; }
+function launch(g) {
+  buzz(12); rumble();
+  if (S.layers.includes($('sheet'))) closeLayer($('sheet'));
+  if (S.layers.includes($('search'))) closeLayer($('search'));
+  S.launching = g.id;
+  launchArt(g.id); $('ltitle').textContent = g.title;
+  $('lstep').textContent = `Starting on ${pcName()}…`; openLayer($('launch')); setTimeout(() => $('lcancel').focus(), 50);
+  send({ t: 'launch', id: g.id });
+  clearTimeout(launchTimer);
+  launchTimer = setTimeout(() => { if (S.launching === g.id) $('lstep').textContent = "The game hasn't opened a window yet. It may be asking something on the PC."; }, 45000);
+}
+function endLaunch() { S.launching = null; clearTimeout(launchTimer); if (S.layers.includes($('launch'))) closeLayer($('launch')); }
+function cancelLaunch() { endLaunch(); toast('The game may still open on the PC.'); }
+function resume() { buzz(8); send({ t: 'show', what: 'game' }); }
+function ask(t, p, yes, fn) { $('mt').textContent = t; $('mp').textContent = p; $('myes').textContent = yes; $('myes').onclick = () => { closeLayer($('modal')); fn(); }; openLayer($('modal')); setTimeout(() => $('mno').focus(), 50); }
+$('mno').onclick = () => closeLayer($('modal'));
+let tt; function toast(m) { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 2600); }
+const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
+function rumble() { try { for (const p of navigator.getGamepads ? navigator.getGamepads() : []) p && p.vibrationActuator && p.vibrationActuator.playEffect('dual-rumble', {duration:140, strongMagnitude:.3, weakMagnitude:.6}); } catch (e) {} }
+
+// ── One click handler for everything
+$('launcher').addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t || t.disabled) return;
+  if (t.dataset.play) return play(t.dataset.play);
+  if (t.dataset.open) { if (S.layers.includes($('search'))) closeLayer($('search')); return openSheet(t.dataset.open); }
+  if (t.dataset.tab) return tab(t.dataset.tab);
+  if (t.dataset.more) { S.filter = t.dataset.more; renderLib(); watchCovers(); return tab('library'); }
+  if (t.dataset.filter) { S.filter = t.dataset.filter; renderLib(); watchCovers(); return $('chips').querySelector(`[data-filter="${S.filter}"]`).focus({preventScroll:true}); }
+});
+$('scrim').onclick = closeSheet; $('openSearch').onclick = openSearch; $('closeSearch').onclick = () => closeLayer($('search'));
+$('q').addEventListener('input', renderSearch); $('lcancel').onclick = cancelLaunch;
+$('sortBtn').onclick = () => { S.sort = (S.sort + 1) % SORTS.length; renderLib(); watchCovers(); };
+$('openPc').onclick = () => send({ t: 'show', what: 'app' });
+
+// ── Focus moving for controllers and keys: nearest button in the pressed direction
+const vis = el => el.offsetParent !== null && !el.disabled && getComputedStyle(el).visibility !== 'hidden';
+const layerEl = () => top() || $('shell');
+function firstIn(root) { const el = [...root.querySelectorAll('.f')].filter(vis).find(e => !e.classList.contains('tab') && !e.classList.contains('ic')); el && el.focus({preventScroll:true}); el && el.scrollIntoView({block:'nearest'}); }
+function move(dir) {
+  const root = layerEl(), items = [...root.querySelectorAll('.f')].filter(vis), cur = document.activeElement;
+  if (!root.contains(cur) || !cur.classList.contains('f')) return firstIn(root.id === 'shell' ? $(S.tab) : root);
+  const a = cur.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2; let best = null, bs = Infinity;
+  for (const el of items) { if (el === cur) continue; const b = el.getBoundingClientRect(), dx = b.left + b.width / 2 - ax, dy = b.top + b.height / 2 - ay;
+    const [m, c, ok] = dir === 'left' ? [-dx, dy, b.right <= a.left + 4] : dir === 'right' ? [dx, dy, b.left >= a.right - 4] : dir === 'up' ? [-dy, dx, b.bottom <= a.top + 4] : [dy, dx, b.top >= a.bottom - 4];
+    if (!ok || m <= 0) continue; const sc = m + Math.abs(c) * 2.2; if (sc < bs) { bs = sc; best = el; } }
+  if (best) { best.focus({preventScroll:true}); best.scrollIntoView({block:'nearest', inline:best.closest('.row,.chips') ? 'center' : 'nearest', behavior:'smooth'}); buzz(4); }
+}
+function back() {
+  const l = top();
+  if (l === $('modal')) return closeLayer(l);
+  if (l === $('launch')) return cancelLaunch();
+  if (l === $('search')) return closeLayer(l);
+  if (l === $('sheet')) return closeSheet();
+  if (S.tab !== 'home') return tab('home', true);
+}
+function cycle(d) {
+  if (top()) return;
+  if (S.tab === 'library' && document.activeElement && document.activeElement.closest('#library')) { const i = FILTERS.findIndex(f => f[0] === S.filter), n = i + d;
+    if (n >= 0 && n < FILTERS.length) { S.filter = FILTERS[n][0]; renderLib(); watchCovers(); return $('chips').querySelector(`[data-filter="${S.filter}"]`).focus(); } }
+  tab(d > 0 ? 'library' : 'home', true);
+}
+function quick() { const el = document.activeElement, id = el && (el.dataset.open || el.dataset.play); if (id) play(id); }
+function setPad(on, kind) { document.body.classList.toggle('pad', on); if (kind) document.body.classList.toggle('ps', kind === 'ps'); hints(); }
+function hints() {
+  const ps = document.body.classList.contains('ps'), G = (c, l) => `<span><span class="g ${c}">${ps ? {a:'✕',b:'○',x:'□',y:'△'}[c] || l : l}</span>`;
+  $('hints').innerHTML = `${G('a','A')}Select</span>${G('b','B')}Back</span>${G('x','X')}Quick play</span>${G('y','Y')}Search</span><span><span class="g">${ps ? 'L1 R1' : 'LB RB'}</span>Switch</span>`;
+}
+// Keys (Bluetooth keyboards): only while the launcher is on screen, so the
+// stream's own keyboard is never taken.
+addEventListener('keydown', e => {
+  if (!S.visible) return;
+  if (e.target === $('q') && !['ArrowDown','ArrowUp','Escape','Enter'].includes(e.key)) return;
+  const k = e.key, map = {ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down'};
+  if (map[k]) { e.preventDefault(); setPad(true); return move(map[k]); }
+  if (k === 'Escape' || (k === 'Backspace' && e.target !== $('q'))) { e.preventDefault(); return back(); }
+  if (e.target === $('q')) { if (k === 'Enter') { e.preventDefault(); setPad(true); firstIn($('sres')); } return; }
+  if (k === '/') { e.preventDefault(); return openSearch(); }
+  if (k === 'q' || k === 'e') { setPad(true); return cycle(k === 'e' ? 1 : -1); }
+  if (k === 'p') return quick();
+  if (k === 's' && S.running) return resume();
+  if (k === 'Enter' || k === ' ') setPad(true);
+});
+addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || !e.isTrusted) setPad(false); }, true);
+addEventListener('mousedown', () => setPad(false), true);
+// Controllers: the standard mapping, polled each frame, with key-repeat on the
+// d-pad and stick. Browsers only offer controllers to HTTPS pages.
+const pads = {}; let rep = {dir:null, t:0};
+addEventListener('gamepadconnected', e => { const id = e.gamepad.id; const ps = /054c|playstation|dualsense|dualshock/i.test(id); setPad(true, ps ? 'ps' : 'xbox'); if (S.visible) { toast(ps ? 'PlayStation controller connected' : 'Controller connected'); if (!document.activeElement || document.activeElement === document.body) move('down'); } });
+function poll(ts) {
+  for (const p of (navigator.getGamepads ? navigator.getGamepads() : [])) { if (!p) continue;
+    const prev = pads[p.index] || [], cur = p.buttons.map(b => b.pressed); pads[p.index] = cur;
+    if (!S.visible) continue;
+    const hit = i => cur[i] && !prev[i];
+    if (cur.some(Boolean) && !document.body.classList.contains('pad')) setPad(true);
+    if (hit(0)) { const el = document.activeElement; if (el && el.classList.contains('f')) el.click(); else move('down'); }
+    if (hit(1)) back(); if (hit(2)) quick(); if (hit(3)) top() === $('search') ? closeLayer($('search')) : !top() && openSearch();
+    if (hit(4)) cycle(-1); if (hit(5)) cycle(1); if (hit(9) && S.running) resume();
+    const ax = p.axes[0] || 0, ay = p.axes[1] || 0;
+    const dir = cur[12] || ay < -.55 ? 'up' : cur[13] || ay > .55 ? 'down' : cur[14] || ax < -.55 ? 'left' : cur[15] || ax > .55 ? 'right' : null;
+    if (dir && dir !== rep.dir) { rep = {dir, t:ts + 380}; move(dir); } else if (dir && ts > rep.t) { rep.t = ts + 110; move(dir); } else if (!dir && rep.dir) rep.dir = null;
+  }
+  requestAnimationFrame(poll);
+}
+if (navigator.getGamepads) requestAnimationFrame(poll);
+
+$('pcname').textContent = pcName();
+hints(); render();
+
+// ── What the stream page calls
+return {
+  // The host's state: the launcher shows unless a game or PC view is streamed.
+  onState(st) {
+    S.pcView = !!st.pc_view;
+    $('openPc').hidden = !S.pcView;
+    const show = st.showing === 'launcher' || st.showing === 'none';
+    if (st.showing === 'game') endLaunch();
+    if (show !== S.visible) {
+      S.visible = show;
+      document.body.classList.toggle('launcher', show);
+      if (show && document.body.classList.contains('pad')) setTimeout(() => firstIn($(S.tab)), 50);
+    }
+    // A game asked to close for another one has gone: start the other.
+    if (!st.game && S.pending) { const g = byId(S.pending); S.pending = null; if (g) launch(g); }
+  },
+  onMessage(m) {
+    if (m.t === 'library') {
+      games = Array.isArray(m.games) ? m.games : [];
+      for (const g of games) if (g.id in covers && coverV[g.id] !== g.art) { delete covers[g.id]; }
+      S.running = (games.find(g => g.running) || {}).id || null;
+      S.loaded = true;
+      document.body.classList.toggle('discreet', !!m.discreet);
+      render();
+      return true;
+    }
+    if (m.t === 'art') { gotArt(m); return true; }
+    if (m.t === 'launched') {
+      if (m.id !== S.launching) return true;
+      if (m.error) { endLaunch(); ask("Couldn't start it", m.error, 'OK', () => {}); }
+      else $('lstep').textContent = 'Waiting for the game window…';
+      return true;
+    }
+    return false;
+  },
+  onOpen() { send({ t: 'library' }); },
+  onConnection(text, ok) { $('pcstate').textContent = text; $('pcdot').classList.toggle('off', !ok); },
+};
+})();
 </script>
 </body>
 </html>
