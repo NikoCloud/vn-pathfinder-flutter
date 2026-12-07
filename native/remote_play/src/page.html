@@ -946,7 +946,7 @@ function watchCovers() {
 }
 function gotArt(m) {
   const g = byId(m.id);
-  covers[m.id] = m.data ? 'data:image/jpeg;base64,' + m.data : null;
+  covers[m.id] = m.data ? 'data:' + (m.type || 'image/jpeg') + ';base64,' + m.data : null;
   if (g) coverV[m.id] = g.art;
   if (!covers[m.id]) {
     document.querySelectorAll(`#launcher [data-cover="${CSS.escape(m.id)}"]`).forEach(el => el.classList.add('done'));

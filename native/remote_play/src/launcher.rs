@@ -38,6 +38,8 @@ const ART_SIZE: u32 = 512;
 const ART_QUALITY: u8 = 78;
 /// Covers kept in memory; past this the oldest go.
 const ART_KEEP: usize = 800;
+/// Bytes left waiting on a channel before a big message holds back.
+const QUEUE_MAX: u64 = 4 * 1024 * 1024;
 
 /// Launcher messages from the page.
 #[derive(Deserialize)]
@@ -91,7 +93,7 @@ impl Launcher {
             .spawn(move || {
                 for (id, path) in rx {
                     let msg = match small_cover(&path) {
-                        Ok(jpeg) => cover_message(&id, Some(&jpeg)),
+                        Ok((bytes, mime)) => cover_message(&id, Some((&bytes, mime))),
                         Err(e) => {
                             log::info!("no cover for a game: {e:#}");
                             cover_message(&id, None)
@@ -189,14 +191,21 @@ impl Launcher {
 
     /// Sends a message, in parts when it's big.
     fn send(&self, channel: &Channel, msg: &str) {
-        let guard = channel.lock();
-        let Some(dc) = guard.as_ref() else { return };
+        let Some(dc) = channel.lock().clone() else { return };
         if dc.state() != DataChannelState::Open {
             return;
         }
         if msg.len() <= PART {
             let _ = dc.send(msg.as_bytes(), false);
             return;
+        }
+        // A channel closes when more than 16 MiB waits to go out, and a page
+        // full of covers can ask for more than that at once: let the queue
+        // drain first.
+        let mut waited = 0;
+        while dc.buffered_amount() > QUEUE_MAX && waited < 100 {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            waited += 1;
         }
         let n = self.next_id.fetch_add(1, Ordering::Relaxed);
         let pieces = split_utf8(msg, PART - 64);
@@ -210,24 +219,40 @@ impl Launcher {
     }
 }
 
-/// The cover message: a JPEG in base64, or none.
-fn cover_message(id: &str, jpeg: Option<&[u8]>) -> String {
-    match jpeg {
-        Some(bytes) => serde_json::json!({
-            "t": "art", "id": id, "data": base64::engine::general_purpose::STANDARD.encode(bytes)
+/// The cover message: the picture in base64 with its type, or none.
+fn cover_message(id: &str, picture: Option<(&[u8], &str)>) -> String {
+    match picture {
+        Some((bytes, mime)) => serde_json::json!({
+            "t": "art", "id": id, "type": mime,
+            "data": base64::engine::general_purpose::STANDARD.encode(bytes)
         })
         .to_string(),
         None => serde_json::json!({ "t": "art", "id": id, "none": true }).to_string(),
     }
 }
 
-/// A cover at phone size, as JPEG.
-fn small_cover(path: &str) -> anyhow::Result<Vec<u8>> {
-    let img = image::ImageReader::open(path)?.with_guessed_format()?.decode()?;
+/// Largest AVIF cover sent as it is.
+const AVIF_MAX: usize = 2 * 1024 * 1024;
+
+/// A cover at phone size, as JPEG, with its type. Many covers saved from the
+/// forums are AVIF whatever their name says. The host can't read AVIF, but
+/// every phone browser can, so those go as they are when they aren't huge.
+fn small_cover(path: &str) -> anyhow::Result<(Vec<u8>, &'static str)> {
+    let bytes = std::fs::read(path)?;
+    if is_avif(&bytes) {
+        anyhow::ensure!(bytes.len() <= AVIF_MAX, "AVIF cover too big to send ({} bytes)", bytes.len());
+        return Ok((bytes, "image/avif"));
+    }
+    let img = image::ImageReader::new(Cursor::new(&bytes)).with_guessed_format()?.decode()?;
     let img = if img.width() > ART_SIZE || img.height() > ART_SIZE { img.thumbnail(ART_SIZE, ART_SIZE) } else { img };
     let mut out = Cursor::new(Vec::new());
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, ART_QUALITY).encode_image(&img.to_rgb8())?;
-    Ok(out.into_inner())
+    Ok((out.into_inner(), "image/jpeg"))
+}
+
+/// An AVIF file, by its header (`ftypavif` or `ftypavis`).
+fn is_avif(bytes: &[u8]) -> bool {
+    bytes.len() >= 12 && &bytes[4..8] == b"ftyp" && (&bytes[8..12] == b"avif" || &bytes[8..12] == b"avis")
 }
 
 /// Cuts a string into pieces of at most `max` bytes, never inside a character.
@@ -275,9 +300,35 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("cover.png");
         image::RgbImage::from_pixel(1280, 720, image::Rgb([200, 120, 80])).save(&path).unwrap();
-        let jpeg = small_cover(path.to_str().unwrap()).unwrap();
+        let (jpeg, mime) = small_cover(path.to_str().unwrap()).unwrap();
+        assert_eq!(mime, "image/jpeg");
         let back = image::load_from_memory(&jpeg).unwrap();
         assert_eq!((back.width(), back.height()), (512, 288));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn avif_goes_as_it_is() {
+        let dir = std::env::temp_dir().join(format!("vnpf-avif-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // Named .png, as forum downloads often are.
+        let path = dir.join("cover.png");
+        let fake = [&[0, 0, 0, 0x1c][..], b"ftypavif", &[0u8; 32]].concat();
+        std::fs::write(&path, &fake).unwrap();
+        let (bytes, mime) = small_cover(path.to_str().unwrap()).unwrap();
+        assert_eq!((bytes, mime), (fake, "image/avif"));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn reads_gif_covers() {
+        let dir = std::env::temp_dir().join(format!("vnpf-gif-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("cover.jpg");
+        image::RgbImage::from_pixel(64, 64, image::Rgb([10, 20, 30]))
+            .save_with_format(&path, image::ImageFormat::Gif)
+            .unwrap();
+        assert_eq!(small_cover(path.to_str().unwrap()).unwrap().1, "image/jpeg");
         std::fs::remove_dir_all(&dir).ok();
     }
 }
