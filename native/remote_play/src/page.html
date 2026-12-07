@@ -92,6 +92,9 @@
   #pad.active { background: #ffffff26; border-color: #ffffff70; }
   #cursor { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; border: 2px solid #fff; background: #0006; box-shadow: 0 0 0 1px #000a; pointer-events: none; z-index: 2; display: none; }
   #cursor.click { background: #fffa; }
+  /* Out of the way when the pad isn't in use; back as soon as it's touched. */
+  #cursor { transition: opacity .4s; }
+  #cursor.idle { opacity: 0; transition: opacity .6s; }
   body.trackpad.game #pad, body.trackpad.app #pad, body.trackpad.game #cursor, body.trackpad.app #cursor { display: block; }
   body.offline #pad, body.offline #cursor { display: none !important; }
 
@@ -726,11 +729,19 @@ function sendMove() {
   moveSent = performance.now();
   send({ t: 'move', x: cur.x, y: cur.y });
 }
+// The cursor fades after a few seconds without the pad being used.
+const CURSOR_IDLE_MS = 3000;
+let cursorIdle = 0;
+function wakeCursor() {
+  cursorEl.classList.remove('idle');
+  clearTimeout(cursorIdle);
+  if (!stroke) cursorIdle = setTimeout(() => { if (!stroke) cursorEl.classList.add('idle'); }, CURSOR_IDLE_MS);
+}
 function setTrackpad(on) {
   document.body.classList.toggle('trackpad', on);
   padBtn.classList.toggle('on', on);
   try { on ? localStorage.setItem(PAD_KEY, '1') : localStorage.removeItem(PAD_KEY); } catch (_) {}
-  if (on) drawCursor();
+  if (on) { drawCursor(); wakeCursor(); }
 }
 padBtn.onclick = () => setTrackpad(!document.body.classList.contains('trackpad'));
 try { if (localStorage.getItem(PAD_KEY)) setTrackpad(true); } catch (_) {}
@@ -742,6 +753,8 @@ pad.addEventListener('pointerdown', e => {
   if (stroke) return; // one finger drives it
   try { pad.setPointerCapture(e.pointerId); } catch (_) {} // keeps working off the pad
   pad.classList.add('active');
+  clearTimeout(cursorIdle);
+  cursorEl.classList.remove('idle');
   stroke = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), x0: e.clientX, y0: e.clientY, travel: 0, long: false };
   stroke.timer = setTimeout(() => {
     if (stroke && stroke.travel < 10) { stroke.long = true; click('right'); }
@@ -771,6 +784,7 @@ function endStroke(e, cancelled) {
   if (!cancelled && !stroke.long && stroke.travel < 10 && performance.now() - stroke.t < 400) click('tap');
   stroke = null;
   pad.classList.remove('active');
+  wakeCursor();
 }
 pad.addEventListener('pointerup', e => endStroke(e, false));
 pad.addEventListener('pointercancel', e => endStroke(e, true));
