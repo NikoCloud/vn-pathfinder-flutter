@@ -48,8 +48,9 @@ class _RemotePlayPanelState extends ConsumerState<RemotePlayPanel> {
         padding: const EdgeInsets.all(24),
         children: [
           Text(
-            'Play VN Pathfinder and your games on your phone while they run on this PC. The phone opens a page in its '
-            'browser; there is nothing to install on it. Your games and saves stay on this PC, so you carry on where you left off.',
+            'Play your games on your phone while they run on this PC. The phone opens a page in its browser that shows '
+            'your library: pick a game and it starts here, streamed to the phone. There is nothing to install on it. Your '
+            'games and saves stay on this PC, so you carry on where you left off.',
             style: AppText.ui(fontSize: 12, color: AppColors.textSecondary),
           ),
           const SizedBox(height: 14),
@@ -100,6 +101,43 @@ class _RemotePlayPanelState extends ConsumerState<RemotePlayPanel> {
             _Dim(enabled: running, child: _PairingSection(rp: rp, link: link, awayLink: awayLink)),
           ]),
 
+          _Group(title: 'ON THE PHONE', children: [
+            _Dim(
+              enabled: on,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: Checkbox(
+                            value: settings.remotePlayPcView,
+                            onChanged: (v) => ref.read(settingsProvider.notifier).setRemotePlayPcView(v ?? false),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text("Let phones show this app's window (PC view)",
+                              style: AppText.ui(fontSize: 13, color: AppColors.textPrimary)),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Off, a phone sees only your library and the game it starts. On, it can also switch to VN '
+                      "Pathfinder's own window and use the whole app as you would here, settings and downloads included.",
+                      style: AppText.ui(fontSize: 11, color: AppColors.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ]),
+
           _Group(title: 'PAIRED DEVICES', children: [
             if (rp.devices.isEmpty)
               Padding(
@@ -120,7 +158,8 @@ class _RemotePlayPanelState extends ConsumerState<RemotePlayPanel> {
 
           Text(
             'The first time remote play starts, Windows asks whether it may use the network. Allow it on private networks. '
-            "Remote play streams only VN Pathfinder's window and the games it starts, and only to phones paired here.",
+            'Remote play streams only the games VN Pathfinder starts (and its own window, with PC view on), and only to '
+            'phones paired here.',
             style: AppText.ui(fontSize: 11, color: AppColors.textMuted),
           ),
         ],

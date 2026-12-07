@@ -1,0 +1,40 @@
+import '../models/game_group.dart';
+import '../models/game_status.dart';
+import '../models/user_data.dart';
+
+/// The phone launcher's list of games (#77): what remote play's host passes
+/// to a paired phone so it can show the library and start a game on the PC.
+///
+/// No file paths: the phone asks for a game's cover by its id, and the host
+/// asks the app where that cover is (see RemotePlayNotifier).
+Map<String, dynamic> remoteGame(GameGroup g, UserData ud, {bool update = false, bool running = false}) {
+  final status = effectiveGameStatus(g, ud);
+  final last = DateTime.tryParse(ud.lastPlayed[g.baseKey] ?? '');
+  return {
+    'id': g.baseKey,
+    'title': g.effectiveTitle,
+    'dev': g.effectiveDeveloper,
+    'version': g.latestVersion?.versionStr ?? '',
+    'versions': g.versions.length,
+    'status': status.id,
+    'status_label': status.label,
+    'playtime': ud.playtime[g.baseKey] ?? 0,
+    if (last != null) 'last_played': last.toUtc().millisecondsSinceEpoch,
+    'favorite': ud.favorites.contains(g.baseKey),
+    'update': update,
+    'running': running,
+    'playable': g.latestVersion?.exePath != null,
+  };
+}
+
+/// Every game in the library, as [remoteGame] has it.
+List<Map<String, dynamic>> remoteLibrary(
+  List<GameGroup> groups,
+  UserData ud, {
+  Set<String> updates = const {},
+  String? running,
+}) =>
+    [
+      for (final g in groups)
+        remoteGame(g, ud, update: updates.contains(g.baseKey), running: g.baseKey == running),
+    ];

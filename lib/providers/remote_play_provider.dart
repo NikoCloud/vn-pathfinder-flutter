@@ -4,10 +4,14 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../services/remote_library.dart';
 import '../services/remote_play_service.dart';
+import '../services/scanner_service.dart' show groupCarouselPaths;
 import '../services/upnp_service.dart';
+import 'library_provider.dart';
 import 'play_tracker_provider.dart';
 import 'settings_provider.dart';
+import 'update_provider.dart';
 
 enum RemotePlayStatus { off, starting, running, failed }
 
@@ -124,6 +128,11 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
   Timer? _routerTimer;
   bool _routerBusy = false;
 
+  /// A phone's launcher has asked for the game list: it's sent again when
+  /// the library changes, while a phone is connected (#77).
+  bool _libraryWanted = false;
+  Timer? _libraryTimer;
+
   RemotePlayNotifier(this.ref) : super(RemotePlayState(devices: loadPairedDevices())) {
     ref.listen<(bool, bool)>(
       settingsProvider.select((s) => (s.remotePlay, s.lockdown)),
@@ -132,7 +141,16 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
     );
     // The host follows the game too, but can miss one that starts through a
     // stub; the app's list fills that in (#72).
-    ref.listen<PlayTrackerState>(playTrackerProvider, (_, _) => _sendGame());
+    ref.listen<PlayTrackerState>(playTrackerProvider, (_, _) {
+      _sendGame();
+      _libraryChanged();
+    });
+    // The phone launcher's list follows the library (#77).
+    ref.listen(libraryProvider.select((s) => s.groups), (_, _) => _libraryChanged());
+    ref.listen(userDataProvider, (_, _) => _libraryChanged());
+    ref.listen(availableUpdatesProvider, (_, _) => _libraryChanged());
+    ref.listen<bool>(settingsProvider.select((s) => s.discreet), (_, _) => _libraryChanged());
+    ref.listen<bool>(settingsProvider.select((s) => s.remotePlayPcView), (_, _) => _sendLauncher());
     ref.listen<bool>(settingsProvider.select((s) => s.remotePlayRouter), (_, on) {
       unawaited(on ? _openRouter() : _closeRouter());
     });
@@ -168,6 +186,61 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
     _send({'t': 'game', 'pids': pids});
   }
 
+  /// What the phone may do besides the launcher: switch to the app's own
+  /// window ("PC view"), off unless the user turns it on.
+  void _sendLauncher() => _send({'t': 'launcher', 'pc_view': ref.read(settingsProvider).remotePlayPcView});
+
+  /// The library changed: send the list again soon, if a phone wants it.
+  void _libraryChanged() {
+    if (!_libraryWanted || _host == null || state.connected.isEmpty) return;
+    _libraryTimer?.cancel();
+    _libraryTimer = Timer(const Duration(seconds: 1), _sendLibrary);
+  }
+
+  void _sendLibrary() {
+    _libraryTimer?.cancel();
+    if (_host == null) return;
+    final ud = ref.read(userDataProvider);
+    _send({
+      't': 'library',
+      'games': remoteLibrary(
+        ref.read(libraryProvider).groups,
+        ud,
+        updates: ref.read(availableUpdatesProvider).keys.toSet(),
+        running: ref.read(playTrackerProvider).runningBaseKey,
+      ),
+      'discreet': ref.read(settingsProvider).discreet,
+    });
+  }
+
+  /// Where a game's cover is on this PC, for the host to send the phone a
+  /// small copy. Null when it has none.
+  void _sendArt(String id) {
+    String? path;
+    for (final g in ref.read(libraryProvider).groups) {
+      if (g.baseKey != id) continue;
+      try {
+        final images = groupCarouselPaths(g, ref.read(userDataProvider).customArt[id]);
+        if (images.isNotEmpty) path = images.first.path;
+      } catch (_) {}
+      break;
+    }
+    _send({'t': 'art', 'id': id, 'path': path});
+  }
+
+  /// A phone's launcher pressed Play: the newest version, as if pressed here.
+  Future<void> _launch(String id) async {
+    String? error;
+    final group = ref.read(libraryProvider).groups.where((g) => g.baseKey == id).firstOrNull;
+    final version = group?.latestVersion;
+    if (group == null || version == null) {
+      error = "That game isn't in the library any more.";
+    } else {
+      error = await ref.read(playTrackerProvider.notifier).launch(version, group.baseKey);
+    }
+    if (mounted) _send({'t': 'launched', 'id': id, 'error': ?error});
+  }
+
   void _apply(bool on) {
     if (on && _host == null && state.status != RemotePlayStatus.starting) {
       unawaited(_start());
@@ -195,6 +268,7 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
       _send({'t': 'init', 'devices': [for (final d in state.devices) {'id': d.id, 'key': d.key}]});
       _sendNetwork();
       _sendGame(always: true);
+      _sendLauncher();
       if (!state.tailscaleChecked) unawaited(checkTailscale());
       unawaited(proc.exitCode.then((code) => _onExit(proc, code)));
     } catch (e) {
@@ -210,6 +284,8 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
     _certTimer?.cancel();
     _certTimer = null;
     _certFor = '';
+    _libraryTimer?.cancel();
+    _libraryWanted = false;
     unawaited(_closeRouter());
     if (proc != null) {
       // Closing its input ends it; kill in case it doesn't.
@@ -225,6 +301,7 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
   void _onExit(Process proc, int code) {
     if (_host != proc || !mounted) return; // stopped on purpose
     _host = null;
+    _libraryWanted = false;
     _certTimer?.cancel();
     _certTimer = null;
     _certFor = '';
@@ -269,6 +346,14 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
         state = state.copyWith(error: m['message'] as String? ?? 'Remote play failed');
       case 'connected':
         state = state.copyWith(connected: {for (final d in (m['devices'] as List? ?? const [])) d as String});
+        if (state.connected.isEmpty) _libraryWanted = false;
+      case 'library_wanted':
+        _libraryWanted = true;
+        _sendLibrary();
+      case 'art_wanted':
+        if (m['id'] case final String id) _sendArt(id);
+      case 'launch':
+        if (m['id'] case final String id) unawaited(_launch(id));
       case 'pair_request':
         _pairTimer?.cancel();
         state = state.copyWith(
