@@ -78,6 +78,17 @@
   body:not(.pcview) #switch { display: none !important; }
   #quitGame { color: #fc8; }
 
+  /* Trackpad: a square the size of a big button. A touch has to start on it,
+     then the finger can go anywhere on the screen, and the cursor moves by
+     how far it went, like a laptop's trackpad. Off unless turned on. */
+  #pad { position: absolute; right: max(10px, env(safe-area-inset-right)); bottom: 10px; width: var(--pad, 104px); height: var(--pad, 104px); border-radius: 18px; background: #ffffff14; border: 1px solid #ffffff38; box-shadow: inset 0 0 0 1px #0004; z-index: 2; touch-action: none; display: none; }
+  #pad::after { content: ''; position: absolute; inset: 38%; border-radius: 50%; border: 1px solid #ffffff30; }
+  #pad.active { background: #ffffff26; border-color: #ffffff70; }
+  #cursor { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; border: 2px solid #fff; background: #0006; box-shadow: 0 0 0 1px #000a; pointer-events: none; z-index: 2; display: none; }
+  #cursor.click { background: #fffa; }
+  body.trackpad.game #pad, body.trackpad.app #pad, body.trackpad.game #cursor, body.trackpad.app #cursor { display: block; }
+  body.offline #pad, body.offline #cursor { display: none !important; }
+
   /* ── The phone launcher (#77) ── */
   @font-face { font-family: "Newsreader"; src: url(/newsreader.ttf) format("truetype"); font-weight: 500 600; font-display: swap; }
 #launcher{color-scheme:dark;--bg:#0D1017;--bg2:#090B10;--card:#151925;--card2:#191E2B;--hov:#1D2230;--act:#2A3044;--ink:#E8EBF1;--ink2:#B2BAC6;--mute:#8E98A8;--line:#252B3A;--acc:#4FD1A5;--onacc:#05241a;--amber:#FFC857;--serif:"Newsreader",Georgia,serif;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -264,6 +275,8 @@ body.discreet #launcher #limg{filter:blur(40px) brightness(.45)}
       <input id="kb" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="enter" aria-label="Keyboard to the PC">
       <div id="status">Connecting…</div>
       <div id="stats"></div>
+      <div id="cursor"></div>
+      <div id="pad" aria-label="Trackpad"></div>
       <button id="libTab" aria-label="Back to your library">Library</button>
       <button id="tab" aria-label="More controls">⋯</button>
       <div id="offline"><div>Not connected</div><button id="connectBtn">Connect</button></div>
@@ -327,6 +340,7 @@ body.discreet #launcher #limg{filter:blur(40px) brightness(.45)}
   <button id="kbBtn" title="Keyboard: every key goes straight to the PC">Keyboard</button>
   <button data-game data-tap="65" title="A key: auto-forward">Auto-forward</button>
   <button id="statsBtn">Stats</button>
+  <button id="padBtn" title="A small trackpad for small things on screen">Trackpad</button>
   <button id="fullBtn">Full screen</button>
   <button id="disconnectBtn" title="Stop streaming; the page stays open">Disconnect</button>
   <button id="quitGame" data-needgame title="Ask the game to close, like its close button">Quit game</button>
@@ -559,7 +573,7 @@ addEventListener('pointerdown', () => { if (sound.paused && sound.srcObject) sou
 // Gestures: tap = click, long press = right click (menu), vertical drag = wheel.
 let press = null;
 stage.addEventListener('pointerdown', e => {
-  if (e.target.closest('#tab, #offline')) return;
+  if (e.target.closest('#tab, #offline, #pad')) return;
   press = { x: e.clientX, y: e.clientY, lastY: e.clientY, t: performance.now(), moved: false, long: false };
   press.timer = setTimeout(() => {
     if (press && !press.moved) {
@@ -591,6 +605,89 @@ stage.addEventListener('pointerup', e => {
 });
 stage.addEventListener('pointercancel', () => { if (press) clearTimeout(press.timer); press = null; });
 stage.addEventListener('contextmenu', e => e.preventDefault());
+
+// The trackpad. The cursor lives here, as a fraction of the picture, and is
+// drawn by the page, so it moves with no delay. Slow strokes move it as far
+// as the finger went over the picture, for precision; fast ones go further,
+// so a short flick crosses the screen whichever way the pad sits. Lift and
+// stroke again for more, as on a laptop.
+const pad = document.getElementById('pad'), cursorEl = document.getElementById('cursor');
+const padBtn = document.getElementById('padBtn');
+const PAD_KEY = 'vnp-trackpad';
+let cur = { x: 0.5, y: 0.5 }, stroke = null, moveSent = 0, moveTimer = 0;
+function picture() {
+  const r = video.getBoundingClientRect(), s = stage.getBoundingClientRect();
+  const vw = video.videoWidth || 16, vh = video.videoHeight || 9;
+  const k = Math.min(r.width / vw, r.height / vh), w = vw * k, h = vh * k;
+  return { left: r.left - s.left + (r.width - w) / 2, top: r.top - s.top + (r.height - h) / 2, w, h };
+}
+function drawCursor() {
+  const p = picture();
+  cursorEl.style.left = (p.left + cur.x * p.w) + 'px';
+  cursorEl.style.top = (p.top + cur.y * p.h) + 'px';
+}
+function sendMove() {
+  // At most 30 a second; the last position always goes.
+  clearTimeout(moveTimer);
+  const wait = 33 - (performance.now() - moveSent);
+  if (wait > 0) { moveTimer = setTimeout(sendMove, wait); return; }
+  moveSent = performance.now();
+  send({ t: 'move', x: cur.x, y: cur.y });
+}
+function setTrackpad(on) {
+  document.body.classList.toggle('trackpad', on);
+  padBtn.classList.toggle('on', on);
+  try { on ? localStorage.setItem(PAD_KEY, '1') : localStorage.removeItem(PAD_KEY); } catch (_) {}
+  if (on) drawCursor();
+}
+padBtn.onclick = () => setTrackpad(!document.body.classList.contains('trackpad'));
+try { if (localStorage.getItem(PAD_KEY)) setTrackpad(true); } catch (_) {}
+addEventListener('resize', () => { if (document.body.classList.contains('trackpad')) drawCursor(); });
+video.addEventListener('resize', () => { if (document.body.classList.contains('trackpad')) drawCursor(); });
+pad.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  e.stopPropagation();
+  if (stroke) return; // one finger drives it
+  try { pad.setPointerCapture(e.pointerId); } catch (_) {} // keeps working off the pad
+  pad.classList.add('active');
+  stroke = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), x0: e.clientX, y0: e.clientY, travel: 0, long: false };
+  stroke.timer = setTimeout(() => {
+    if (stroke && stroke.travel < 10) { stroke.long = true; click('right'); }
+  }, 550);
+});
+pad.addEventListener('pointermove', e => {
+  if (!stroke || e.pointerId !== stroke.id) return;
+  const now = performance.now(), dx = e.clientX - stroke.x, dy = e.clientY - stroke.y;
+  const dt = Math.max(1, now - stroke.t), dist = Math.hypot(dx, dy);
+  stroke.travel += dist;
+  stroke.x = e.clientX; stroke.y = e.clientY; stroke.t = now;
+  if (stroke.long) return;
+  // px per ms: 0.3 is a slow, careful stroke, 2 a flick.
+  const speed = dist / dt;
+  const gain = 1 + Math.min(3, Math.max(0, speed - 0.3) * 2);
+  const p = picture();
+  if (!p.w || !p.h) return;
+  cur.x = Math.min(1, Math.max(0, cur.x + dx * gain / p.w));
+  cur.y = Math.min(1, Math.max(0, cur.y + dy * gain / p.h));
+  drawCursor();
+  sendMove();
+});
+function endStroke(e, cancelled) {
+  if (!stroke || e.pointerId !== stroke.id) return;
+  clearTimeout(stroke.timer);
+  // A quick touch that hardly moved: a click where the cursor is.
+  if (!cancelled && !stroke.long && stroke.travel < 10 && performance.now() - stroke.t < 400) click('tap');
+  stroke = null;
+  pad.classList.remove('active');
+}
+pad.addEventListener('pointerup', e => endStroke(e, false));
+pad.addEventListener('pointercancel', e => endStroke(e, true));
+pad.addEventListener('contextmenu', e => e.preventDefault());
+function click(t) {
+  send({ t, x: cur.x, y: cur.y });
+  cursorEl.classList.add('click');
+  setTimeout(() => cursorEl.classList.remove('click'), 150);
+}
 
 // Buttons.
 for (const b of document.querySelectorAll('button[data-hold], button[data-tap]')) {
@@ -745,6 +842,7 @@ function onState(st) {
   showing = st.showing;
   document.body.classList.toggle('game', showing === 'game');
   document.body.classList.toggle('none', showing === 'none');
+  document.body.classList.toggle('app', showing === 'home');
   document.body.classList.toggle('hasgame', !!st.game);
   document.getElementById('switch').textContent = showing === 'game' ? 'Show the app' : 'Back to the game';
   document.body.classList.toggle('pcview', !!st.pc_view);

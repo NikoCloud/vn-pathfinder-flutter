@@ -30,6 +30,9 @@ pub enum Msg {
     Tap { x: f64, y: f64 },
     /// Right click at a point (Ren'Py opens its menu).
     Right { x: f64, y: f64 },
+    /// Moves the cursor to a point without clicking (the trackpad), so
+    /// buttons the game lights up under the mouse light up.
+    Move { x: f64, y: f64 },
     /// Mouse wheel at a point; positive is up (Ren'Py rolls back on wheel up).
     Wheel { x: f64, y: f64, dy: i32 },
     /// A key by Windows virtual-key code, pressed or released.
@@ -135,6 +138,10 @@ fn handle(hwnd: isize, data: &[u8], epoch: u64) {
     match msg {
         Msg::Tap { x, y } => click(hwnd, x, y, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP),
         Msg::Right { x, y } => click(hwnd, x, y, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP),
+        Msg::Move { x, y } => {
+            // Quietly: the trackpad sends 30 a second.
+            place(hwnd, x, y);
+        }
         Msg::Wheel { x, y, dy } => {
             if point_at(hwnd, x, y) {
                 send(&[mouse(MOUSEEVENTF_WHEEL, dy * 120)]);
@@ -261,12 +268,20 @@ fn frame_rect(hwnd: HWND) -> RECT {
 /// Moves the cursor to a point in the game, if the game is what's under it
 /// there (no other window on top). Returns whether it did.
 fn point_at(hwnd: HWND, x: f64, y: f64) -> bool {
+    let placed = place(hwnd, x, y);
+    if !placed {
+        log::warn!("another window covers the game at that point; input dropped");
+    }
+    placed
+}
+
+/// [point_at] without the warning.
+fn place(hwnd: HWND, x: f64, y: f64) -> bool {
     let r = frame_rect(hwnd);
     let px = r.left + ((r.right - r.left) as f64 * x.clamp(0.0, 1.0)).round() as i32;
     let py = r.top + ((r.bottom - r.top) as f64 * y.clamp(0.0, 1.0)).round() as i32;
     let under = unsafe { GetAncestor(WindowFromPoint(POINT { x: px, y: py }), GA_ROOT) };
     if under != hwnd {
-        log::warn!("another window covers the game at that point; input dropped");
         return false;
     }
     unsafe { SetCursorPos(px, py) }.is_ok()
