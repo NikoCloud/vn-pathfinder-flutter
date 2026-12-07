@@ -4,6 +4,12 @@ What's in each version of VN Pathfinder 2.0, newest first.
 
 Downloads are on the [Releases](https://github.com/NikoCloud/vn-pathfinder-flutter/releases) page. `0.9.0` is a source snapshot with no download.
 
+## 2.0.0-beta.4.1.1 - 2026-12-07
+
+### Fixed
+
+- **Back to the game from the phone's library.** After **Library** took you out of a running game, the only way back was the game's **Resume** button. The library now has a **Game** tab at the top, in the same spot as the game's **Library** tab, so one tap switches either way. ([#77](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/77))
+
 ## 2.0.0-beta.4.1 - 2026-12-07
 
 Remote play opens to your library on the phone, with a trackpad, pinch to zoom, and a page that installs as an app.

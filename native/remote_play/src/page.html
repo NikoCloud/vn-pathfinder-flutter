@@ -81,6 +81,9 @@
   /* Back to the launcher from a game, beside the drawer tab. */
   #libTab { position: absolute; top: 0; left: calc(50% - 128px); width: 84px; height: 22px; padding: 0; border-radius: 0 0 14px 14px; border: 0; background: #fff3; color: #fff; font-size: 12px; line-height: 18px; z-index: 3; }
   body.offline #libTab { display: none !important; }
+  /* And back to the game from the launcher, in the same spot (#libTab's twin). */
+  #gameTab { position: fixed; top: 0; left: calc(50% - 128px); width: 84px; height: 22px; padding: 0; border-radius: 0 0 14px 14px; border: 0; background: #4FD1A5; color: #05241a; font: 600 12px/18px system-ui, sans-serif; z-index: 7; display: none; }
+  body.launcher.hasgame:not(.offline) #gameTab { display: block; }
   body:not(.pcview) #switch { display: none !important; }
   #quitGame { color: #fc8; }
 
@@ -275,6 +278,7 @@ body.ps #launcher .g.a,body.ps #launcher .g.b,body.ps #launcher .g.x,body.ps #la
 #launcher,#launcher *{animation:none!important;transition:none!important}
 }
 #launcher{position:fixed;z-index:6;display:none}
+body.hasgame #launcher .top{padding-top:max(26px,env(safe-area-inset-top))}
 body.launcher #launcher{display:block}
 body.offline #launcher,body.unpaired #launcher{display:none}
 body.discreet #launcher .cv img,body.discreet #launcher .hero img,body.discreet #launcher #launch img{filter:blur(18px)}
@@ -355,6 +359,7 @@ body.discreet #launcher #limg{filter:blur(40px) brightness(.45)}
   <button id="pairBtn">Pair</button>
   <div id="pairMsg"></div>
 </div>
+<button id="gameTab" aria-label="Back to the game">Game</button>
 <div id="scrim"></div>
 <div id="drawer" aria-label="Controls">
   <div class="head"><span>Remote play</span><button id="drawerClose" aria-label="Close">✕</button></div>
@@ -968,6 +973,7 @@ function onState(st) {
   else if (statusEl.textContent.startsWith('Waiting for VN')) statusEl.textContent = '';
 }
 document.getElementById('switch').onclick = () => send({ t: 'show', what: showing === 'game' ? 'app' : 'game' });
+document.getElementById('gameTab').onclick = () => send({ t: 'show', what: 'game' });
 document.getElementById('libTab').onclick = () => { releaseSkip(); kb.blur(); send({ t: 'launcher' }); };
 document.getElementById('quitGame').onclick = () => send({ t: 'quit' });
 document.getElementById('closeGame').onclick = () => {
