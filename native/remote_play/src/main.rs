@@ -81,6 +81,8 @@ const TITLE_FONT: &[u8] = include_bytes!("../../../assets/fonts/Newsreader-Displ
 const MANIFEST: &str = include_str!("../web/manifest.webmanifest");
 const ICON_192: &[u8] = include_bytes!("../web/icon-192.png");
 const ICON_512: &[u8] = include_bytes!("../web/icon-512.png");
+/// The same, with room around it for phones that cut icons to a shape.
+const ICON_MASKABLE: &[u8] = include_bytes!("../web/icon-maskable-512.png");
 
 struct App {
     factory: PeerConnectionFactory,
@@ -353,6 +355,7 @@ async fn main() -> anyhow::Result<()> {
         )
         .route("/manifest.webmanifest", get(|| async { ([(header::CONTENT_TYPE, "application/manifest+json")], MANIFEST) }))
         .route("/icon-192.png", get(|| async { ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "max-age=604800")], ICON_192) }))
+        .route("/icon-maskable-512.png", get(|| async { ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "max-age=604800")], ICON_MASKABLE) }))
         .route("/icon-512.png", get(|| async { ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "max-age=604800")], ICON_512) }))
         .route("/time", get(|State(app): State<Arc<App>>| async move { Json(serde_json::json!({ "now": auth::now_ms(), "open": app.open })) }))
         .route("/pair/start", post(pair_start))
