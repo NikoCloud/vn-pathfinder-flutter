@@ -21,6 +21,7 @@ mod capture;
 mod control;
 mod director;
 mod input;
+mod launcher;
 mod spake2;
 
 use std::collections::{HashMap, HashSet};
@@ -80,6 +81,8 @@ struct App {
     audio: RtcAudioTrack,
     director: Arc<director::Director>,
     commands: Mutex<mpsc::Sender<director::Cmd>>,
+    /// The phone launcher's games, covers and Play (#77).
+    launcher: Arc<launcher::Launcher>,
     /// Connections, the phone each belongs to, and their input channels, kept
     /// alive while open.
     peers: Mutex<Vec<Peer>>,
@@ -146,6 +149,10 @@ enum Control {
     Hello { screen: serde_json::Value },
     /// Show "game" or "app".
     Show { what: String },
+    /// Back to the launcher.
+    Launcher,
+    /// Ask the game to close.
+    Quit,
     /// Force-close the game.
     Close,
 }
@@ -235,6 +242,7 @@ async fn main() -> anyhow::Result<()> {
         audio,
         director,
         commands: Mutex::new(tx),
+        launcher: launcher::Launcher::new(),
         peers: Mutex::new(Vec::new()),
         auth: auth::Auth::default(),
         input: Mutex::new(input::spawn()),
@@ -242,6 +250,10 @@ async fn main() -> anyhow::Result<()> {
         open,
     });
 
+    // A test run has no app to list games, so it shows the app's window.
+    if app.open {
+        let _ = app.commands.lock().send(director::Cmd::PcView(true));
+    }
     let serve_pid = match mode {
         Mode::Serve(pid) => Some(pid),
         #[cfg(feature = "dev")]
@@ -498,6 +510,18 @@ fn on_order(app: &App, msg: control::FromApp) {
                 let _ = tx.send((cert, key));
             }
         }
+        Launcher { pc_view } => {
+            let _ = app.commands.lock().send(director::Cmd::PcView(pc_view));
+        }
+        Library { games, discreet } => {
+            let channels = app.director.channels.lock().clone();
+            app.launcher.set_library(games, discreet, &channels);
+        }
+        Art { id, path } => app.launcher.art_placed(id, path),
+        Launched { id, error } => {
+            let channels = app.director.channels.lock().clone();
+            app.launcher.launched(&id, error, &channels);
+        }
     }
 }
 
@@ -631,12 +655,15 @@ async fn answer(app: &App, offer: Offer, device: String) -> anyhow::Result<Strin
         let director = app.director.clone();
         let commands = app.commands.lock().clone();
         let input = app.input.lock().clone();
+        let launcher = app.launcher.clone();
         pc.on_data_channel(Some(Box::new(move |dc: DataChannel| {
             log::info!("input channel \"{}\" open", dc.label());
             let director = director.clone();
             let commands = Mutex::new(commands.clone());
             let input = Mutex::new(input.clone());
             let hwnd_director = director.clone();
+            let launcher = launcher.clone();
+            let mine = channel.clone();
             dc.on_message(Some(Box::new(move |buf| {
                 let cmd = match serde_json::from_slice::<Control>(buf.data) {
                     Ok(Control::Hello { screen }) => {
@@ -644,14 +671,17 @@ async fn answer(app: &App, offer: Offer, device: String) -> anyhow::Result<Strin
                         Some(director::Cmd::Hello)
                     }
                     Ok(Control::Show { what }) => Some(director::Cmd::Show(what == "game")),
+                    Ok(Control::Launcher) => Some(director::Cmd::Launcher),
+                    Ok(Control::Quit) => Some(director::Cmd::Quit),
                     Ok(Control::Close) => Some(director::Cmd::Close),
                     Err(_) => None,
                 };
-                match cmd {
-                    Some(cmd) => {
-                        let _ = commands.lock().send(cmd);
-                    }
-                    None => input::queue(&input.lock(), hwnd_director.hwnd.load(Ordering::Relaxed), buf.data),
+                if let Some(cmd) = cmd {
+                    let _ = commands.lock().send(cmd);
+                } else if let Ok(msg) = serde_json::from_slice::<launcher::FromPage>(buf.data) {
+                    launcher.from_page(msg, &mine);
+                } else {
+                    input::queue(&input.lock(), hwnd_director.hwnd.load(Ordering::Relaxed), buf.data);
                 }
             })));
             *channel.lock() = Some(dc);

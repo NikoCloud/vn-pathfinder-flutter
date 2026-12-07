@@ -9,11 +9,13 @@ publish = false
 [dependencies]
 anyhow = "1.0.105"
 axum = "0.8"
+base64 = "0.22"
 curve25519-dalek = "4.1"
 env_logger = "0.11.12"
 getrandom = "0.4"
 hex = "0.4"
 hmac = "0.12"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 hyper-util = { version = "0.1", features = ["server-auto", "tokio"] }
 libwebrtc = "0.4.2"
 log = "0.4.35"

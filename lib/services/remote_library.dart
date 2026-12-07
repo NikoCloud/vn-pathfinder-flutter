@@ -7,7 +7,10 @@ import '../models/user_data.dart';
 ///
 /// No file paths: the phone asks for a game's cover by its id, and the host
 /// asks the app where that cover is (see RemotePlayNotifier).
-Map<String, dynamic> remoteGame(GameGroup g, UserData ud, {bool update = false, bool running = false}) {
+///
+/// [artEpoch] goes into each game's `art` stamp with its custom art, so the
+/// stamp changes when the cover does and the host makes it again.
+Map<String, dynamic> remoteGame(GameGroup g, UserData ud, {bool update = false, bool running = false, int artEpoch = 0}) {
   final status = effectiveGameStatus(g, ud);
   final last = DateTime.tryParse(ud.lastPlayed[g.baseKey] ?? '');
   return {
@@ -24,6 +27,7 @@ Map<String, dynamic> remoteGame(GameGroup g, UserData ud, {bool update = false, 
     'update': update,
     'running': running,
     'playable': g.latestVersion?.exePath != null,
+    'art': '$artEpoch.${(ud.customArt[g.baseKey] ?? '').hashCode.toRadixString(36)}',
   };
 }
 
@@ -33,8 +37,9 @@ List<Map<String, dynamic>> remoteLibrary(
   UserData ud, {
   Set<String> updates = const {},
   String? running,
+  int artEpoch = 0,
 }) =>
     [
       for (final g in groups)
-        remoteGame(g, ud, update: updates.contains(g.baseKey), running: g.baseKey == running),
+        remoteGame(g, ud, update: updates.contains(g.baseKey), running: g.baseKey == running, artEpoch: artEpoch),
     ];

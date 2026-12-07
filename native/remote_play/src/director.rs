@@ -1,10 +1,12 @@
-//! Which window is streamed: the app ("home"), or a game the app started.
+//! Which window is streamed: a game the app started, the app itself ("home",
+//! only with PC view on), or nothing while the phone shows its launcher (#77).
 //!
 //! The app is found by its window title. A game is any window owned by a
 //! process the app started (or one those started), so nothing has to tell the
 //! host a game is launching. A new game window is followed straight away; when
-//! the game's windows are gone the stream goes back to the app. The viewer can
-//! switch between the two at any time, or force-close the game.
+//! the game's windows are gone the phone goes back to its launcher and nothing
+//! is captured. The viewer can switch to the app (with PC view on) and back,
+//! ask the game to close, or force-close it.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -16,15 +18,15 @@ use libwebrtc::data_channel::{DataChannel, DataChannelState};
 use libwebrtc::video_source::native::NativeVideoSource;
 use parking_lot::Mutex;
 use serde::Serialize;
-use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT};
+use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GW_OWNER, GWL_EXSTYLE, GetWindow, GetWindowLongPtrW, GetWindowRect,
-    GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SW_RESTORE, SW_SHOW, ShowWindow,
-    WS_EX_TOOLWINDOW,
+    GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, PostMessageW, SW_RESTORE, SW_SHOW, ShowWindow,
+    WM_CLOSE, WS_EX_TOOLWINDOW,
 };
 use windows::core::BOOL;
 use windows_capture::window::Window;
@@ -33,10 +35,16 @@ use crate::capture::{self, Capture, Last, Stats};
 
 /// What the viewer asked for.
 pub enum Cmd {
-    /// Show the game (true) or the app (false).
+    /// Show the game (true) or the app (false; only with PC view on).
     Show(bool),
+    /// Back to the launcher: stop showing the app.
+    Launcher,
+    /// Ask the game to close, as its window's close button does.
+    Quit,
     /// Force-close the game.
     Close,
+    /// Whether the viewer may switch to the app's own window.
+    PcView(bool),
     /// A viewer connected: send everyone the current state.
     Hello,
     /// The game's processes, as the app follows them. The app sees a game
@@ -49,10 +57,13 @@ pub enum Cmd {
 #[derive(Serialize, Clone, PartialEq)]
 struct State {
     t: &'static str,
-    /// "home", "game" or "none" (the app's window isn't open).
+    /// "game", "home" (the app, with PC view), "launcher" (nothing streamed)
+    /// or "none" (the app's window isn't open).
     showing: &'static str,
     home: Option<String>,
     game: Option<String>,
+    /// The viewer may switch to the app.
+    pc_view: bool,
 }
 
 #[derive(Clone)]
@@ -82,6 +93,9 @@ pub struct Director {
 
 struct Inner {
     want_game: bool,
+    /// The viewer asked for the app's window (honoured only with PC view on).
+    want_home: bool,
+    pc_view: bool,
     capture: Option<Capture>,
     showing: isize,
     home_pid: u32,
@@ -112,6 +126,8 @@ impl Director {
     pub fn run(&self, commands: Receiver<Cmd>) {
         let mut inner = Inner {
             want_game: false,
+            want_home: false,
+            pc_view: false,
             capture: None,
             showing: 0,
             home_pid: 0,
@@ -123,7 +139,28 @@ impl Director {
         loop {
             let mut force_send = false;
             match commands.recv_timeout(Duration::from_millis(500)) {
-                Ok(Cmd::Show(game)) => inner.want_game = game,
+                Ok(Cmd::Show(game)) => {
+                    inner.want_game = game;
+                    inner.want_home = !game;
+                }
+                Ok(Cmd::Launcher) => {
+                    inner.want_game = false;
+                    inner.want_home = false;
+                }
+                Ok(Cmd::PcView(on)) => {
+                    inner.pc_view = on;
+                    if !on {
+                        inner.want_home = false;
+                    }
+                }
+                Ok(Cmd::Quit) => {
+                    if let Some(game) = &inner.game {
+                        log::info!("asking {} to close at the viewer's request", game.title);
+                        unsafe {
+                            let _ = PostMessageW(Some(HWND(game.hwnd as *mut _)), WM_CLOSE, WPARAM(0), LPARAM(0));
+                        }
+                    }
+                }
                 Ok(Cmd::Close) => {
                     if let Some(game) = &inner.game {
                         log::info!("closing {} at the viewer's request", game.title);
@@ -196,7 +233,8 @@ impl Director {
         }
         if game.is_none() {
             if inner.game.is_some() {
-                log::info!("game closed; back to the app");
+                log::info!("game closed; back to the launcher");
+                inner.want_home = false;
             }
             inner.want_game = false;
         }
@@ -204,7 +242,8 @@ impl Director {
 
         let (target, showing) = match (&inner.game, &home) {
             (Some(g), _) if inner.want_game => (g.hwnd, "game"),
-            (_, Some(h)) => (h.hwnd, "home"),
+            (_, Some(h)) if inner.want_home && inner.pc_view => (h.hwnd, "home"),
+            (_, Some(_)) => (0, "launcher"),
             _ => (0, "none"),
         };
         let viewers = self.viewers();
@@ -243,6 +282,7 @@ impl Director {
             showing,
             home: home.map(|w| w.title),
             game: inner.game.as_ref().map(|g| g.title.clone()),
+            pc_view: inner.pc_view,
         };
         if force_send || inner.sent.as_ref() != Some(&state) {
             self.broadcast(&state);
@@ -265,7 +305,7 @@ impl Director {
         inner.showing = target;
         self.hwnd.store(target, Ordering::Relaxed);
         if target == 0 {
-            log::info!("waiting for the app's window");
+            log::info!("nothing streamed (launcher)");
             return;
         }
         let window = Window::from_raw_hwnd(target as *mut _);

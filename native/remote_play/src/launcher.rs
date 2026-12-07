@@ -1,0 +1,283 @@
+//! The phone launcher (#77): the library the phone shows before any game
+//! runs, its covers, and the Play button.
+//!
+//! Everything travels on the WebRTC data channel, which is encrypted on every
+//! route (DTLS), never as plain HTTP: over the home network or the router the
+//! page itself is plain HTTP, and the list of games is nobody's business.
+//!
+//! The app sends the list when a phone asks and again when it changes. A
+//! cover is asked for by the game's id: the host asks the app where it is,
+//! makes a small JPEG once and keeps it. The phone never names a file, and
+//! Play only sends the game's id, so a phone can start nothing but the games
+//! the app listed.
+//!
+//! Messages bigger than one data channel message are sent in parts:
+//! `{"t":"part","n":id,"i":index,"of":count,"d":"…"}`, which the page puts
+//! back together and reads as one message.
+
+use std::collections::HashMap;
+use std::io::Cursor;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::mpsc;
+
+use base64::Engine;
+use libwebrtc::data_channel::{DataChannel, DataChannelState};
+use parking_lot::Mutex;
+use serde::Deserialize;
+
+use crate::control;
+
+/// One viewer's data channel, as the director keeps it.
+pub type Channel = Arc<Mutex<Option<DataChannel>>>;
+
+/// Largest piece sent at once; every browser takes 16 KiB.
+const PART: usize = 16 * 1024;
+/// Covers at most this wide or tall on the phone.
+const ART_SIZE: u32 = 512;
+const ART_QUALITY: u8 = 78;
+/// Covers kept in memory; past this the oldest go.
+const ART_KEEP: usize = 800;
+
+/// Launcher messages from the page.
+#[derive(Deserialize)]
+#[serde(tag = "t", rename_all = "lowercase")]
+pub enum FromPage {
+    /// Send the game list.
+    Library,
+    /// Send this game's cover. `v` is the app's stamp for it, which changes
+    /// when the cover does.
+    Art {
+        id: String,
+        #[serde(default)]
+        v: String,
+    },
+    /// Start this game on the PC.
+    Launch { id: String },
+}
+
+#[derive(Default)]
+struct Covers {
+    /// The cover message for each game and stamp, ready to send ("none" when
+    /// it has none).
+    done: HashMap<(String, String), Arc<String>>,
+    order: Vec<(String, String)>,
+    /// Viewers waiting for a cover the app hasn't placed yet, by game, with
+    /// the stamp each asked for.
+    waiting: HashMap<String, Vec<(String, Channel)>>,
+}
+
+pub struct Launcher {
+    /// The last list from the app, as the message phones get.
+    library: Mutex<Option<Arc<String>>>,
+    covers: Mutex<Covers>,
+    next_id: AtomicU32,
+    jobs: mpsc::Sender<(String, String)>,
+}
+
+impl Launcher {
+    pub fn new() -> Arc<Self> {
+        let (jobs, rx) = mpsc::channel::<(String, String)>();
+        let launcher = Arc::new(Self {
+            library: Mutex::new(None),
+            covers: Mutex::new(Covers::default()),
+            next_id: AtomicU32::new(1),
+            jobs,
+        });
+        // Covers are made one at a time, away from the network threads.
+        let me = launcher.clone();
+        std::thread::Builder::new()
+            .name("covers".into())
+            .spawn(move || {
+                for (id, path) in rx {
+                    let msg = match small_cover(&path) {
+                        Ok(jpeg) => cover_message(&id, Some(&jpeg)),
+                        Err(e) => {
+                            log::info!("no cover for a game: {e:#}");
+                            cover_message(&id, None)
+                        }
+                    };
+                    me.cover_ready(id, msg);
+                }
+            })
+            .expect("covers thread");
+        launcher
+    }
+
+    /// A message from a viewer's page.
+    pub fn from_page(&self, msg: FromPage, channel: &Channel) {
+        match msg {
+            FromPage::Library => {
+                if let Some(list) = self.library.lock().clone() {
+                    self.send(channel, &list);
+                }
+                // Fresh from the app either way; it also starts following changes.
+                control::send(&control::ToApp::LibraryWanted);
+            }
+            FromPage::Art { id, v } => {
+                let mut covers = self.covers.lock();
+                if let Some(msg) = covers.done.get(&(id.clone(), v.clone())).cloned() {
+                    drop(covers);
+                    self.send(channel, &msg);
+                    return;
+                }
+                let waiting = covers.waiting.entry(id.clone()).or_default();
+                let first = waiting.is_empty();
+                waiting.push((v, channel.clone()));
+                drop(covers);
+                if first {
+                    control::send(&control::ToApp::ArtWanted { id: &id });
+                }
+            }
+            FromPage::Launch { id } => {
+                log::info!("a phone asked to start a game");
+                control::send(&control::ToApp::Launch { id: &id });
+            }
+        }
+    }
+
+    /// The app's list of games.
+    pub fn set_library(&self, games: Vec<serde_json::Value>, discreet: bool, channels: &[Channel]) {
+        let msg = Arc::new(
+            serde_json::json!({ "t": "library", "games": games, "discreet": discreet }).to_string(),
+        );
+        *self.library.lock() = Some(msg.clone());
+        for c in channels {
+            self.send(c, &msg);
+        }
+    }
+
+    /// Where the app says a game's cover is (None: it has none).
+    pub fn art_placed(&self, id: String, path: Option<String>) {
+        match path {
+            Some(path) => {
+                let _ = self.jobs.send((id, path));
+            }
+            None => self.cover_ready(id.clone(), cover_message(&id, None)),
+        }
+    }
+
+    /// The app's answer to a Play: started, or why not.
+    pub fn launched(&self, id: &str, error: Option<String>, channels: &[Channel]) {
+        let msg = serde_json::json!({ "t": "launched", "id": id, "error": error }).to_string();
+        for c in channels {
+            self.send(c, &msg);
+        }
+    }
+
+    fn cover_ready(&self, id: String, msg: String) {
+        let msg = Arc::new(msg);
+        let waiting = {
+            let mut covers = self.covers.lock();
+            let waiting = covers.waiting.remove(&id).unwrap_or_default();
+            for (v, _) in &waiting {
+                let key = (id.clone(), v.clone());
+                if covers.done.insert(key.clone(), msg.clone()).is_none() {
+                    covers.order.push(key);
+                }
+            }
+            while covers.order.len() > ART_KEEP {
+                let old = covers.order.remove(0);
+                covers.done.remove(&old);
+            }
+            waiting
+        };
+        for (_, c) in &waiting {
+            self.send(c, &msg);
+        }
+    }
+
+    /// Sends a message, in parts when it's big.
+    fn send(&self, channel: &Channel, msg: &str) {
+        let guard = channel.lock();
+        let Some(dc) = guard.as_ref() else { return };
+        if dc.state() != DataChannelState::Open {
+            return;
+        }
+        if msg.len() <= PART {
+            let _ = dc.send(msg.as_bytes(), false);
+            return;
+        }
+        let n = self.next_id.fetch_add(1, Ordering::Relaxed);
+        let pieces = split_utf8(msg, PART - 64);
+        let of = pieces.len();
+        for (i, d) in pieces.into_iter().enumerate() {
+            let part = serde_json::json!({ "t": "part", "n": n, "i": i, "of": of, "d": d }).to_string();
+            if dc.send(part.as_bytes(), false).is_err() {
+                return;
+            }
+        }
+    }
+}
+
+/// The cover message: a JPEG in base64, or none.
+fn cover_message(id: &str, jpeg: Option<&[u8]>) -> String {
+    match jpeg {
+        Some(bytes) => serde_json::json!({
+            "t": "art", "id": id, "data": base64::engine::general_purpose::STANDARD.encode(bytes)
+        })
+        .to_string(),
+        None => serde_json::json!({ "t": "art", "id": id, "none": true }).to_string(),
+    }
+}
+
+/// A cover at phone size, as JPEG.
+fn small_cover(path: &str) -> anyhow::Result<Vec<u8>> {
+    let img = image::ImageReader::open(path)?.with_guessed_format()?.decode()?;
+    let img = if img.width() > ART_SIZE || img.height() > ART_SIZE { img.thumbnail(ART_SIZE, ART_SIZE) } else { img };
+    let mut out = Cursor::new(Vec::new());
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, ART_QUALITY).encode_image(&img.to_rgb8())?;
+    Ok(out.into_inner())
+}
+
+/// Cuts a string into pieces of at most `max` bytes, never inside a character.
+fn split_utf8(s: &str, max: usize) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut rest = s;
+    while rest.len() > max {
+        let mut cut = max;
+        while !rest.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        out.push(&rest[..cut]);
+        rest = &rest[cut..];
+    }
+    if !rest.is_empty() {
+        out.push(rest);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn splits_on_characters() {
+        let s = "ab€cd€".repeat(10);
+        let parts = split_utf8(&s, 7);
+        assert!(parts.iter().all(|p| p.len() <= 7));
+        assert_eq!(parts.concat(), s);
+    }
+
+    #[test]
+    fn page_messages() {
+        assert!(matches!(serde_json::from_str::<FromPage>(r#"{"t":"library"}"#), Ok(FromPage::Library)));
+        assert!(matches!(serde_json::from_str::<FromPage>(r#"{"t":"art","id":"x"}"#), Ok(FromPage::Art { .. })));
+        assert!(matches!(serde_json::from_str::<FromPage>(r#"{"t":"launch","id":"x"}"#), Ok(FromPage::Launch { .. })));
+        // Game input isn't a launcher message.
+        assert!(serde_json::from_str::<FromPage>(r#"{"t":"tap","x":0.5,"y":0.5}"#).is_err());
+    }
+
+    #[test]
+    fn makes_a_small_jpeg() {
+        let dir = std::env::temp_dir().join(format!("vnpf-cover-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("cover.png");
+        image::RgbImage::from_pixel(1280, 720, image::Rgb([200, 120, 80])).save(&path).unwrap();
+        let jpeg = small_cover(path.to_str().unwrap()).unwrap();
+        let back = image::load_from_memory(&jpeg).unwrap();
+        assert_eq!((back.width(), back.height()), (512, 288));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+}

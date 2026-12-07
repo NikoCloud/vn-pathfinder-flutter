@@ -149,6 +149,7 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
     ref.listen(libraryProvider.select((s) => s.groups), (_, _) => _libraryChanged());
     ref.listen(userDataProvider, (_, _) => _libraryChanged());
     ref.listen(availableUpdatesProvider, (_, _) => _libraryChanged());
+    ref.listen(imageEpochProvider, (_, _) => _libraryChanged());
     ref.listen<bool>(settingsProvider.select((s) => s.discreet), (_, _) => _libraryChanged());
     ref.listen<bool>(settingsProvider.select((s) => s.remotePlayPcView), (_, _) => _sendLauncher());
     ref.listen<bool>(settingsProvider.select((s) => s.remotePlayRouter), (_, on) {
@@ -208,6 +209,7 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
         ud,
         updates: ref.read(availableUpdatesProvider).keys.toSet(),
         running: ref.read(playTrackerProvider).runningBaseKey,
+        artEpoch: ref.read(imageEpochProvider),
       ),
       'discreet': ref.read(settingsProvider).discreet,
     });

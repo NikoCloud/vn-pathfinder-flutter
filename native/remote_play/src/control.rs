@@ -18,6 +18,11 @@
 //!                                            HTTPS, on HTTPS_PORT
 //!   {"t":"game","pids":[...]}                the game's processes, as the app
 //!                                            follows them (empty: none)
+//!   {"t":"launcher","pc_view"}               whether phones may switch to the
+//!                                            app's own window (#77)
+//!   {"t":"library","games":[...],"discreet"} the phone launcher's game list
+//!   {"t":"art","id","path"}                  where a game's cover is (null: none)
+//!   {"t":"launched","id","error"}            a phone's Play: started, or why not
 //! To the app:
 //!   {"t":"ready","port","lan"}
 //!   {"t":"pair_request","device","name","key"}   waiting for allow or deny
@@ -26,6 +31,9 @@
 //!   {"t":"https","port"} / {"t":"https_failed","message"}
 //!   {"t":"map_udp","ports":[...]}            a phone from the internet needs
 //!                                            these UDP ports forwarded
+//!   {"t":"library_wanted"}                   a phone's launcher wants the list
+//!   {"t":"art_wanted","id"}                  ... and this game's cover
+//!   {"t":"launch","id"}                      ... and pressed Play on this game
 //!   {"t":"error","message"}
 //! The host exits when the app closes stdin or exits.
 
@@ -65,6 +73,18 @@ pub enum FromApp {
     },
     Game { pids: Vec<u32> },
     Tls { cert: String, key: String },
+    Launcher { pc_view: bool },
+    Library {
+        games: Vec<serde_json::Value>,
+        #[serde(default)]
+        discreet: bool,
+    },
+    Art { id: String, path: Option<String> },
+    Launched {
+        id: String,
+        #[serde(default)]
+        error: Option<String>,
+    },
 }
 
 #[derive(Serialize)]
@@ -78,6 +98,9 @@ pub enum ToApp<'a> {
     HttpsFailed { message: String },
     MapUdp { ports: Vec<u16> },
     Error { message: String },
+    LibraryWanted,
+    ArtWanted { id: &'a str },
+    Launch { id: &'a str },
 }
 
 pub fn send(msg: &ToApp) {
