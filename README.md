@@ -24,7 +24,7 @@
 - **See where every detail came from.** Your edits, online data and what the game's files say are kept apart, and the **View** chooses which show and which wins. A new fetch never undoes your edits.
 - **Know a version before you play it.** For Ren'Py games: what's in each version (renders, animations, words), what changed between two versions scene by scene, and how much you've read.
 - **From a link to a game you can play.** Download inside the app, past file hosts' ads, or paste any link. Archives unpack into one tidy folder, passwords and archives inside archives included. Mods switch on and off per version, and old versions can be kept.
-- **Your games on your phone.** Remote play streams the PC's games to a paired phone's browser, at home or anywhere over Tailscale, with no server in between and your saves staying on the PC.
+- **Your games on your phone.** Remote play puts your library on a paired phone: pick a game, tap Play, and it streams from the PC to the phone's browser, at home or anywhere over Tailscale, with no server in between and your saves staying on the PC.
 - **Offline and private by default.** Lockdown Mode is on until you turn it off. No accounts, no telemetry, and the code is open.
 
 ## Screenshots
@@ -225,9 +225,11 @@ Updates come from the Feed, which reads all three sites, and from F95Zone's vers
 
 - Play VN Pathfinder and your games on your phone while they run on your PC. The phone opens a page in its browser; nothing to install, and your games and saves stay on the PC
 - Turn it on in **Settings → Network**, then open **Settings → Remote play** for the link and **Pair a phone** (scan the QR code, or type the 6-digit code). Each phone pairs once
-- Works on your home network, and anywhere with [Tailscale](https://tailscale.com) installed on the PC and the phone. With **I use Tailscale** ticked and Tailscale connected, it answers only over Tailscale. If HTTPS certificates are switched on for your tailnet, the link is `https://` (the phone can then keep its screen on and add the page to its home screen)
+- The phone opens to your library: what you were playing, updates, recent games and favourites, and a Library tab with search, filters and sorting. **Play** starts the game on the PC and streams it; **Library** goes back. A controller paired with the phone works in the library too
+- While playing: tap to click, long-press to right-click, drag up or down to scroll. **Trackpad** in the drawer adds a small pad for precise clicks, and pinching zooms into the game
+- Works on your home network, and anywhere with [Tailscale](https://tailscale.com) installed on the PC and the phone. With **I use Tailscale** ticked and Tailscale connected, it answers only over Tailscale. If HTTPS certificates are switched on for your tailnet, the link is `https://`, and the phone can keep its screen on, use a controller, and install the page as an app
 - Without Tailscale, **open it through my router** (experimental) asks your router (UPnP) to forward remote play to this PC, so it works away from home too, and the pairing QR code can carry the away link. Forwards last an hour, are renewed while remote play is on and are removed when it's off. Routers with UPnP off, and connections your provider shares, can't do this; the panel says so. Over the internet the page itself travels unencrypted, so on a network you don't trust someone could tamper with it: use Tailscale when you can. Otherwise nothing is reachable from outside your network or tailnet
-- Only paired phones get in. VN Pathfinder's window and what it opens are streamed, and a paired phone uses the app as you would at the PC, so pair only your own devices. Windows asks once whether remote play may use the network: allow it on private networks
+- Only paired phones get in. Games you start are streamed, and with **Let phones show this app's window** ticked, VN Pathfinder's own window too, which a paired phone uses as you would at the PC, so pair only your own devices. Windows asks once whether remote play may use the network: allow it on private networks
 - On Windows 10 the phone hears all of the PC's sound, not only the game's
 
 </details>

@@ -101,8 +101,9 @@ const tutorialSteps = <TutorialStep>[
     tab: AppTab.home,
     title: 'Remote play',
     body: 'Play on your phone while the game runs on this PC, in the phone\'s browser with nothing to install. Turn '
-        'it on in Settings, then open the Remote play tab there to pair your phone with its QR code. It works on '
-        'your home network, anywhere with Tailscale, and away from home through your router if it allows it.',
+        'it on in Settings, then open the Remote play tab there to pair your phone with its QR code. The phone '
+        'opens to your library: tap Play and the game starts here and shows up there. It works on your home '
+        'network, anywhere with Tailscale, and away from home through your router if it allows it.',
   ),
   (
     tab: AppTab.home,

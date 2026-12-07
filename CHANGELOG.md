@@ -4,6 +4,32 @@ What's in each version of VN Pathfinder 2.0, newest first.
 
 Downloads are on the [Releases](https://github.com/NikoCloud/vn-pathfinder-flutter/releases) page. `0.9.0` is a source snapshot with no download.
 
+## 2.0.0-beta.4.1 - 2026-12-07
+
+Remote play opens to your library on the phone, with a trackpad, pinch to zoom, and a page that installs as an app.
+
+### Highlights
+
+- **Your library on your phone.** Remote play now opens to your library instead of the PC's screen: covers, the game you were playing, shelves for updates, recent games and favourites, and a Library tab with search, filters and sorting. Tap **Play** and the game starts on the PC and comes up on the phone; **Library** goes back. ([#77](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/77))
+- **A trackpad and pinch to zoom.** For small buttons and mini games: a trackpad you turn on from the phone's drawer, and two fingers to zoom into the game. ([#77](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/77))
+- **Install it on your phone.** Over Tailscale's secure link the page offers to install itself as an app, with VN Pathfinder's new compass icon.
+
+The details of every change follow.
+
+### Added
+
+- **The phone launcher.** A paired phone opens to your library: a Continue card for the game you were last in, shelves for games with updates, recent games and favourites, and a Library tab with filter chips, sorting and search. A game's sheet shows its cover, version, status and play time, with **Play**. Play starts the game's newest version on the PC, as if you'd pressed Play there, shows how it's going, and switches to the stream when the game's window appears; if another game is running, the phone asks before closing it. **Library** at the top of the stream goes back to the list, and the drawer's **Quit game** asks the game to close, like its close button. The list, the covers and Play travel only over remote play's encrypted connection, and nothing is captured or streamed while you browse. A controller paired with the phone moves around the library, opens games and starts them (over the secure `https://` link, where browsers allow controllers). ([#77](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/77))
+- **Trackpad.** **Trackpad** in the phone's drawer turns on a square pad at the bottom right of the picture, remembered on the phone. A touch starts on the pad, then the finger can go anywhere, and the cursor moves by how far it went: exactly as far when slow, further when fast, so a short flick crosses the screen. Tap the pad to click where the cursor is, long-press to right-click. The cursor is drawn on the phone, so it moves without delay, follows on the PC so games light up what's under it, and fades when the pad isn't in use. Taps on the picture still click where you touch. ([#77](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/77))
+- **Pinch to zoom.** Pinch the picture to zoom in, up to five times; two fingers also move the view, and pinching nearly all the way out goes back to the whole picture. While zoomed, the trackpad keeps its cursor in the middle of the screen and the view moves with it until the picture's edge. ([#77](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/77))
+- **Install as an app.** On the secure `https://` link (Tailscale with HTTPS certificates), the phone page can be installed: a banner offers it, it opens full screen from the home screen, and it has its own icon. **Not now** hides the banner for two weeks. On iPhones the banner says how: Share, then Add to Home Screen.
+- **PC view.** **Let phones show this app's window** in Settings → Remote play, off at first, adds a button to the phone's launcher and drawer that shows VN Pathfinder's own window, as remote play did before.
+
+### Changed
+
+- **Phones see the library, not the PC's screen.** Without a game running, a paired phone now shows the launcher instead of VN Pathfinder's window. Turn on PC view to get the window back. ([#77](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/77))
+- **The connection says what it's doing.** The phone shows each step (reaching the PC, starting the stream, connecting), why a try failed, and a countdown to the next one. Tapping the status tries again at once, and so does coming back to the page or the phone getting a network again. A PC that can't be reached no longer leaves the page waiting up to a minute.
+- **A new icon.** VN Pathfinder has its own compass icon, for the app, the tray, the installer and the phone.
+
 ## 2.0.0-beta.4 - 2026-12-06
 
 Remote play, a Home that knows your taste, your progress and screenshots, Add link, full keyboard navigation, and a View that shows where each detail of a game came from.

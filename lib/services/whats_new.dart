@@ -47,35 +47,24 @@ class WhatsNewItem {
 
 /// The current version's screen.
 const currentWhatsNew = WhatsNew(
-  id: '2.0.0-beta.4',
-  version: 'beta.4',
-  headline: 'Remote play is here',
-  pitch: 'Play your games on your phone while they run on this PC. The phone opens a page in its '
-      'browser, with nothing to install, and your games and saves never leave the PC.',
+  id: '2.0.0-beta.4.1',
+  version: 'beta.4.1',
+  headline: 'Your library on your phone',
+  pitch: 'Remote play now opens to your library: covers, what you were playing, search and '
+      'filters. Tap Play and the game starts on this PC and comes up on the phone.',
   actionLabel: 'Set up remote play',
   action: WhatsNewAction.remotePlaySettings,
   items: [
-    WhatsNewItem(Icons.auto_awesome_outlined, 'Home picks games by your taste',
-        "New on the Feed and Ready to play are ordered by how well a game's tags match your library. "
-            'Star the tags you like most; Stats → Tag scores shows why each game ranks where it does.'),
-    WhatsNewItem(Icons.bookmark_outline, 'Your progress',
-        "Ren'Py games' pages show where your latest save is, your furthest save, and how much of "
-            'the game you have read.'),
-    WhatsNewItem(Icons.photo_library_outlined, 'Your screenshots',
-        'Screenshots you take while playing show on the game page and in Stats → Screenshots. '
-            "Use one as the game's card image in a click."),
-    WhatsNewItem(Icons.add_link, 'Add link in Archive',
-        'Paste a download link, a file host page or a game page, and the app gets the game from it.'),
-    WhatsNewItem(Icons.keyboard_outlined, 'Keyboard navigation',
-        'Tab and the arrow keys move around everywhere, Enter chooses, and the Menu key opens '
-            'right-click menus.'),
-    WhatsNewItem(Icons.layers_outlined, 'Choose what your library shows',
-        "Your own edits, what an online fetch found and what a game's files say are kept apart. "
-            "The View in the Library's ⋯ menu turns each on or off and sets which one wins."),
-    WhatsNewItem(Icons.view_agenda_outlined, 'Games in chapters',
-        'A game that ships each chapter as its own game can be split into one card per chapter.'),
-    WhatsNewItem(Icons.download_done_outlined, 'Downloads that work',
-        'File hosts like Datanodes, Viking File and MegaUp work now: their ads open in hidden '
-            'tabs. Archives with a password ask you for it.'),
+    WhatsNewItem(Icons.touch_app_outlined, 'A trackpad',
+        "Turn it on from the phone's ⋯ drawer for small buttons and mini games. Taps on the "
+            'picture still click where you touch.'),
+    WhatsNewItem(Icons.zoom_in, 'Pinch to zoom',
+        "Zoom into the game with two fingers. While zoomed, the view follows the trackpad's cursor."),
+    WhatsNewItem(Icons.install_mobile_outlined, 'Install it on the phone',
+        "Over Tailscale's secure link the page installs as an app, with its own icon, full screen."),
+    WhatsNewItem(Icons.sports_esports_outlined, 'Controllers',
+        'A controller paired with the phone moves around the library and starts games.'),
+    WhatsNewItem(Icons.explore_outlined, 'A new icon',
+        'VN Pathfinder has its own compass icon, on the PC and on the phone.'),
   ],
 );
