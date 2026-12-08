@@ -8,13 +8,11 @@ import 'renpy_local.dart';
 
 /// Local fetch over the whole library (#48): what to fill in for one game,
 /// writing it with a copy of what it replaces, and putting that copy back.
-///
-/// Not in the app until Local fetch can be trusted to change a library
-/// without a look at each game; see [libraryLocalFetchReady].
 
-/// Flip to true once the owner trusts Local fetch's results. Until then the
-/// whole-library run shows only in development builds.
-const libraryLocalFetchReady = false;
+/// Whether released builds offer the whole-library run (on since the layers
+/// keep its results apart from the user's own edits). False shows it only in
+/// development builds.
+const libraryLocalFetchReady = true;
 
 /// What a run fills in for one game.
 class LocalFill {

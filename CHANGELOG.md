@@ -4,6 +4,12 @@ What's in each version of VN Pathfinder 2.0, newest first.
 
 Downloads are on the [Releases](https://github.com/NikoCloud/vn-pathfinder-flutter/releases) page. `0.9.0` is a source snapshot with no download.
 
+## 2.0.0-beta.4.1.2 - 2026-12-08
+
+### Added
+
+- **Fill in from game files, for the whole library.** Out of development builds and into the app: the Library's **⋯** menu runs Local fetch on every Ren'Py game in the background, and **Fill in from files** in the selection bar reads just the games you picked. What it finds goes in the Game files layer, so it never overwrites what you set by hand or fetched online, and every change can be undone. ([#48](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/48))
+
 ## 2.0.0-beta.4.1.1 - 2026-12-07
 
 ### Fixed

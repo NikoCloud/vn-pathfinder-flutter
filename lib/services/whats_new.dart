@@ -47,14 +47,17 @@ class WhatsNewItem {
 
 /// The current version's screen.
 const currentWhatsNew = WhatsNew(
-  id: '2.0.0-beta.4.1.1',
-  version: 'beta.4.1.1',
+  id: '2.0.0-beta.4.1.2',
+  version: 'beta.4.1.2',
   headline: 'Your library on your phone',
   pitch: 'Remote play now opens to your library: covers, what you were playing, search and '
       'filters. Tap Play and the game starts on this PC and comes up on the phone.',
   actionLabel: 'Set up remote play',
   action: WhatsNewAction.remotePlaySettings,
   items: [
+    WhatsNewItem(Icons.auto_fix_high_outlined, 'Fill in from game files',
+        "In the Library's ⋯ menu: reads every Ren'Py game's own files for its name, version and "
+            'cover, in the background. It never overwrites your own edits, and every change can be undone.'),
     WhatsNewItem(Icons.swap_horiz, 'Library and back',
         'In a game, the Library tab at the top opens your library. While the game runs, the '
             'Game tab in the same spot takes you straight back.'),
