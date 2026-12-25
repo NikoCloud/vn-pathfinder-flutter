@@ -79,57 +79,28 @@ void main() {
     List<String> titles(ReleaseHistoryStore s, {Set<String> onFeed = const {}, Set<String> muted = const {}}) =>
         [for (final e in s.history.earlier(before, onFeed: onFeed, muted: muted)) '${e.title} ${e.version}'];
 
-    test('older releases of checked games, newest first; recent and unknown ones wait', () {
+    test('older releases, newest first; recent ones wait', () {
       final s = ReleaseHistoryStore(_History());
       s.record([
         _item('Paper Cranes', '0.1', 1, ago(40)),
         _item('Paper Cranes', '0.2', 1, ago(20)),
         _item('Neon Parallel', '1.0', 2, ago(15)),
-        _item('Never Checked', '1.0', 3, ago(15)),
+        _item('Never Checked', '1.0', 3, ago(14)),
         _item('Paper Cranes', '0.3', 1, ago(2)),
       ]);
-      expect(titles(s), isEmpty, reason: 'nothing checked yet');
-      // One look at a thread covers every version it has had.
-      s.check([
-        _item('Paper Cranes', '0.3', 1, ago(2)),
-        _item('Neon Parallel', '1.0', 2, ago(15)),
-        _item('Never Checked', '1.0', 3, ago(15), tags: const []),
-      ]);
-      expect(titles(s), ['Neon Parallel 1.0', 'Paper Cranes 0.2', 'Paper Cranes 0.1']);
-      expect(titles(s, muted: {feedTitleKey('Paper Cranes')}), ['Neon Parallel 1.0']);
+      expect(titles(s), ['Never Checked 1.0', 'Neon Parallel 1.0', 'Paper Cranes 0.2', 'Paper Cranes 0.1']);
+      expect(titles(s, muted: {feedTitleKey('Paper Cranes')}), ['Never Checked 1.0', 'Neon Parallel 1.0']);
       s.dispose();
     });
 
-    test('a game left out on one site is left out on every site, for good', () {
+    test('the same game on two sites lists every version', () {
       final s = ReleaseHistoryStore(_History());
       final here = _item('Glass Harbor', '0.5', 7, ago(20));
       final there = _item('Glass Harbor', '0.4', 8, ago(30), site: 'lewdcorner', tags: const ['Lolicon']);
       s
-        ..record([here, there])
-        ..check([here])
-        ..check([there])
-        ..check([_item('Glass Harbor', '0.4', 8, ago(30), site: 'lewdcorner')]);
-      expect(titles(s), isEmpty);
+        ..record([here, there]);
+      expect(titles(s), ['Glass Harbor 0.5', 'Glass Harbor 0.4']);
       s.dispose();
-    });
-
-    test('a tag number without a name yet leaves the game unchecked', () {
-      final s = ReleaseHistoryStore(_History());
-      final row = _item('Odd Numbers', '1', 9, ago(20), extra: 'TagIds: 1, 999999');
-      s
-        ..record([row])
-        ..check([row]);
-      expect(titles(s), isEmpty);
-      s.dispose();
-    });
-
-    test('the mark is saved, and survives a new version and a new rating', () {
-      final h = _History()..record([_item('Paper Cranes', '0.2', 1, ago(20))]);
-      h.mark({('f95zone', 1): false});
-      h.record([_item('Paper Cranes', '0.2', 1, ago(20), extra: 'Rating: 4.5')]);
-      final saved = ReleaseEntry.fromJson(h.entries.single.toJson());
-      expect(saved.withheld, false);
-      expect(ReleaseEntry.fromJson({...saved.toJson()}..remove('withheld')).withheld, isNull);
     });
   });
 
@@ -144,8 +115,7 @@ void main() {
             site: i % 5 == 0 ? 'lewdcorner' : 'f95zone'),
     ];
     final store = ReleaseHistoryStore(_History())
-      ..record([...feed, ...old])
-      ..check([...feed, ...old]);
+      ..record([...feed, ...old]);
 
     for (final (name, size) in [('large', const Size(1440, 900)), ('small', const Size(960, 600))]) {
       t.view.physicalSize = size;

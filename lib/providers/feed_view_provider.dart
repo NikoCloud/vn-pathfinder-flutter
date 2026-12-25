@@ -12,7 +12,6 @@ import 'release_history_provider.dart';
 import 'settings_provider.dart';
 import 'update_provider.dart';
 import '../services/fetch_merge.dart' show mergeTags, tagKey;
-import '../services/withheld.dart';
 
 enum FeedShelf {
   all('All releases'),
@@ -167,8 +166,7 @@ List<FeedRow> buildFeedRows({
   required DateTime? seenAt,
   List<String> Function(GameGroup)? youHave,
 }) {
-  final listed = withoutWithheld(items, withSharedTags(items, items));
-  final visible = listed.where((i) => !hiddenSites.contains(i.source) && !muted.contains(feedTitleKey(i.title))).toList();
+  final visible = items.where((i) => !hiddenSites.contains(i.source) && !muted.contains(feedTitleKey(i.title))).toList();
   return [
     for (final item in withSharedTags(FeedService.deduplicate(visible), visible))
       () {
@@ -263,12 +261,10 @@ List<FeedRow> pickSpotlight(List<FeedRow> rows) {
   return picks;
 }
 
-/// The Feed's items without the games the app leaves out (see [isWithheld]).
-/// Everything that shows or searches the Feed's items reads them here or from
-/// [buildFeedRows].
+/// The Feed's items. Everything that shows or searches the Feed's items reads
+/// them here or from [buildFeedRows].
 final listedFeedItemsProvider = Provider<List<RawFeedItem>>((ref) {
-  final items = ref.watch(feedProvider.select((f) => f.items));
-  return withoutWithheld(items, withSharedTags(items, items));
+  return ref.watch(feedProvider.select((f) => f.items));
 });
 
 /// Releases older than the Feed's ten days, newest first, from the release

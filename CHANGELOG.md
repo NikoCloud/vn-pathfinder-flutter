@@ -6,13 +6,9 @@ Downloads are on the [Releases](https://github.com/NikoCloud/vn-pathfinder-flutt
 
 ## Unreleased
 
-### Changed
-
-- **Games that sexualize minors are left out.** Games tagged that way on any of the sites aren't in the Feed, its searches or its tag list, and the app doesn't download them. Azkosel's Corner's feed has no tags, so its games appear once their thread has been read.
-
 ### Added
 
-- **Earlier releases on the Feed.** Below the ten days of cards, older releases stay listed by month, one line each: date, title, version, developer and sites. **Earlier**, beside the shelves, jumps there. The list has no art; opening a game reads its page from the forum thread. Search and filters don't cover it yet. A game appears once its tags have been checked against the ones the app leaves out, so the list starts short and grows.
+- **Earlier releases on the Feed.** Below the ten days of cards, older releases stay listed by month, one line each: date, title, version, developer and sites. **Earlier**, beside the shelves, jumps there. The list has no art; opening a game reads its page from the forum thread. Search and filters don't cover it yet.
 - **"I already have this" on an update.** A site can list "0.7 Final" for a game that calls itself 0.7, and the app then kept reminding you of an update that doesn't exist. The button on the game's page, also in the game's menu, stops the reminders for that version everywhere. A newer version still shows, and **Also called** on the game's page has an Undo.
 - **Downloads remember their version.** A game you download and extract in the app keeps the version the site gave it, so a different version in the game's own files doesn't bring the reminder back.
 

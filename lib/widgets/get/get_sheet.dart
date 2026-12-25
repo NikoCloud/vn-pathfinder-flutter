@@ -23,7 +23,6 @@ import '../../services/thread_parser.dart';
 import '../../services/link_details.dart';
 import '../../providers/feed_provider.dart' show siteSearchProvider;
 import '../../providers/shell_provider.dart';
-import '../../services/withheld.dart';
 import '../../services/redirect_guard.dart' show forumUrl, isForumUrl, siteOf;
 import '../../theme.dart';
 import '../../utils/formatters.dart';
@@ -47,10 +46,6 @@ Future<void> showGetSheet(
   ThreadSource? thread,
 }) async {
   final notify = ref.read(notificationProvider.notifier);
-  if (isWithheld([...?item?.tags, ...?group?.newestMetaTags])) {
-    notify.info(_withheldNote);
-    return;
-  }
   if (!await _readyToDownload(ref) || !context.mounted) return;
 
   final sources = [
@@ -80,8 +75,6 @@ Future<void> showGetSheet(
   );
   ref.read(downloadsProvider.notifier).panelClosed();
 }
-
-const _withheldNote = "Pathfinder doesn't download games tagged as sexualizing minors.";
 
 /// Whether a download can start: online, with a library folder that's
 /// reachable. Says why not.
@@ -354,9 +347,6 @@ class _GetSheetState extends ConsumerState<_GetSheet> {
         ],
         error: (_, _) => _noLinks(heading),
         data: (found) {
-          if (isWithheld(found?.details.tags ?? const [])) {
-            return [heading('Download'), Text(_withheldNote, style: AppText.meta(color: AppColors.textMuted))];
-          }
           final links = found?.downloads.links ?? const <ThreadLink>[];
           if (links.isEmpty) return _noLinks(heading);
           final platforms = found!.downloads.platforms;
