@@ -267,6 +267,31 @@ class UserDataNotifier extends StateNotifier<UserData> {
     update((ud) => ud.copyWith(customPresets: [...ud.customPresets, tag]));
   }
 
+  /// You already have the release a site calls [version] (see
+  /// UserData.ownedReleases): no more reminders until a newer one is out.
+  void markReleaseOwned(GameGroup g, String version) => update((ud) => ud.copyWith(ownedReleases: {
+        ...ud.ownedReleases,
+        g.baseKey: {...?ud.ownedReleases[g.baseKey], version: g.latestVersion?.versionStr ?? ''},
+      }));
+
+  /// Undoes [markReleaseOwned], and forgets what the newest version was
+  /// downloaded as, so [g]'s own version alone decides again.
+  void forgetReleaseNames(GameGroup g) => update((ud) => ud.copyWith(
+        ownedReleases: {...ud.ownedReleases}..remove(g.baseKey),
+        downloadedAs: {...ud.downloadedAs}..remove(g.latestVersion?.folderName),
+      ));
+
+  /// Remembers that the game in [folderName] was downloaded as [version].
+  /// Without one, what an earlier game in that folder was is forgotten.
+  void setDownloadedAs(String folderName, String version) {
+    if (version.isEmpty && !state.downloadedAs.containsKey(folderName)) return;
+    update((ud) => ud.copyWith(
+          downloadedAs: version.isEmpty
+              ? ({...ud.downloadedAs}..remove(folderName))
+              : {...ud.downloadedAs, folderName: version},
+        ));
+  }
+
   /// Stops suggesting that games [a] and [b] are duplicates.
   void markNotDuplicate(String a, String b) => update((ud) =>
       ud.copyWith(notDuplicates: {...ud.notDuplicates, UserData.pairKey(a, b)}));

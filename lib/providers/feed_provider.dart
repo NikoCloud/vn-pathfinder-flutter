@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/feed_item.dart';
 import '../providers/release_history_provider.dart';
 import '../providers/settings_provider.dart';
+import '../services/f95_tag_names.dart';
 import '../services/feed_history.dart';
 import '../services/feed_service.dart';
 import '../services/scraping_service.dart';
@@ -51,7 +52,7 @@ class FeedState {
 
 /// What a saved row was read with. Bumped when reading a site changes, so rows
 /// saved by an older build don't sit in the Feed until they age out.
-const _cacheFormat = 3;
+const _cacheFormat = 4;
 
 /// The saved Feed: the list, plus what it takes to tell a release from a
 /// re-dated row and to catch up after a gap.
@@ -66,6 +67,13 @@ class SavedFeed {
   /// feed, which leaves the banner out (#66).
   final Map<String, String> banners;
 
+  /// Tags read from threads, by thread, for the same rows.
+  final Map<String, List<String>> threadTags;
+
+  /// F95Zone's names for its tag numbers, and when they were read.
+  final Map<int, String> f95Tags;
+  final DateTime? f95TagsReadAt;
+
   SavedFeed({
     this.items = const [],
     this.lastRefreshed,
@@ -73,21 +81,29 @@ class SavedFeed {
     ReleaseRecord? releases,
     this.sites = const {},
     this.banners = const {},
+    this.threadTags = const {},
+    this.f95Tags = const {},
+    this.f95TagsReadAt,
   }) : releases = releases ?? ReleaseRecord();
 
   /// Rows from an older format are dropped where they can't be trusted: before
   /// format 2 LewdCorner had no covers and Azkosel's Corner no post, image or
   /// proper name, and before format 3 Azkosel's dates were its latest replies.
-  /// The rest give the release record a start.
+  /// The rest give the release record a start. Before format 4 many F95Zone
+  /// tags had the wrong name and their numbers weren't kept, so those rows
+  /// lose their tags and the site's list is read again.
   factory SavedFeed.read(Map<String, dynamic> raw) {
     final format = raw['format'] as int? ?? 1;
     final redone = {if (format < 2) 'lewdcorner', if (format < 3) 'azc'};
     final items = withoutPublicRows((raw['items'] as List? ?? [])
         .map((e) => RawFeedItem.fromJson(e as Map<String, dynamic>))
         .where((i) => !redone.contains(i.source))
+        .map((i) => format < 4 && i.source == 'f95zone' ? i.withTags(const []) : i)
         .toList());
     final sites = raw['sites'];
     final banners = raw['banners'];
+    final threadTags = raw['thread_tags'];
+    final f95Tags = raw['f95_tags'];
     return SavedFeed(
       items: items,
       lastRefreshed: DateTime.tryParse('${raw['last_refreshed']}'),
@@ -95,13 +111,25 @@ class SavedFeed {
       releases: format < 3 ? ReleaseRecord.seeded(items) : ReleaseRecord.fromJson(raw['releases']),
       sites: {
         if (sites is Map)
-          for (final e in sites.entries) '${e.key}': SiteCatchUp.fromJson(e.value),
+          for (final e in sites.entries)
+            if (format >= 4 || e.key != 'f95zone') '${e.key}': SiteCatchUp.fromJson(e.value),
       },
       banners: {
         if (banners is Map)
           for (final e in banners.entries)
             if (e.value is String) '${e.key}': e.value as String,
       },
+      threadTags: {
+        if (threadTags is Map)
+          for (final e in threadTags.entries)
+            if (e.value is List) '${e.key}': [for (final t in e.value as List) '$t'],
+      },
+      f95Tags: {
+        if (f95Tags is Map)
+          for (final e in f95Tags.entries)
+            if (int.tryParse('${e.key}') case final id? when e.value is String) id: e.value as String,
+      },
+      f95TagsReadAt: DateTime.tryParse('${raw['f95_tags_read']}'),
     );
   }
 }
@@ -127,6 +155,9 @@ Future<void> _saveCache(
   ReleaseRecord releases,
   Map<String, SiteCatchUp> sites,
   Map<String, String> banners,
+  Map<String, List<String>> threadTags,
+  Map<int, String> f95Tags,
+  DateTime? f95TagsReadAt,
 ) async {
   try {
     final f = _cacheFile();
@@ -138,6 +169,9 @@ Future<void> _saveCache(
       'releases': releases.toJson(),
       'sites': sites.map((site, read) => MapEntry(site, read.toJson())),
       'banners': banners,
+      'thread_tags': threadTags,
+      'f95_tags': f95Tags.map((id, name) => MapEntry('$id', name)),
+      'f95_tags_read': f95TagsReadAt?.toIso8601String(),
     }));
   } catch (e) {
     debugPrint('FeedProvider: cache save failed: $e');
@@ -220,8 +254,11 @@ class FeedNotifier extends StateNotifier<FeedState> {
   ReleaseRecord _releases = ReleaseRecord();
   Map<String, SiteCatchUp> _sites = const {};
   Map<String, String> _banners = {};
+  Map<String, List<String>> _threadTags = {};
+  Map<int, String> _f95Tags = f95TagNames;
+  DateTime? _f95TagsReadAt;
 
-  /// Threads read for their banner per refresh, at most.
+  /// Threads read for their banner and tags per refresh, at most.
   static const _bannerReads = 20;
 
   Future<void> _ready = Future.value();
@@ -264,6 +301,9 @@ class FeedNotifier extends StateNotifier<FeedState> {
     _releases = cache.releases;
     _sites = cache.sites;
     _banners = {...cache.banners};
+    _threadTags = {...cache.threadTags};
+    if (cache.f95Tags.isNotEmpty) _f95Tags = cache.f95Tags;
+    _f95TagsReadAt = cache.f95TagsReadAt;
     if (cache.items.isNotEmpty) {
       state = state.copyWith(
         items: cache.items,
@@ -339,6 +379,7 @@ class FeedNotifier extends StateNotifier<FeedState> {
       // Persist merged result to disk.
       await _save();
 
+      if (settings.feedSourceF95 && !fetch.problems.containsKey('f95zone')) await _nameF95Tags(scraping);
       await _dateFromThreads(scraping, undated);
       await _bannersFromThreads(scraping, bannerless);
       state = state.copyWith(isLoading: false);
@@ -351,6 +392,29 @@ class FeedNotifier extends StateNotifier<FeedState> {
       // Release the session — WebView2 disposes when the count drops to zero.
       _ref.read(scrapingSessionProvider.notifier).update((s) => (s - 1).clamp(0, 999));
     }
+  }
+
+  /// Reads F95Zone's own tag names when they're a week old, or a day old with
+  /// a tag on the Feed they don't cover, and names every row again.
+  Future<void> _nameF95Tags(ScrapingService scraping) async {
+    final age = _f95TagsReadAt == null ? null : DateTime.now().difference(_f95TagsReadAt!);
+    if (age != null && age < const Duration(days: 1)) return;
+    final unnamed = state.items.any((i) => i.tagIds.any((id) => !_f95Tags.containsKey(id)));
+    if (age != null && age < const Duration(days: 7) && !unnamed) return;
+    final names = await FeedService.readF95TagNames(scraping);
+    if (!mounted || _real != null || names.isEmpty) return;
+    _f95Tags = names;
+    _f95TagsReadAt = DateTime.now();
+    state = state.copyWith(items: [for (final i in state.items) i.namedTags(names)]);
+    await _save();
+  }
+
+  /// [row] with what's known beyond what its site's list or feed said:
+  /// F95Zone's tag names, and the tags read from a public feed row's thread.
+  RawFeedItem _tagged(RawFeedItem row) {
+    if (row.fromSiteList) return row.namedTags(_f95Tags);
+    final tags = _threadTags[threadKey(row)];
+    return tags == null || tags.isEmpty ? row : row.withTags(tags);
   }
 
   /// Searches the sites for [query] (#58) and keeps what's found: rows go
@@ -366,8 +430,9 @@ class FeedNotifier extends StateNotifier<FeedState> {
     session.update((s) => s + 1);
     try {
       final scraping = _ref.read(scrapingServiceProvider);
-      final found = await FeedService.searchSites(scraping, query, sites);
-      if (!mounted) return found;
+      final answer = await FeedService.searchSites(scraping, query, sites);
+      if (!mounted) return answer;
+      final found = (items: [for (final i in answer.items) _tagged(i)], failed: answer.failed);
       final undated = <RawFeedItem>[];
       _land(found.items, undated);
       await _save();
@@ -395,12 +460,13 @@ class FeedNotifier extends StateNotifier<FeedState> {
     final now = DateTime.now();
     final settled = <RawFeedItem>[];
     for (var row in rows) {
-      // A public feed has no banner; use the one read from the thread before.
+      row = _tagged(row);
+      // A public feed has no banner or tags; use the ones read from the
+      // thread before.
       if (!row.fromSiteList) {
         final banner = _banners[threadKey(row)];
-        if (banner != null) {
-          row = row.withCover(banner);
-        } else if (!_releases.needsThread(row)) {
+        if (banner != null) row = row.withCover(banner);
+        if ((banner == null || !_threadTags.containsKey(threadKey(row))) && !_releases.needsThread(row)) {
           bannerless?.add(row);
         }
       }
@@ -432,8 +498,7 @@ class FeedNotifier extends StateNotifier<FeedState> {
       }
       missed = 0;
       final now = DateTime.now();
-      final withBanner = _keepBanner(row, thread);
-      final item = _releases.settle(withBanner, now, thread: thread);
+      final item = _releases.settle(_keepThread(row, thread), now, thread: thread);
       state = state.copyWith(items: mergeFeedItems(state.items, [item], now));
       _ref.read(releaseHistoryProvider).record([item]);
       if (i % 5 == 4) await _save();
@@ -441,15 +506,18 @@ class FeedNotifier extends StateNotifier<FeedState> {
     await _save();
   }
 
-  /// [row] with the banner [thread] gave, which is kept for the thread's
-  /// next rows. A row from a site's list has its own art.
-  RawFeedItem _keepBanner(RawFeedItem row, ThreadDates thread) {
-    if (row.fromSiteList || thread.banner.isEmpty) return row;
+  /// [row] with the banner and tags [thread] gave, which are kept for the
+  /// thread's next rows. A row from a site's list has its own.
+  RawFeedItem _keepThread(RawFeedItem row, ThreadDates thread) {
+    if (row.fromSiteList) return row;
+    _threadTags[threadKey(row)] = thread.tags;
+    if (thread.tags.isNotEmpty) row = row.withTags(thread.tags);
+    if (thread.banner.isEmpty) return row;
     _banners[threadKey(row)] = thread.banner;
     return row.withCover(thread.banner);
   }
 
-  /// Reads the banner of public feed rows that are already dated, a few
+  /// Reads the banner and tags of public feed rows already dated, a few
   /// threads per refresh, one at a time (#66).
   Future<void> _bannersFromThreads(ScrapingService scraping, List<RawFeedItem> rows) async {
     var missed = 0;
@@ -465,12 +533,9 @@ class FeedNotifier extends StateNotifier<FeedState> {
         continue;
       }
       missed = 0;
-      if (thread.banner.isEmpty) continue;
       final key = threadKey(row);
-      _banners[key] = thread.banner;
       state = state.copyWith(items: [
-        for (final item in state.items)
-          threadKey(item) == key && !item.fromSiteList ? item.withCover(thread.banner) : item,
+        for (final item in state.items) threadKey(item) == key ? _keepThread(item, thread) : item,
       ]);
       if (i % 5 == 4) await _save();
     }
@@ -479,10 +544,11 @@ class FeedNotifier extends StateNotifier<FeedState> {
 
   Future<void> _save() async {
     if (_real != null) return;
-    // Banners of threads no longer on the Feed are let go.
+    // Banners and tags of threads no longer on the Feed are let go.
     final onFeed = {for (final i in state.items) threadKey(i)};
     _banners.removeWhere((key, _) => !onFeed.contains(key));
-    await _saveCache(state.items, state.lastRefreshed, _releases, _sites, _banners);
+    _threadTags.removeWhere((key, _) => !onFeed.contains(key));
+    await _saveCache(state.items, state.lastRefreshed, _releases, _sites, _banners, _threadTags, _f95Tags, _f95TagsReadAt);
   }
 
   /// Call when the user changes feed settings: a refresh that's now due

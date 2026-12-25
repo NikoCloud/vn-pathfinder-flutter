@@ -178,6 +178,9 @@ class MetadataService {
     'demo', 'patch', 'fixed',
   };
 
+  /// Whether a forum tag only names an engine, a type or a status.
+  static bool isMetaTag(String tag) => _xfMetaTags.contains(tag.trim().toLowerCase());
+
   /// Runs [call], and once more after [delay] if it fails. A login problem
   /// isn't retried: it can't fix itself.
   static Future<T> retryOnce<T>(

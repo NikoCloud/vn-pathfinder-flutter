@@ -4,7 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../services/fetch_merge.dart' show tagKey;
+import '../../services/fetch_merge.dart' show mergeTags, tagKey;
 import 'screenshot_gallery.dart';
 import 'read_progress_view.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -140,11 +140,16 @@ class _GameViewState extends ConsumerState<GameView> {
         .firstWhere((d) => d.isNotEmpty, orElse: () => '');
     final synopsis = [g?.newestMeta((v) => v.metaSynopsis) ?? '', details?.synopsis ?? '', item?.overview ?? '']
         .firstWhere((s) => s.isNotEmpty, orElse: () => '');
-    final fetchedTags = g != null && g.newestMetaTags.isNotEmpty
-        ? g.newestMetaTags
-        : (item?.tags.isNotEmpty ?? false)
-            ? item!.tags
-            : details?.tags ?? const <String>[];
+    // Every site's tags for the game, once each: the thread's, the Feed's,
+    // then the ones Fetch Metadata saved (which can include VNDB's).
+    final fetchedTags = [
+      for (final t in mergeTags([
+        ('thread', details?.tags ?? const []),
+        if (item != null) ('feed', withSharedTags([item], related).single.tags),
+        ('saved', g?.newestMetaTags ?? const []),
+      ]))
+        t.tag,
+    ];
     final shots = carousel.length > 1
         ? carousel.skip(1).map((f) => f.path).toList()
         : details?.screenshotUrls ?? const <String>[];
@@ -417,6 +422,18 @@ class _GameViewState extends ConsumerState<GameView> {
       ));
     }
     actions.add(play);
+    if (update) {
+      actions.add(Tooltip(
+        message: 'For when your copy just calls itself something else. '
+            'Stops the reminders for ${fmtVersion(latest)}; a newer version still shows.',
+        child: VpButton(
+          label: 'I already have this',
+          icon: Icons.check_rounded,
+          tone: VpTone.glass,
+          onTap: () => ref.read(userDataProvider.notifier).markReleaseOwned(g, latest),
+        ),
+      ));
+    }
     actions.add(_MoreButton(
       onTap: (position) => showGameContextMenu(
         context: context,
@@ -993,6 +1010,16 @@ class _Facts extends ConsumerStatefulWidget {
 }
 
 class _FactsState extends ConsumerState<_Facts> {
+  /// Site names for the version you have, when they differ from its own.
+  List<String> _alsoCalled(GameGroup g) {
+    final ud = ref.watch(userDataProvider);
+    final own = g.latestVersion?.versionStr ?? '';
+    return {
+      for (final r in releasesYouHave(g, ud))
+        if (isClearlyNewer(r, own)) r,
+    }.toList();
+  }
+
   Future<int>? _size;
   String? _sizeFor;
 
@@ -1066,6 +1093,30 @@ class _FactsState extends ConsumerState<_Facts> {
             value: g == null ? 'Not installed' : g.versions.map((v) => fmtVersion(v.versionStr)).join(', '),
             mono: g != null,
           ),
+          if (g != null && _alsoCalled(g).isNotEmpty)
+            VpFact(
+              label: 'Also called',
+              child: Wrap(
+                spacing: 4,
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    _alsoCalled(g).map(fmtVersion).join(', '),
+                    style: AppText.data(color: AppColors.textPrimary, fontWeight: FontWeight.w500),
+                  ),
+                  Tooltip(
+                    message: 'Show updates to this version again',
+                    child: VpButton(
+                      label: 'Undo',
+                      tone: VpTone.quiet,
+                      small: true,
+                      onTap: () => ref.read(userDataProvider.notifier).forgetReleaseNames(g),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           if (at != null) VpFact(label: 'Updated', value: '${releaseTime(at)} (${ageText(at)} ago)'),
           if (engine.isNotEmpty) VpFact(label: 'Engine', value: engine),
           if (_size != null)

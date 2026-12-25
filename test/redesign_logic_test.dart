@@ -88,7 +88,7 @@ void main() {
 
     test('hiding a site brings back the row a release lost to it', () {
       final at = DateTime(2026, 10, 20);
-      final first = item('Some Game', source: 'azc', at: at);
+      final first = item('Some Game', source: 'azc', at: at, body: 'Tags: romance');
       final second = item('Some Game', source: 'f95zone', at: at.add(const Duration(days: 1)));
       expect(rows([first, second], []).single.item.source, 'azc');
       expect(rows([first, second], [], hidden: {'azc'}).single.item.source, 'f95zone');

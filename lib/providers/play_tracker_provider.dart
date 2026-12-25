@@ -150,30 +150,54 @@ class PlayTrackerNotifier extends StateNotifier<PlayTrackerState> {
         workingDirectory: version.folderPath.path,
         mode: ProcessStartMode.detached,
       );
-      _pids = {proc.pid};
-      _seen
-        ..clear()
-        ..add(proc.pid);
-      _born.clear();
-      _emptySince = null;
-      _ticks = 0;
-      _launchedAt = DateTime.now();
-      _lastTick = null;
-      _versionStr = version.versionStr;
-      _folder = version.folderPath.path;
-      _sawWindow = false;
-      state = PlayTrackerState(runningBaseKey: baseKey);
+      _follow(version, baseKey, {proc.pid}, DateTime.now());
       debugPrint('Game launched: $baseKey');
-      // Often at first, to see a stub's game before the stub is gone (#72);
-      // every 2 seconds once it's settled.
-      _poll = Timer.periodic(const Duration(milliseconds: 500), (_) {
-        _ticks++;
-        if (DateTime.now().difference(_launchedAt) < settleTime || _ticks % 4 == 0) _check();
-      });
       return null;
     } catch (e) {
       return launchFailureMessage(e);
     }
+  }
+
+  /// Picks up a library game that's already running though this run of the app
+  /// didn't start it: one left open when the app closed, or started from
+  /// Explorer. Without this the app offers Play on a game that's open, and a
+  /// phone can't switch to it. Play time counts from now.
+  void adoptRunning() {
+    if (!mounted || state.isRunning) return;
+    final versions = <String, (GameVersion, String)>{
+      for (final g in _ref.read(libraryProvider).groups)
+        for (final v in g.versions) v.folderPath.path: (v, g.baseKey),
+    };
+    if (versions.isEmpty) return;
+    final found = runningGameIn(versions.keys);
+    if (found == null) return;
+    final (version, baseKey) = versions[found.folder]!;
+    _follow(version, baseKey, found.pids, found.started);
+    debugPrint('Game already running: $baseKey');
+    _check();
+  }
+
+  void _follow(GameVersion version, String baseKey, Set<int> pids, DateTime startedAt) {
+    _poll?.cancel();
+    _pids = pids;
+    _seen
+      ..clear()
+      ..addAll(pids);
+    _born.clear();
+    _emptySince = null;
+    _ticks = 0;
+    _launchedAt = startedAt;
+    _lastTick = null;
+    _versionStr = version.versionStr;
+    _folder = version.folderPath.path;
+    _sawWindow = false;
+    state = PlayTrackerState(runningBaseKey: baseKey);
+    // Often at first, to see a stub's game before the stub is gone (#72);
+    // every 2 seconds once it's settled.
+    _poll = Timer.periodic(const Duration(milliseconds: 500), (_) {
+      _ticks++;
+      if (DateTime.now().difference(_launchedAt) < settleTime || _ticks % 4 == 0) _check();
+    });
   }
 
   void _check() {

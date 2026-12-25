@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/game_group.dart';
+import '../models/game_status.dart' show releasesYouHave;
 import '../services/scraping_service.dart';
 import '../services/update_check_service.dart';
 import 'feed_provider.dart';
@@ -311,12 +312,15 @@ final gameRatingsProvider = Provider<Map<String, double>>((ref) {
 
 final _updateFindingsProvider = Provider((ref) {
   final check = ref.watch(updateCheckProvider);
+  ref.watch(userDataProvider.select((u) => (u.ownedReleases, u.downloadedAs)));
+  final ud = ref.read(userDataProvider);
   return UpdateCheckService.findUpdates(
     groups: ref.watch(libraryGroupsProvider),
     f95Versions: check.f95Versions,
     threadVersions: check.threadVersions,
     titleLinks: check.titleLinks,
     confirmedTitleLink: (g) => matchedTitleLink(check, g),
+    youHave: (g) => releasesYouHave(g, ud),
     history: ref.watch(releaseHistoryProvider).history,
   );
 });

@@ -23,6 +23,7 @@ import '../../services/thread_parser.dart';
 import '../../services/link_details.dart';
 import '../../providers/feed_provider.dart' show siteSearchProvider;
 import '../../providers/shell_provider.dart';
+import '../../services/withheld.dart';
 import '../../services/redirect_guard.dart' show forumUrl, isForumUrl, siteOf;
 import '../../theme.dart';
 import '../../utils/formatters.dart';
@@ -46,6 +47,10 @@ Future<void> showGetSheet(
   ThreadSource? thread,
 }) async {
   final notify = ref.read(notificationProvider.notifier);
+  if (isWithheld([...?item?.tags, ...?group?.newestMetaTags])) {
+    notify.info(_withheldNote);
+    return;
+  }
   if (!await _readyToDownload(ref) || !context.mounted) return;
 
   final sources = [
@@ -75,6 +80,8 @@ Future<void> showGetSheet(
   );
   ref.read(downloadsProvider.notifier).panelClosed();
 }
+
+const _withheldNote = "Pathfinder doesn't download games tagged as sexualizing minors.";
 
 /// Whether a download can start: online, with a library folder that's
 /// reachable. Says why not.
@@ -225,10 +232,14 @@ class _GetSheetState extends ConsumerState<_GetSheet> {
     final installed = widget.group?.latestVersion;
     final downloads = ref.read(downloadsProvider.notifier);
     final thread = ref.read(threadProvider(_source.url)).valueOrNull;
+    // A site that's still behind gives its own version, not the newest one.
+    final read = thread?.details.version ?? '';
+    final onSite = read.isNotEmpty ? read : _versions[_source.source] ?? '';
+    final version = onSite.isNotEmpty && isClearlyNewer(widget.version, onSite) ? onSite : widget.version;
     downloads.intent = DownloadIntent(
       title: widget.title,
       cover: widget.item?.coverUrl ?? '',
-      version: widget.version,
+      version: version,
       baseKey: widget.group?.baseKey,
       replaceFolder: _keepOld ? null : installed?.folderPath.path,
       keepArchive: !_keepOld && _keepDownload && installed != null && widget.group != null
@@ -239,7 +250,7 @@ class _GetSheetState extends ConsumerState<_GetSheet> {
           ? null
           : ArchiveCardDraft.build(
               title: widget.group?.effectiveTitle ?? widget.title,
-              version: widget.version,
+              version: version,
               source: _source.source,
               threadUrl: _source.url,
               nameHint: widget.group?.displayName ?? '',
@@ -343,6 +354,9 @@ class _GetSheetState extends ConsumerState<_GetSheet> {
         ],
         error: (_, _) => _noLinks(heading),
         data: (found) {
+          if (isWithheld(found?.details.tags ?? const [])) {
+            return [heading('Download'), Text(_withheldNote, style: AppText.meta(color: AppColors.textMuted))];
+          }
           final links = found?.downloads.links ?? const <ThreadLink>[];
           if (links.isEmpty) return _noLinks(heading);
           final platforms = found!.downloads.platforms;

@@ -65,6 +65,15 @@ class UserData {
   // 2.0 addition: pairs the user said aren't duplicates (see pairKey).
   final Set<String> notDuplicates;
 
+  // 2.0 addition: releases you said you already have, for updates that don't
+  // exist: a site's "0.7 Final" can be the "0.7" on your disk. base_key →
+  // {the site's version: the newest version installed when you said so}.
+  final Map<String, Map<String, String>> ownedReleases;
+
+  // 2.0 addition: the version a site listed when the app downloaded a game,
+  // by the folder it was extracted to (folder_name → version).
+  final Map<String, String> downloadedAs;
+
   // 2.0 addition: Feed games, by title key (see feedTitleKey).
   final Set<String> watching;
   final Set<String> muted;
@@ -106,6 +115,8 @@ class UserData {
     this.chapterGames = const {},
     this.seriesLinks = const {},
     this.notDuplicates = const {},
+    this.ownedReleases = const {},
+    this.downloadedAs = const {},
     this.watching = const {},
     this.muted = const {},
     this.favorites = const {},
@@ -151,6 +162,11 @@ class UserData {
       chapterGames: Set<String>.from(json['chapter_games'] as List? ?? []),
       seriesLinks: Map<String, String>.from(json['series_links'] as Map? ?? {}),
       notDuplicates: Set<String>.from(json['not_duplicates'] as List? ?? []),
+      ownedReleases: {
+        for (final e in (json['owned_releases'] as Map? ?? {}).entries)
+          if (e.value is Map) '${e.key}': {for (final r in (e.value as Map).entries) '${r.key}': '${r.value}'},
+      },
+      downloadedAs: Map<String, String>.from(json['downloaded_as'] as Map? ?? {}),
       watching: Set<String>.from(json['watching'] as List? ?? []),
       muted: Set<String>.from(json['muted'] as List? ?? []),
       // Before favourites existed, people tagged games "Favorite"; those
@@ -198,6 +214,8 @@ class UserData {
     'chapter_games': chapterGames.toList()..sort(),
     'series_links': seriesLinks,
     'not_duplicates': notDuplicates.toList()..sort(),
+    'owned_releases': ownedReleases,
+    'downloaded_as': downloadedAs,
     'watching': watching.toList()..sort(),
     'muted': muted.toList()..sort(),
     'favorites': favorites.toList()..sort(),
@@ -228,6 +246,8 @@ class UserData {
     Set<String>? chapterGames,
     Map<String, String>? seriesLinks,
     Set<String>? notDuplicates,
+    Map<String, Map<String, String>>? ownedReleases,
+    Map<String, String>? downloadedAs,
     Set<String>? watching,
     Set<String>? muted,
     Set<String>? favorites,
@@ -254,6 +274,8 @@ class UserData {
     chapterGames: chapterGames ?? this.chapterGames,
     seriesLinks: seriesLinks ?? this.seriesLinks,
     notDuplicates: notDuplicates ?? this.notDuplicates,
+    ownedReleases: ownedReleases ?? this.ownedReleases,
+    downloadedAs: downloadedAs ?? this.downloadedAs,
     watching: watching ?? this.watching,
     muted: muted ?? this.muted,
     favorites: favorites ?? this.favorites,
@@ -293,6 +315,7 @@ class UserData {
       tags: moved(tags, (from, to) => {...to, ...from}.toList()),
       customArt: moved(customArt, keepTarget),
       status: moved(status, keepTarget),
+      ownedReleases: moved(ownedReleases, (from, to) => {...from, ...to}),
       patchAssignments: {
         for (final e in patchAssignments.entries) e.key: e.value == source ? target : e.value,
       },

@@ -8,7 +8,8 @@ import 'feed_provider.dart';
 import 'library_provider.dart';
 import 'settings_provider.dart';
 import 'update_provider.dart';
-import '../services/fetch_merge.dart' show tagKey;
+import '../services/fetch_merge.dart' show mergeTags, tagKey;
+import '../services/withheld.dart';
 
 enum FeedShelf {
   all('All releases'),
@@ -125,6 +126,33 @@ class FeedMatcher {
   }
 }
 
+/// [rows] with the tags every site in [all] gives the same game: one row
+/// stands for a release several sites have, and each site tags it its own
+/// way. The same game is the same title by the same developer, or the same
+/// title and version. The row's own site's tags come first.
+List<RawFeedItem> withSharedTags(List<RawFeedItem> rows, List<RawFeedItem> all) {
+  final byTitle = <String, List<RawFeedItem>>{};
+  for (final i in all) {
+    final key = feedTitleKey(i.title);
+    if (key.isNotEmpty) byTitle.putIfAbsent(key, () => []).add(i);
+  }
+  return [
+    for (final row in rows)
+      () {
+        final maker = tagKey(row.developer), version = feedVersionKey(row);
+        final same = [
+          for (final o in byTitle[feedTitleKey(row.title)] ?? const <RawFeedItem>[])
+            if (!identical(o, row) &&
+                ((maker.isNotEmpty && tagKey(o.developer) == maker) || (version.isNotEmpty && feedVersionKey(o) == version)))
+              o,
+        ];
+        if (same.isEmpty) return row;
+        final tags = mergeTags([for (final o in [row, ...same]) (o.source, o.tags)]);
+        return tags.length == row.tags.length ? row : row.withTags(tags.map((t) => t.tag));
+      }(),
+  ];
+}
+
 /// Every Feed item for the enabled sites, minus the sites filtered out and the
 /// games muted, with one row per release across what's left.
 List<FeedRow> buildFeedRows({
@@ -134,10 +162,12 @@ List<FeedRow> buildFeedRows({
   required Set<String> watching,
   required Set<String> muted,
   required DateTime? seenAt,
+  List<String> Function(GameGroup)? youHave,
 }) {
-  final visible = items.where((i) => !hiddenSites.contains(i.source) && !muted.contains(feedTitleKey(i.title)));
+  final listed = withoutWithheld(items, withSharedTags(items, items));
+  final visible = listed.where((i) => !hiddenSites.contains(i.source) && !muted.contains(feedTitleKey(i.title))).toList();
   return [
-    for (final item in FeedService.deduplicate(visible.toList()))
+    for (final item in withSharedTags(FeedService.deduplicate(visible), visible))
       () {
         final (game, linked) = matcher.match(item);
         final version = extractFeedVersion(item) ?? '';
@@ -148,7 +178,10 @@ List<FeedRow> buildFeedRows({
           version: version,
           game: game,
           linked: linked,
-          newer: linked && installed.isNotEmpty && isClearlyNewer(version, installed),
+          newer: linked &&
+              installed.isNotEmpty &&
+              isClearlyNewer(version, installed) &&
+              !(youHave?.call(game!) ?? const []).any((h) => coversRelease(h, version)),
           watching: watching.contains(feedTitleKey(item.title)),
           fresh: at != null && (seenAt == null || at.isAfter(seenAt)),
         );
@@ -196,6 +229,7 @@ final feedAllRowsProvider = Provider<List<FeedRow>>((ref) {
     hiddenSites: hidden,
     watching: ud.watching,
     muted: ud.muted,
+    youHave: (g) => releasesYouHave(g, ud),
     seenAt: DateTime.tryParse(seen ?? ''),
   );
 });
@@ -226,9 +260,17 @@ List<FeedRow> pickSpotlight(List<FeedRow> rows) {
   return picks;
 }
 
+/// The Feed's items without the games the app leaves out (see [isWithheld]).
+/// Everything that shows or searches the Feed's items reads them here or from
+/// [buildFeedRows].
+final listedFeedItemsProvider = Provider<List<RawFeedItem>>((ref) {
+  final items = ref.watch(feedProvider.select((f) => f.items));
+  return withoutWithheld(items, withSharedTags(items, items));
+});
+
 /// The Feed items for a title, newest first, across every site.
 final feedForGameProvider = Provider.family<List<RawFeedItem>, String>((ref, titleKey) {
-  return ref.watch(feedProvider).items.where((i) => feedTitleKey(i.title) == titleKey).toList();
+  return ref.watch(listedFeedItemsProvider).where((i) => feedTitleKey(i.title) == titleKey).toList();
 });
 
 /// One tag in the Feed's filter list (#61).
@@ -299,6 +341,7 @@ final siteSearchRowsProvider = Provider<List<FeedRow>>((ref) {
     hiddenSites: filter.hiddenSites,
     watching: ud.watching,
     muted: ud.muted,
+    youHave: (g) => releasesYouHave(g, ud),
     seenAt: DateTime.tryParse(seen ?? ''),
   );
   final unfiltered = filter.copyWith(query: '');

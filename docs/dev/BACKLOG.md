@@ -26,7 +26,7 @@ Older READMEs marked these as finished or in the app. They aren't.
 
 Never built.
 
-- **Tags from every source, not just the ones a fetch ticked.** A game's tags are today the union of the sources ticked in a Fetch Metadata run (#43), and in practice VNDB usually supplies most of them: site tag lists are smaller, F95Zone's meta-classification tags are filtered out, and the Tags lines the Feed carries from F95Zone, LewdCorner and Azkosel's Corner never reach the game at all. Merge every Feed item's Tags lines for a game into its tag set alongside the fetched sources, keep per-source provenance so each tag shows where it came from, and let a site's tags land without a manual fetch.
+- **Tags from every source, not just the ones a fetch ticked.** A game's tags are today the union of the sources ticked in a Fetch Metadata run (#43), and in practice VNDB usually supplies most of them: site tag lists are smaller, and F95Zone's meta-classification tags are filtered out. The Feed's tags from F95Zone, LewdCorner and Azkosel's Corner show on the game's page, and a new download starts with them when its thread has none, but they aren't saved to a game already in the library, so Library filters and tag counts don't see them. Merge every Feed item's Tags lines for a game into its tag set alongside the fetched sources, keep per-source provenance so each tag shows where it came from, and let a site's tags land without a manual fetch.
 
 - **Mute a developer.** Muting works per game today.
 - **The rest of the Archive redesign.** Cards are in. The extraction banner, queue sections and table still have the old layout, and NikoCloud has that on the back burner.

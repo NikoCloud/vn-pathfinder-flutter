@@ -39,6 +39,17 @@ final _appUpdateCheckProvider = Provider<void>((ref) {
 
 final _pruneFeedImagesProvider = FutureProvider<void>((ref) => FeedImageCache.prune());
 
+/// Picks up a game that was already open when the app started, once the
+/// library is known.
+final _alreadyRunningProvider = Provider<void>((ref) {
+  var looked = false;
+  ref.listen(libraryProvider.select((s) => s.groups.isNotEmpty), (_, loaded) {
+    if (!loaded || looked) return;
+    looked = true;
+    Future.microtask(() => ref.read(playTrackerProvider.notifier).adoptRunning());
+  }, fireImmediately: true);
+});
+
 class AppShell extends ConsumerWidget {
   const AppShell({super.key});
 
@@ -71,6 +82,7 @@ class AppShell extends ConsumerWidget {
     ref.watch(libraryScanProvider); // activates auto-scan listener
     ref.watch(_appUpdateCheckProvider);
     ref.watch(_pruneFeedImagesProvider);
+    ref.watch(_alreadyRunningProvider);
     ref.watch(remotePlayProvider.select((s) => s.status)); // starts remote play with the app when it's on
     TrayService.instance.setEnabled(ref.watch(settingsProvider.select((s) => s.minimizeToTray)));
     final tab = ref.watch(activeTabProvider);

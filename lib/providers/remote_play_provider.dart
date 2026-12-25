@@ -351,6 +351,8 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
         if (state.connected.isEmpty) _libraryWanted = false;
       case 'library_wanted':
         _libraryWanted = true;
+        // A game open since before the app was: the phone should offer it.
+        ref.read(playTrackerProvider.notifier).adoptRunning();
         _sendLibrary();
       case 'art_wanted':
         if (m['id'] case final String id) _sendArt(id);

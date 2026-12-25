@@ -5,7 +5,10 @@ import 'package:xml/xml.dart';
 import '../models/feed_item.dart';
 import '../utils/formatters.dart';
 import '../providers/settings_provider.dart';
+import 'f95_tag_names.dart';
 import 'feed_history.dart';
+import 'fetch_merge.dart' show tagKey;
+import 'redirect_guard.dart' show forumUrl;
 import 'scraping_service.dart';
 import 'metadata_service.dart';
 
@@ -47,58 +50,39 @@ class FeedService {
   return pre ? pre.textContent : (root ? root.outerHTML : '');
 })()''';
 
-  // ── F95Zone tag ID → name lookup (from latestUpdates.tags in page HTML) ──
-  static const Map<int, String> _f95Tags = {
-    7: 'adventure', 9: 'animated', 12: 'bdsm', 13: 'bestiality',
-    14: 'blackmail', 17: 'cuckold', 18: 'dating sim', 20: 'drugs',
-    25: 'exhibitionism', 27: 'fantasy', 28: 'female protagonist',
-    30: 'incest', 36: 'lesbian', 38: 'male protagonist', 44: 'slave',
-    45: 'rpg', 46: 'sandbox', 50: 'school setting', 51: 'sci-fi',
-    52: 'sexual harassment', 53: 'simulator', 54: 'stripping',
-    55: 'strategy', 56: 'superpowers', 57: 'teasing', 58: 'text based',
-    60: 'turn based combat', 61: 'twin', 62: 'urination',
-    63: 'vaginal sex', 64: 'virgin', 65: 'voyeurism',
-    66: 'workplace romance', 75: 'milf', 76: 'multiple protagonists',
-    78: 'oral sex', 80: 'pregnancy', 82: 'prostitution',
-    83: 'rape', 84: 'real porn', 85: 'religion',
-    88: 'romance', 89: 'school', 94: 'spanking',
-    95: 'titfuck', 97: 'transformation', 98: 'trap',
-    99: 'turn based', 100: 'urination', 103: 'corruption',
-    107: '3dcg', 108: 'ahegao', 109: 'anal sex',
-    110: 'asian protagonist', 111: 'big ass', 112: 'big tits',
-    113: 'blind protagonist', 114: 'bukakke', 115: 'censored',
-    116: 'cheating', 117: 'close combat', 118: 'cosplay',
-    119: 'creampie', 120: 'dating', 121: 'dick rating',
-    122: 'dilf', 123: 'dirty talk', 124: 'domination',
-    125: 'dystopian setting', 126: 'elf', 127: 'female domination',
-    128: 'fisting', 129: 'foot fetish', 130: 'big tits',
-    131: 'gay', 132: 'goblin', 133: 'graphic violence',
-    134: 'groping', 135: 'group sex', 136: 'handjob',
-    137: 'harem', 138: 'horror', 139: 'humor',
-    140: 'hypnosis', 141: 'interracial', 142: 'lactation',
-    143: 'loli', 144: 'magic', 145: 'male domination',
-    146: 'masturbation', 147: 'mini-game', 148: 'monster',
-    149: 'monster girl', 150: 'multiple endings', 151: 'murder',
-    152: 'music', 153: 'ntr', 154: 'old man',
-    155: 'open world', 156: 'oral sex', 157: 'paranormal',
-    158: 'patreon', 159: 'platformer', 160: 'point & click',
-    161: 'possession', 162: 'post-apocalyptic', 163: 'puzzle',
-    164: 'rape', 165: 'real life', 166: 'religion',
-    167: 'romance', 168: 'school', 169: 'science fiction',
-    170: 'school setting', 171: 'seduction', 172: 'side scroller',
-    173: 'male protagonist', 174: 'small tits', 175: 'spanking',
-    176: 'stealth', 177: 'succubus', 178: 'survival',
-    179: 'swinging', 180: 'text based', 181: 'thriller',
-    182: 'time stop', 183: 'titfuck', 184: 'torture',
-    185: 'toys', 186: 'transformation', 187: 'twins',
-    188: 'urination', 189: 'vampire', 190: 'virgin',
-    191: 'voyeurism', 192: 'watersports', 193: 'witch',
-    194: 'zombies', 237: 'oral sex', 254: 'harem',
-    258: 'netorare', 259: 'romance', 278: 'creampie',
-    330: 'romance', 351: 'teasing', 394: 'monster girl',
-    535: 'groping', 783: 'animated', 817: 'big ass',
-    1507: '2dcg',
-  };
+  // ── F95Zone's tag names ───────────────────────────────────────────────────
+
+  /// JS returning F95Zone's own tag list ({"107": "3dcg", ...}) from its
+  /// Latest Updates page. The list's rows only give the numbers.
+  static const _f95TagNamesJs =
+      "JSON.stringify((typeof latestUpdates !== 'undefined' && latestUpdates && latestUpdates.tags) || {})";
+
+  /// F95Zone's names for its tag numbers, or empty when the page can't be
+  /// read (signed out, or changed).
+  static Future<Map<int, String>> readF95TagNames(ScrapingService scraping) async {
+    try {
+      final raw = await scraping.evalOnPage('https://f95zone.to/sam/latest_alpha/', _f95TagNamesJs);
+      return parseF95TagNames(raw is String ? raw : '');
+    } catch (e) {
+      debugPrint('FeedService F95Zone tag names failed: $e');
+      return const {};
+    }
+  }
+
+  static Map<int, String> parseF95TagNames(String body) {
+    final Object? json;
+    try {
+      json = jsonDecode(body);
+    } catch (_) {
+      return const {};
+    }
+    if (json is! Map) return const {};
+    return {
+      for (final e in json.entries)
+        if (int.tryParse('${e.key}') case final id? when e.value is String && (e.value as String).trim().isNotEmpty)
+          id: (e.value as String).trim(),
+    };
+  }
 
   // ── Public entry point ────────────────────────────────────────────────────
 
@@ -190,6 +174,8 @@ class FeedService {
     posted: posted ? posted.getAttribute('datetime') : null,
     edited: edited ? edited.getAttribute('datetime') : null,
     banner: banner,
+    // The thread's own tags, which a public feed leaves out.
+    tags: [...document.querySelectorAll('.js-tagList .tagItem, .tagList .tagItem, .tagList a')].map((t) => t.textContent.trim()),
   });
 })()''';
 
@@ -217,7 +203,19 @@ class FeedService {
     if (posted == null) return null;
     final banner = '${json['banner'] ?? ''}'.trim();
     return ThreadDates(posted, DateTime.tryParse('${json['edited']}'),
-        banner: banner.startsWith('http') ? banner : '');
+        banner: banner.startsWith('http') ? banner : '',
+        tags: _threadTags(json['tags']));
+  }
+
+  /// A thread's tags, once each, without the ones that only name an engine or
+  /// a status, as Fetch Metadata reads them.
+  static List<String> _threadTags(Object? raw) {
+    final seen = <String>{};
+    return [
+      if (raw is List)
+        for (final t in raw.whereType<String>().map((t) => t.replaceAll(',', ' ').trim()))
+          if (t.isNotEmpty && t.length < 60 && !MetadataService.isMetaTag(t) && seen.add(tagKey(t))) t,
+    ];
   }
 
   static Future<void> _fetchAzc(
@@ -338,18 +336,13 @@ class FeedService {
       final ts = m['ts'];
       final rating = m['rating'];
 
-      // Resolve tag IDs → names (skip meta/engine/status prefixes)
-      final tagIds = (m['tags'] is List ? m['tags'] as List : const []).whereType<int>();
-      final tagNames = tagIds
-          .map((id) => _f95Tags[id])
-          .whereType<String>()
-          .toList();
+      final tagIds = (m['tags'] is List ? m['tags'] as List : const []).whereType<int>().toList();
 
       // Build a readable body for the raw card
       final parts = <String>[];
       if (version.isNotEmpty) parts.add('Version: $version');
       if (creator.isNotEmpty) parts.add('Developer: $creator');
-      if (tagNames.isNotEmpty) parts.add('Tags: ${tagNames.join(', ')}');
+      if (tagIds.isNotEmpty) parts.add('TagIds: ${tagIds.join(',')}');
       if (rating is num) parts.add('Rating: ${rating.toStringAsFixed(2)} / 5');
       if (m['new'] == true) parts.add('Kind: new');
       if (m['prefixes'] is List && (m['prefixes'] as List).contains(_f95Completed)) parts.add('Kind: complete');
@@ -370,7 +363,7 @@ class FeedService {
         publishedAt: publishedAt,
         author: creator,
         channelName: 'Latest Updates',
-      );
+      ).namedTags(f95TagNames);
     }).toList();
   }
 
@@ -532,7 +525,8 @@ class FeedService {
         // badge can still be rendered even after [v1.5] is stripped from display.
         final titleVersion = _extractTitleVersion(rawTitle);
         final title = _cleanFeedTitle(rawTitle);
-        final link = el.findElements('link').firstOrNull?.innerText.trim() ?? '';
+        // Azkosel's Corner posts its links over http; the site itself is https.
+        final link = forumUrl(el.findElements('link').firstOrNull?.innerText.trim() ?? '');
         // XenForo sends the post in content:encoded, and no description.
         final rawDesc = (el.findAllElements('encoded', namespace: '*').firstOrNull?.innerText ??
                 el.findElements('description').firstOrNull?.innerText ??

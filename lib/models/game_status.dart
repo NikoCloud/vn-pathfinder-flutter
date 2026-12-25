@@ -134,6 +134,35 @@ bool isClearlyNewer(String candidate, String current) {
   return _newerBuild(_wordsIn(c), _wordsIn(cur));
 }
 
+/// Whether having the release a site calls [have] means there's nothing new in
+/// the one it calls [site]: the same version, an older one, or the same
+/// numbers with nothing added ("0.7 Final PC" when you have "0.7 Final").
+/// Versions that can't be compared aren't covered.
+bool coversRelease(String have, String site) {
+  String plain(String v) => v.toLowerCase().replaceFirst(RegExp(r'^\s*v\.?\s*'), '').replaceAll(RegExp(r'[-_\s]+'), '');
+  if (plain(have) == plain(site)) return true;
+  if (isClearlyNewer(site, have)) return false;
+  if (isClearlyNewer(have, site)) return true;
+  if (plain(site) == 'final') return _wordsIn(have).contains('final');
+  if (_labelled(have)?.$1 != _labelled(site)?.$1) return false;
+  final a = _numbersIn(_numberedPart(have)), b = _numbersIn(_numberedPart(site));
+  return a.isNotEmpty && a.length == b.length && !Iterable.generate(a.length).any((i) => a[i] != b[i]);
+}
+
+/// The releases you have of [g] under a site's name for them, when your copy's
+/// version may read differently: what its newest version was downloaded as, and
+/// the ones you said you already have. One you said while a newer version was
+/// installed than now doesn't count any more.
+List<String> releasesYouHave(GameGroup g, UserData ud) {
+  final latest = g.latestVersion;
+  if (latest == null) return const [];
+  return [
+    ?ud.downloadedAs[latest.folderName],
+    for (final e in (ud.ownedReleases[g.baseKey] ?? const <String, String>{}).entries)
+      if (!isClearlyNewer(e.value, latest.versionStr)) e.key,
+  ];
+}
+
 const _preWords = {'alpha', 'beta', 'pre', 'prealpha', 'preview', 'rc', 'test', 'demo'};
 
 /// Words that say where a build is for, not what's in it.

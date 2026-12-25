@@ -681,6 +681,8 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
       );
       ExtractionLog.record(item.archivePath.path, target);
       card?.moveInto(Directory(target));
+      // The game may call itself something else than the site did.
+      ref.read(userDataProvider.notifier).setDownloadedAs(p.basename(target), card?.version ?? '');
       ref.read(archiveCardsEpochProvider.notifier).update((n) => n + 1);
       debugPrint('Extracted ${item.name} → ${p.basename(target)}');
       if (ref.read(settingsProvider).deleteAfterExtract) await item.archivePath.delete();

@@ -24,9 +24,9 @@ use windows::Win32::System::Diagnostics::ToolHelp::{
 };
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GW_OWNER, GWL_EXSTYLE, GetWindow, GetWindowLongPtrW, GetWindowRect,
+    EnumWindows, GW_OWNER, GWL_EXSTYLE, GetWindow, GetWindowLongPtrW, GetWindowPlacement, GetWindowRect,
     GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, PostMessageW, SW_RESTORE, SW_SHOW, ShowWindow,
-    WM_CLOSE, WS_EX_TOOLWINDOW,
+    WINDOWPLACEMENT, WM_CLOSE, WS_EX_TOOLWINDOW,
 };
 use windows::core::BOOL;
 use windows_capture::window::Window;
@@ -348,8 +348,12 @@ struct TopWindow {
     area: i64,
 }
 
-/// Titled top-level windows. Normally only visible ones big enough to be a
-/// game; with `all`, hidden and minimised ones too (for finding the app).
+/// Titled top-level windows. Normally only ones big enough to be a game, on
+/// screen or minimised; with `all`, hidden ones too (for finding the app).
+///
+/// A minimised game still counts: many fullscreen games minimise themselves
+/// when they lose focus, and the phone has to be able to switch back to them
+/// (the window is restored once it's shown).
 fn top_windows(all: bool) -> Vec<TopWindow> {
     struct Out {
         all: bool,
@@ -358,7 +362,7 @@ fn top_windows(all: bool) -> Vec<TopWindow> {
     unsafe extern "system" fn each(hwnd: HWND, lparam: LPARAM) -> BOOL {
         let out = unsafe { &mut *(lparam.0 as *mut Out) };
         unsafe {
-            if (!out.all && (!IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool()))
+            if (!out.all && !IsWindowVisible(hwnd).as_bool())
                 || GetWindow(hwnd, GW_OWNER).is_ok_and(|o| !o.is_invalid())
                 || (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0) != 0
             {
@@ -370,7 +374,14 @@ fn top_windows(all: bool) -> Vec<TopWindow> {
                 return true.into();
             }
             let mut rect = RECT::default();
-            let _ = GetWindowRect(hwnd, &mut rect);
+            // Minimised, a window reports a tiny rectangle off screen: use the
+            // size it goes back to.
+            let mut placement = WINDOWPLACEMENT { length: std::mem::size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+            if IsIconic(hwnd).as_bool() && GetWindowPlacement(hwnd, &mut placement).is_ok() {
+                rect = placement.rcNormalPosition;
+            } else {
+                let _ = GetWindowRect(hwnd, &mut rect);
+            }
             let (w, h) = ((rect.right - rect.left) as i64, (rect.bottom - rect.top) as i64);
             if !out.all && (w < 200 || h < 150) {
                 return true.into();

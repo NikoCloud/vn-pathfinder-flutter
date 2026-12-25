@@ -296,7 +296,6 @@ Update alerts and ratings start on their own once Lockdown Mode is off.
 Planned, in no fixed order:
 
 - Tags from every source: the Feed's per-site tag lines merged into a game's tags, not only fetched ones
-
 - Discord channels in the Feed
 - A backup metadata service for when sources are down
 - A staging folder on a fast drive, so you can play a game right away while it moves to storage in the background

@@ -14,6 +14,7 @@ import '../../providers/library_provider.dart';
 import '../../providers/notification_provider.dart';
 import '../../providers/play_tracker_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../providers/update_provider.dart';
 import '../../utils/formatters.dart';
 import '../common/kit.dart';
 import '../common/status_menu.dart';
@@ -58,6 +59,7 @@ void showGameContextMenu({
   
   final v = group.latestVersion;
   if (v == null) return;
+  final update = container.read(availableUpdatesProvider)[group.baseKey];
 
   final relativePosition = RelativeRect.fromRect(
     Rect.fromLTWH(globalPosition.dx, globalPosition.dy, 0, 0),
@@ -84,6 +86,12 @@ void showGameContextMenu({
           value: 'download',
           height: 36,
           child: _MenuRow(icon: Icons.download_rounded, label: 'Download a Version…'),
+        ),
+      if (update != null)
+        PopupMenuItem(
+          value: 'owned',
+          height: 36,
+          child: _MenuRow(icon: Icons.check_rounded, label: 'I Already Have ${fmtVersion(update.version)}'),
         ),
       const PopupMenuDivider(height: 1),
       PopupMenuItem(
@@ -222,6 +230,11 @@ void showGameContextMenu({
       break;
     case 'download':
       onDownload?.call();
+      break;
+    case 'owned':
+      container.read(userDataProvider.notifier).markReleaseOwned(group, update!.version);
+      container.read(notificationProvider.notifier).info(
+          'No more reminders for ${fmtVersion(update.version)}. Undo it on the game\'s page.');
       break;
     case 'properties':
       showPropertiesModal(host, group);

@@ -750,13 +750,12 @@ class _FilterPanelState extends ConsumerState<_FilterPanel> {
   Widget build(BuildContext context) {
     final filter = ref.watch(feedFilterProvider);
     final settings = ref.watch(settingsProvider);
-    final feed = ref.watch(feedProvider);
     final muted = ref.watch(userDataProvider.select((u) => u.muted));
     void set(FeedFilter Function(FeedFilter) change) => ref.read(feedFilterProvider.notifier).update(change);
 
     // Every tag, merged by spelling, A to Z with counts (#61).
     final starred = {for (final t in settings.favoriteTags) tagKey(t)};
-    final allTags = feedTagList(feed.items, added: settings.feedAddedTags, picked: {...filter.wanted, ...filter.unwanted});
+    final allTags = feedTagList(ref.watch(feedAllRowsProvider).map((r) => r.item), added: settings.feedAddedTags, picked: {...filter.wanted, ...filter.unwanted});
     final queryKey = tagKey(_tagQuery);
     final tags = queryKey.isEmpty ? allTags : [for (final t in allTags) if (t.key.contains(queryKey)) t];
     final canAdd = queryKey.isNotEmpty && !allTags.any((t) => t.key == queryKey);

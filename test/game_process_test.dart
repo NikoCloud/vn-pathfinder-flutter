@@ -72,4 +72,23 @@ void main() {
     trace.setLastModifiedSync(launched.add(const Duration(seconds: 5)));
     expect(renpyErrorReport(tmp.path, launched), trace.path);
   });
+
+  test('a game on a mapped network drive is found under its share name', () {
+    String? share(String drive) => drive == 'S:' ? r'\\server\stuff' : null;
+    expect(folderSpellings(r'S:\Games\Some Game', shareOf: share), [r's:\games\some game\', r'\\server\stuff\games\some game\']);
+    expect(folderSpellings(r'C:\Games\Some Game', shareOf: share), [r'c:\games\some game\']);
+  });
+
+  test("a running program without a window isn't taken for a game already open", () async {
+    final dir = Directory.systemTemp.createTempSync('vnpf_open_');
+    final exe = File(p.join(dir.path, 'game.exe'));
+    File(p.join(Platform.environment['SystemRoot']!, 'System32', 'PING.EXE')).copySync(exe.path);
+    final since = DateTime.now();
+    await Process.start(exe.path, ['-n', '30', '127.0.0.1'], mode: ProcessStartMode.detached);
+    await Future.delayed(const Duration(milliseconds: 500));
+    expect(runningGameIn([dir.path]), isNull);
+    endProcesses(gameProcesses({}, since: since, folder: dir.path));
+    await Future.delayed(const Duration(milliseconds: 500));
+    dir.deleteSync(recursive: true);
+  });
 }

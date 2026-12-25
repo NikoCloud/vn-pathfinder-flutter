@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../models/feed_item.dart';
 import '../../models/game_group.dart';
-import '../../providers/feed_provider.dart';
+import '../../providers/feed_view_provider.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/shell_provider.dart';
 import '../../providers/update_provider.dart';
@@ -73,7 +73,7 @@ class _FinderBoxState extends ConsumerState<_FinderBox> {
   @override
   Widget build(BuildContext context) {
     final groups = ref.watch(libraryProvider.select((s) => s.groups));
-    final items = ref.watch(feedProvider).items;
+    final items = ref.watch(listedFeedItemsProvider);
     final updates = ref.watch(availableUpdatesProvider);
     final hits = findGames(_query, groups, items);
     final index = hits.isEmpty ? 0 : _index.clamp(0, hits.length - 1);

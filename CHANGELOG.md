@@ -4,6 +4,28 @@ What's in each version of VN Pathfinder 2.0, newest first.
 
 Downloads are on the [Releases](https://github.com/NikoCloud/vn-pathfinder-flutter/releases) page. `0.9.0` is a source snapshot with no download.
 
+## Unreleased
+
+### Changed
+
+- **Games that sexualize minors are left out.** Games tagged that way on any of the sites aren't in the Feed, its searches or its tag list, and the app doesn't download them. Azkosel's Corner's feed has no tags, so its games appear once their thread has been read.
+
+### Added
+
+- **"I already have this" on an update.** A site can list "0.7 Final" for a game that calls itself 0.7, and the app then kept reminding you of an update that doesn't exist. The button on the game's page, also in the game's menu, stops the reminders for that version everywhere. A newer version still shows, and **Also called** on the game's page has an Undo.
+- **Downloads remember their version.** A game you download and extract in the app keeps the version the site gave it, so a different version in the game's own files doesn't bring the reminder back.
+
+### Fixed
+
+- **Downloading from a site that's behind.** If the site you picked still had an older version, the download was saved under the newest one. It now gets that site's version.
+
+- **F95Zone's tags in the Feed had the wrong names.** F95Zone's list gives tags as numbers, and the app's own table of what they mean was wrong for some and missing many. The app now reads the names from F95Zone itself. The first refresh after updating reads the last ten days of F95Zone's list again to put them right.
+- **Tags on Azkosel's Corner's releases.** Its public feed has none, so the app reads them from the thread, along with the banner. Releases already in the Feed fill in over the next few refreshes.
+- **One card, every site's tags.** When several sites have the same game, its card, the tag filter and the game page use all of their tags. A game page opened from the Feed used to show only the tags saved in your library, which could be VNDB's.
+- **Downloads for games only on Azkosel's Corner.** Its feed links start with http, which the app didn't accept as a forum link, so those games had no download.
+- **Remote play: the Game tab when the game is minimized.** Many fullscreen games minimize when they lose focus, and the phone then had no way back to them.
+- **A game that's already open is picked up.** If a game was running before the app started, the app shows it as running and remote play can switch to it. Play time counts from when the app finds it.
+
 ## 2.0.0-beta.4.1.2 - 2026-12-08
 
 ### Added

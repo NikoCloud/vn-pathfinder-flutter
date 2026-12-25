@@ -87,8 +87,9 @@ String forumUrl(String url) {
   return uri.replace(scheme: 'https').toString();
 }
 
-/// A forum page the app may open in its signed-in browser: https, on one of
-/// the forums. Links saved in a game's data are checked with this first, since
+/// A forum page the app may open in its signed-in browser, on one of the
+/// forums. An http link counts too, but open what [forumUrl] makes of it,
+/// never the link itself. Links saved in a game's data are checked with this first, since
 /// that data can come from anywhere.
 bool isForumUrl(String url) => Uri.tryParse(forumUrl(url))?.scheme == 'https' && isForumSite(siteOf(url));
 

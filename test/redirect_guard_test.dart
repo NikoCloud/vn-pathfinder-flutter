@@ -68,7 +68,7 @@ void main() {
   });
 
   test("Azkosel's Corner's http thread links count as forum links", () {
-    const http = 'http://azkoselscorner.com/index.php?threads/blackthorn-university-v0-3-doctor-pervic.7171/';
+    const http = 'http://azkoselscorner.com/index.php?threads/some-game-v0-3-some-studio.7171/';
     expect(forumUrl(http), startsWith('https://azkoselscorner.com/'));
     expect(forumUrl(http), isNot(http), reason: 'the site and the logins speak https');
     expect(isForumUrl(http), isTrue);

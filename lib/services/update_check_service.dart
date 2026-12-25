@@ -196,7 +196,8 @@ class UpdateCheckService {
   /// sites ([history]). The newest version wins; when sites have the same
   /// version, the alert points to the one that posted it first, the same
   /// fair race the Feed uses. Only clearly newer versions count (see
-  /// [isClearlyNewer]).
+  /// [isClearlyNewer]), and not releases you have under another name
+  /// ([youHave], see [releasesYouHave]).
   ///
   /// A game counts when it's matched by a saved thread link, or by a title
   /// search whose thread [confirmedTitleLink] accepts (its creator is the
@@ -208,12 +209,14 @@ class UpdateCheckService {
     required int? Function(GameGroup) confirmedTitleLink,
     required ReleaseHistory history,
     Map<String, String> threadVersions = const {},
+    List<String> Function(GameGroup)? youHave,
   }) {
     final confirmed = <String, AvailableUpdate>{};
     final possible = <String, AvailableUpdate>{};
     for (final g in groups) {
       final installed = g.latestVersion?.versionStr ?? '';
       if (installed.isEmpty) continue;
+      final have = youHave?.call(g) ?? const <String>[];
       final sure = <AvailableUpdate>[], unsure = <AvailableUpdate>[];
 
       void fromEntry(ReleaseEntry e, List<AvailableUpdate> into, bool ok) {
@@ -264,11 +267,11 @@ class UpdateCheckService {
         if (seen.add(e)) fromEntry(e, unsure, false);
       }
 
-      final best = _newest(sure, installed, history, g.effectiveTitle);
+      final best = _newest(sure, installed, have, history, g.effectiveTitle);
       if (best != null) {
         confirmed[g.baseKey] = best;
       } else {
-        final maybe = _newest(unsure, installed, history, g.effectiveTitle);
+        final maybe = _newest(unsure, installed, have, history, g.effectiveTitle);
         if (maybe != null) possible[g.baseKey] = maybe;
       }
     }
@@ -278,10 +281,11 @@ class UpdateCheckService {
   /// The newest of [candidates] that's clearly newer than [installed]; for
   /// the same version, the earliest post. A version only F95Zone's checker
   /// reported takes the history's sites and date for it when the Feed saw it.
-  static AvailableUpdate? _newest(List<AvailableUpdate> candidates, String installed, ReleaseHistory history, String title) {
+  static AvailableUpdate? _newest(
+      List<AvailableUpdate> candidates, String installed, List<String> have, ReleaseHistory history, String title) {
     AvailableUpdate? best;
     for (final c in candidates) {
-      if (!isClearlyNewer(c.version, installed)) continue;
+      if (!isClearlyNewer(c.version, installed) || have.any((h) => coversRelease(h, c.version))) continue;
       if (best == null || isClearlyNewer(c.version, best.version)) {
         best = c;
         continue;

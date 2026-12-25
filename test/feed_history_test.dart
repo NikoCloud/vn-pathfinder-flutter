@@ -241,7 +241,7 @@ void main() {
       final record = ReleaseRecord();
       record.settle(forum('v0.1'), now, thread: ThreadDates(ago(20), null));
       final saved = SavedFeed.read(jsonDecode(jsonEncode({
-        'format': 3,
+        'format': 4,
         'last_refreshed': ago(1).toIso8601String(),
         'items': [forum('v0.1', hours: 20).toJson()],
         'releases': record.toJson(),

@@ -13,7 +13,7 @@ String feedPlainText(String body) => body
     .replaceAll(RegExp(r'&#0?39;'), "'")
     .replaceAll('&amp;', '&')
     .replaceAll(RegExp(r'^\[cover\]\s*\S+\s*$', multiLine: true), '')
-    .replaceAll(RegExp(r'^(?:Updated|Kind|Posted):.*$', multiLine: true), '')
+    .replaceAll(RegExp(r'^(?:Updated|Kind|Posted|TagIds):.*$', multiLine: true), '')
     .replaceAll(RegExp(r'^[ \t]+|[ \t]+$', multiLine: true), '')
     .replaceAll(RegExp(r'^(?:new|updated?|post edited)\b.*\bago$', multiLine: true, caseSensitive: false), '')
     .replaceAll(RegExp(r'\n{3,}'), '\n\n')
@@ -123,6 +123,33 @@ class RawFeedItem {
       channelName: channelName,
     );
   }
+
+  /// This row with [tags] in place of any it had.
+  RawFeedItem withTags(Iterable<String> tags) {
+    final lines = rawBody.split('\n').where((l) => !l.startsWith('Tags: ')).toList();
+    return RawFeedItem(
+      id: id,
+      source: source,
+      sourceLabel: sourceLabel,
+      title: title,
+      rawBody: [if (tags.isNotEmpty) 'Tags: ${tags.join(', ')}', ...lines].join('\n'),
+      url: url,
+      publishedAt: publishedAt,
+      author: author,
+      channelName: channelName,
+    );
+  }
+
+  /// F95Zone's list gives tags as numbers. They're kept beside the names, so
+  /// a row can be named again once the site's own names are known.
+  late final List<int> tagIds = [
+    for (final n in (RegExp(r'^TagIds:\s*(.+)$', multiLine: true).firstMatch(rawBody)?.group(1) ?? '').split(','))
+      ?int.tryParse(n.trim()),
+  ];
+
+  /// This row with its numbered tags named from [names]. A number without a
+  /// name is left out rather than guessed.
+  RawFeedItem namedTags(Map<int, String> names) => tagIds.isEmpty ? this : withTags([for (final id in tagIds) ?names[id]]);
 
   /// [rawBody] as text.
   late final String plainBody = feedPlainText(rawBody);

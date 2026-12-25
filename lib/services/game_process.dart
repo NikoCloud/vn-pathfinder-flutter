@@ -66,6 +66,67 @@ const _processTerminate = 0x0001;
 const _queryLimited = 0x1000;
 const _invalidHandle = -1;
 
+/// [folder] the ways Windows may spell it in a running program's path,
+/// lowercase and ending in a separator. A program on a mapped network drive
+/// (`S:\Games`) runs under the share's own name (`\\server\share\Games`), so
+/// comparing with the drive letter alone never finds it.
+List<String> folderSpellings(String folder, {String? Function(String drive) shareOf = _shareOf}) {
+  String asPrefix(String f) {
+    final n = p.normalize(f).toLowerCase();
+    return n.endsWith(p.separator) ? n : '$n${p.separator}';
+  }
+
+  final drive = RegExp(r'^([A-Za-z]:)[\\/]').firstMatch(folder)?.group(1);
+  final share = drive == null ? null : shareOf(drive);
+  return [asPrefix(folder), if (share != null && share.isNotEmpty) asPrefix('$share\\${folder.substring(3)}')];
+}
+
+/// The network share a drive letter ("S:") stands for, or null for a drive
+/// that isn't one.
+String? _shareOf(String drive) {
+  if (!Platform.isWindows) return null;
+  final name = drive.toNativeUtf16();
+  final out = calloc<Uint16>(1024).cast<Utf16>();
+  final size = calloc<Uint32>()..value = 1024;
+  try {
+    return _wnetConnection(name, out, size) == 0 ? out.toDartString() : null;
+  } finally {
+    calloc.free(name);
+    calloc.free(out);
+    calloc.free(size);
+  }
+}
+
+final _wnetConnection = DynamicLibrary.open('mpr.dll').lookupFunction<
+    Uint32 Function(Pointer<Utf16>, Pointer<Utf16>, Pointer<Uint32>),
+    int Function(Pointer<Utf16>, Pointer<Utf16>, Pointer<Uint32>)>('WNetGetConnectionW');
+
+/// A game already running from one of [folders], though this run of the app
+/// didn't start it: its folder, its processes and when it started. Only one
+/// with a window counts. For a game left open when the app closed, or opened
+/// from Explorer.
+({String folder, Set<int> pids, DateTime started})? runningGameIn(Iterable<String> folders) {
+  if (!Platform.isWindows) return null;
+  final shares = <String, String?>{};
+  String? shareOf(String drive) => shares.putIfAbsent(drive, () => _shareOf(drive));
+  final spelled = [
+    for (final f in folders) (f, folderSpellings(f, shareOf: shareOf)),
+  ];
+  for (final pid in _allProcesses().keys) {
+    if (pid == 0 || pid == 4 || pid == pidSelf) continue;
+    final info = _processInfo(pid);
+    if (info == null || info.$2.isEmpty) continue;
+    final path = p.normalize(info.$2).toLowerCase();
+    for (final (folder, prefixes) in spelled) {
+      if (!prefixes.any(path.startsWith)) continue;
+      final pids = gameProcesses({pid});
+      if (windowsOf(pids).window) return (folder: folder, pids: pids, started: info.$1);
+      break;
+    }
+  }
+  return null;
+}
+
 /// Every process Windows has: pid → (parent pid, exe name).
 Map<int, (int, String)> _allProcesses() {
   final out = <int, (int, String)>{};
@@ -183,7 +244,7 @@ Set<int> gameProcesses(Set<int> known,
 
   grow();
   if (folder != null && after != null) {
-    final root = p.normalize(folder).toLowerCase();
+    final roots = folderSpellings(folder);
     var added = false;
     for (final pid in all.keys) {
       if (tree.contains(pid) || pid == 0 || pid == 4 || pid == pidSelf || _before.contains(pid)) continue;
@@ -193,7 +254,7 @@ Set<int> gameProcesses(Set<int> known,
         continue;
       }
       final path = infoOf(pid)?.$2 ?? '';
-      if (path.isNotEmpty && p.isWithin(root, p.normalize(path).toLowerCase())) {
+      if (path.isNotEmpty && roots.any(p.normalize(path).toLowerCase().startsWith)) {
         tree.add(pid);
         added = true;
       }
