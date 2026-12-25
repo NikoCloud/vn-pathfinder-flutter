@@ -17,6 +17,7 @@ Downloads are on the [Releases](https://github.com/NikoCloud/vn-pathfinder-flutt
 
 ### Fixed
 
+- **Finding a tag in the Library's filters.** The tag boxes only opened one long list to scroll. Now you type to narrow it, with the number of games beside each tag; Enter or a click adds one, and the box stays ready for the next. Spellings of the same tag ("Slow Burn", "slow-burn") are one entry and match every game that has any of them.
 - **Downloading from a site that's behind.** If the site you picked still had an older version, the download was saved under the newest one. It now gets that site's version.
 
 - **F95Zone's tags in the Feed had the wrong names.** F95Zone's list gives tags as numbers, and the app's own table of what they mean was wrong for some and missing many. The app now reads the names from F95Zone itself. The first refresh after updating reads the last ten days of F95Zone's list again to put them right.

@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../theme.dart';
 import '../../models/game_status.dart';
 import '../../providers/filter_provider.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/update_provider.dart';
-import '../common/kit.dart' show TapTarget;
+import '../common/kit.dart' show TapTarget, VpField;
 
 class FilterPanel extends ConsumerWidget {
   const FilterPanel({super.key});
@@ -51,8 +52,8 @@ class _TagIncludeSection extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _TagDropdown(
-            placeholder: 'Select a tag to filter…',
+          _TagPicker(
+            hint: 'Find a tag',
             options: allTags,
             selected: filter.includeTags,
             onSelect: notifier.addIncludeTag,
@@ -89,8 +90,8 @@ class _TagExcludeSection extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _TagDropdown(
-            placeholder: 'Select to exclude…',
+          _TagPicker(
+            hint: 'Find a tag to exclude',
             options: allTags,
             selected: filter.excludeTags,
             onSelect: notifier.addExcludeTag,
@@ -315,15 +316,17 @@ class _PillToggleButton extends StatelessWidget {
 }
 
 
-class _TagDropdown extends StatefulWidget {
-  final String placeholder;
-  final List<String> options;
+/// Type to find a tag, then click it or press Enter. The list shows while the
+/// box is in use and stays up after a pick, so several can be added in a row.
+class _TagPicker extends StatefulWidget {
+  final String hint;
+  final List<LibraryTag> options;
   final List<String> selected;
   final ValueChanged<String> onSelect;
   final bool maxReached;
 
-  const _TagDropdown({
-    required this.placeholder,
+  const _TagPicker({
+    required this.hint,
     required this.options,
     required this.selected,
     required this.onSelect,
@@ -331,176 +334,148 @@ class _TagDropdown extends StatefulWidget {
   });
 
   @override
-  State<_TagDropdown> createState() => _TagDropdownState();
+  State<_TagPicker> createState() => _TagPickerState();
 }
 
-class _TagDropdownState extends State<_TagDropdown> {
-  final _layerLink = LayerLink();
-  OverlayEntry? _overlay;
-  bool _open = false;
+class _TagPickerState extends State<_TagPicker> {
+  static const _rowHeight = 28.0, _maxRows = 8;
 
-  void _toggle() {
-    if (_open) {
-      _close();
-    } else {
-      _openDropdown();
-    }
+  final _text = TextEditingController();
+  final _focus = FocusNode();
+  final _scroll = ScrollController();
+
+  /// The row Enter picks.
+  int _at = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_onFocus);
   }
 
-  void _openDropdown() {
-    final renderBox = context.findRenderObject() as RenderBox;
-    final size = renderBox.size;
-
-    _overlay = OverlayEntry(
-      builder: (_) => GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onTap: _close,
-        child: Stack(
-          children: [
-            Positioned.fill(child: Container(color: Colors.transparent)),
-            CompositedTransformFollower(
-              link: _layerLink,
-              offset: Offset(0, size.height + 2),
-              child: Material(
-                color: Colors.transparent,
-                child: _DropdownMenu(
-                  options: widget.options,
-                  selected: widget.selected,
-                  onSelect: (tag) {
-                    widget.onSelect(tag);
-                    _close();
-                  },
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    Overlay.of(context).insert(_overlay!);
-    setState(() => _open = true);
-  }
-
-  void _close() {
-    _overlay?.remove();
-    _overlay = null;
-    if (mounted) setState(() => _open = false);
-  }
+  void _onFocus() => setState(() => _at = 0);
 
   @override
   void dispose() {
-    // Remove overlay without calling setState — widget is already being unmounted
-    _overlay?.remove();
-    _overlay = null;
+    _text.dispose();
+    _focus.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return CompositedTransformTarget(
-      link: _layerLink,
-      child: TapTarget(
-        onTap: widget.maxReached ? null : _toggle,
-        child: Container(
-          height: 26,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: AppColors.bgInput,
-            border: Border.all(
-              color: _open ? AppColors.accent : AppColors.border,
-            ),
-            borderRadius: AppRadius.borderSm,
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  widget.maxReached ? 'Max 10 selected' : widget.placeholder,
-                  style: AppText.ui(
-                      fontSize: 11, color: AppColors.textMuted),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              Icon(Icons.expand_more, size: 14, color: AppColors.textMuted),
-            ],
-          ),
-        ),
-      ),
-    );
+  List<LibraryTag> get _found => findLibraryTags(widget.options, _text.text, widget.selected);
+
+  void _pick(LibraryTag tag) {
+    widget.onSelect(tag.label);
+    _text.clear();
+    setState(() => _at = 0);
+    _focus.requestFocus();
   }
-}
 
-class _DropdownMenu extends StatelessWidget {
-  final List<String> options;
-  final List<String> selected;
-  final ValueChanged<String> onSelect;
+  void _move(int step) {
+    final count = _found.length;
+    if (count == 0) return;
+    setState(() => _at = (_at + step).clamp(0, count - 1));
+    if (!_scroll.hasClients) return;
+    // Only as far as it takes to keep the row in sight.
+    final top = _at * _rowHeight, bottom = top + _rowHeight, view = _scroll.position.viewportDimension;
+    if (top < _scroll.offset) _scroll.jumpTo(top);
+    if (bottom > _scroll.offset + view) _scroll.jumpTo(bottom - view);
+  }
 
-  const _DropdownMenu({
-    required this.options,
-    required this.selected,
-    required this.onSelect,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    if (options.isEmpty) {
-      return Container(
-        width: double.infinity,
-        constraints: const BoxConstraints(maxWidth: 258),
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: AppColors.bgCard,
-          border: Border.all(color: AppColors.borderLight),
-          borderRadius: AppRadius.borderSm,
-          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.4), blurRadius: 8)],
-        ),
-        child: Text('No tags yet',
-            style: AppText.ui(fontSize: 11, color: AppColors.textMuted)),
-      );
+  KeyEventResult _onKey(FocusNode _, KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+      _move(1);
+    } else if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
+      _move(-1);
+    } else if (event.logicalKey == LogicalKeyboardKey.escape) {
+      _text.clear();
+      _focus.unfocus();
+    } else {
+      return KeyEventResult.ignored;
     }
+    return KeyEventResult.handled;
+  }
 
-    return Container(
-      width: double.infinity,
-      constraints: const BoxConstraints(maxWidth: 258, maxHeight: 160),
-      decoration: BoxDecoration(
-        color: AppColors.bgCard,
-        border: Border.all(color: AppColors.borderLight),
-        borderRadius: AppRadius.borderSm,
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.4), blurRadius: 8)],
-      ),
-      child: ListView(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        shrinkWrap: true,
-        children: options.map((tag) {
-          final isSel = selected.contains(tag);
-          return _DropdownOption(
-            tag: tag,
-            selected: isSel,
-            onTap: () => onSelect(tag),
-          );
-        }).toList(),
+  @override
+  Widget build(BuildContext context) {
+    if (widget.maxReached) {
+      return Text('Ten tags picked. Remove one to add another.', style: AppText.meta(color: AppColors.textMuted));
+    }
+    final found = _found;
+    final at = found.isEmpty ? 0 : _at.clamp(0, found.length - 1);
+    // Clicks on the list count as inside the box, so it keeps its focus.
+    return TextFieldTapRegion(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            onKeyEvent: _onKey,
+            child: VpField(
+              hint: widget.hint,
+              icon: Icons.search,
+              controller: _text,
+              focusNode: _focus,
+              onChanged: (_) {
+                if (_scroll.hasClients) _scroll.jumpTo(0);
+                setState(() => _at = 0);
+              },
+              onSubmitted: (_) {
+                // Read again: a key pressed just before may not be drawn yet.
+                final now = _found;
+                if (now.isNotEmpty && _text.text.trim().isNotEmpty) _pick(now[_at.clamp(0, now.length - 1)]);
+              },
+            ),
+          ),
+          if (_focus.hasFocus)
+            Container(
+              margin: const EdgeInsets.only(top: 4),
+              constraints: const BoxConstraints(maxHeight: _rowHeight * _maxRows + 2),
+              decoration: BoxDecoration(
+                color: AppColors.bgCard,
+                border: Border.all(color: AppColors.borderLight),
+                borderRadius: AppRadius.borderSm,
+              ),
+              child: found.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Text(
+                        _text.text.trim().isEmpty ? 'No tags yet' : 'No tag has "${_text.text.trim()}" in it',
+                        style: AppText.meta(color: AppColors.textMuted),
+                      ),
+                    )
+                  : ListView.builder(
+                      controller: _scroll,
+                      shrinkWrap: true,
+                      padding: EdgeInsets.zero,
+                      itemExtent: _rowHeight,
+                      itemCount: found.length,
+                      itemBuilder: (_, i) => _TagOption(tag: found[i], current: i == at, onTap: () => _pick(found[i])),
+                    ),
+            ),
+        ],
       ),
     );
   }
 }
 
-class _DropdownOption extends StatefulWidget {
-  final String tag;
-  final bool selected;
+class _TagOption extends StatefulWidget {
+  final LibraryTag tag;
+
+  /// The row Enter picks.
+  final bool current;
   final VoidCallback onTap;
 
-  const _DropdownOption({
-    required this.tag,
-    required this.selected,
-    required this.onTap,
-  });
+  const _TagOption({required this.tag, required this.current, required this.onTap});
 
   @override
-  State<_DropdownOption> createState() => _DropdownOptionState();
+  State<_TagOption> createState() => _TagOptionState();
 }
 
-class _DropdownOptionState extends State<_DropdownOption> {
+class _TagOptionState extends State<_TagOption> {
   bool _hovered = false;
 
   @override
@@ -512,15 +487,20 @@ class _DropdownOptionState extends State<_DropdownOption> {
       child: TapTarget(
         onTap: widget.onTap,
         child: Container(
-          color: _hovered ? AppColors.bgHover : Colors.transparent,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          child: Text(
-            widget.tag,
-            style: AppText.ui(
-              fontSize: 11,
-              color:
-                  widget.selected ? AppColors.accent : AppColors.textSecondary,
-            ),
+          color: _hovered || widget.current ? AppColors.bgHover : Colors.transparent,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  widget.tag.label,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.ui(fontSize: 12, color: AppColors.textPrimary),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text('${widget.tag.count}', style: AppText.ui(fontSize: 11, color: AppColors.textMuted)),
+            ],
           ),
         ),
       ),

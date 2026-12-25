@@ -6,6 +6,7 @@ import '../models/game_status.dart';
 import '../models/user_data.dart';
 import 'library_provider.dart';
 import 'update_provider.dart';
+import '../services/fetch_merge.dart' show tagKey;
 import '../services/update_check_service.dart';
 
 enum SortMode { alpha, developer, rating, recentlyPlayed, playTime, dateAdded }
@@ -137,8 +138,10 @@ class FilterNotifier extends StateNotifier<FilterState> {
   void setSort(SortMode s) => state = state.copyWith(sort: s);
   void setTagMatchMode(TagMatchMode m) => state = state.copyWith(tagMatchMode: m);
 
+  static bool _has(List<String> tags, String tag) => tags.any((t) => tagKey(t) == tagKey(tag));
+
   void addIncludeTag(String tag) {
-    if (state.includeTags.contains(tag) || state.includeTags.length >= 10) return;
+    if (_has(state.includeTags, tag) || state.includeTags.length >= 10) return;
     state = state.copyWith(includeTags: [...state.includeTags, tag]);
   }
 
@@ -147,7 +150,7 @@ class FilterNotifier extends StateNotifier<FilterState> {
           includeTags: state.includeTags.where((t) => t != tag).toList());
 
   void addExcludeTag(String tag) {
-    if (state.excludeTags.contains(tag) || state.excludeTags.length >= 10) return;
+    if (_has(state.excludeTags, tag) || state.excludeTags.length >= 10) return;
     state = state.copyWith(excludeTags: [...state.excludeTags, tag]);
   }
 
@@ -235,11 +238,11 @@ final filteredGroupsProvider = Provider<List<GameGroup>>((ref) {
   // Tag include filter
   if (filter.includeTags.isNotEmpty) {
     result = result.where((g) {
-      final gameTags = groupTags(g, ud);
+      final gameTags = {for (final t in groupTags(g, ud)) tagKey(t)};
       if (filter.tagMatchMode == TagMatchMode.any) {
-        return filter.includeTags.any((t) => gameTags.contains(t));
+        return filter.includeTags.any((t) => gameTags.contains(tagKey(t)));
       } else {
-        return filter.includeTags.every((t) => gameTags.contains(t));
+        return filter.includeTags.every((t) => gameTags.contains(tagKey(t)));
       }
     }).toList();
   }
@@ -247,8 +250,8 @@ final filteredGroupsProvider = Provider<List<GameGroup>>((ref) {
   // Tag exclude filter
   if (filter.excludeTags.isNotEmpty) {
     result = result.where((g) {
-      final gameTags = groupTags(g, ud);
-      return !filter.excludeTags.any((t) => gameTags.contains(t));
+      final gameTags = {for (final t in groupTags(g, ud)) tagKey(t)};
+      return !filter.excludeTags.any((t) => gameTags.contains(tagKey(t)));
     }).toList();
   }
 
@@ -397,24 +400,53 @@ DateTime _folderMtime(GameGroup g) {
   }
 }
 
-/// All tags in use across the library (for the filter dropdowns).
-/// Merges user-assigned tags (UserData.tags) with tags_fetched from
-/// each installed game version's .vnpf/metadata.json.
-final allTagsProvider = Provider<List<String>>((ref) {
-  final ud = ref.watch(userDataProvider);
-  final groups = ref.watch(libraryProvider.select((s) => s.groups));
-  final all = <String>{};
-  // 1.0 user-assigned tags stored in UserData
-  for (final tags in ud.tags.values) {
-    all.addAll(tags);
-  }
-  // Tags from metadata.json (tags_fetched 2.0 + tags 1.0 legacy) via metaTags getter
-  for (final g in groups) {
-    for (final v in g.versions) {
-      all.addAll(v.metaTags);
+/// One tag in the Library's filter: [label] is its most common spelling, and
+/// [count] how many games have it in any spelling.
+typedef LibraryTag = ({String key, String label, int count});
+
+/// Every tag on [games], one per spelling-independent key ("Slow Burn" and
+/// "slow-burn" are the same tag, see [tagKey]), A to Z.
+List<LibraryTag> libraryTagList(Iterable<GameGroup> games, UserData ud) {
+  final counts = <String, int>{};
+  final spellings = <String, Map<String, int>>{};
+  for (final g in games) {
+    final seen = <String>{};
+    for (final raw in groupTags(g, ud)) {
+      final tag = raw.trim(), key = tagKey(tag);
+      if (key.isEmpty) continue;
+      final spelled = spellings.putIfAbsent(key, () => {});
+      spelled[tag] = (spelled[tag] ?? 0) + 1;
+      if (seen.add(key)) counts[key] = (counts[key] ?? 0) + 1;
     }
   }
-  return all.toList()..sort();
+  String label(String key) => (spellings[key]!.entries.toList()
+        ..sort((a, b) => b.value != a.value ? b.value.compareTo(a.value) : a.key.compareTo(b.key)))
+      .first
+      .key;
+  return [for (final e in counts.entries) (key: e.key, label: label(e.key), count: e.value)]
+    ..sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
+}
+
+/// [tags] with [query] in them, in any spelling, the ones starting with it
+/// first. Tags already [picked] are left out.
+List<LibraryTag> findLibraryTags(List<LibraryTag> tags, String query, Iterable<String> picked) {
+  final taken = {for (final t in picked) tagKey(t)}, q = tagKey(query);
+  final found = [for (final t in tags) if (!taken.contains(t.key) && t.key.contains(q)) t];
+  if (q.isEmpty) return found;
+  return [
+    for (final t in found) if (t.key.startsWith(q)) t,
+    for (final t in found) if (!t.key.startsWith(q)) t,
+  ];
+}
+
+/// Every tag in the library, for the filter's tag boxes. Hidden games count
+/// only while they're shown.
+final allTagsProvider = Provider<List<LibraryTag>>((ref) {
+  final ud = ref.watch(userDataProvider);
+  final groups = ref.watch(libraryProvider.select((s) => s.groups));
+  final showHidden = ref.watch(filterProvider.select((f) => f.showHidden));
+  return libraryTagList(
+      groups.where((g) => g.versions.isNotEmpty && (showHidden || !ud.hidden.contains(g.baseKey))), ud);
 });
 
 /// Which Engine filter a version falls under: the engine recognised from its
