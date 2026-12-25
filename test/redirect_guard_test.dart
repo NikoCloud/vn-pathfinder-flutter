@@ -66,4 +66,14 @@ void main() {
     expect(isMegaSite(siteOf('https://mega.nz/file/abc#key')), isTrue);
     expect(isMegaSite(siteOf('https://filebarn.example')), isFalse);
   });
+
+  test("Azkosel's Corner's http thread links count as forum links", () {
+    const http = 'http://azkoselscorner.com/index.php?threads/blackthorn-university-v0-3-doctor-pervic.7171/';
+    expect(forumUrl(http), startsWith('https://azkoselscorner.com/'));
+    expect(forumUrl(http), isNot(http), reason: 'the site and the logins speak https');
+    expect(isForumUrl(http), isTrue);
+    // F95Zone and LewdCorner links are already https and pass through alone.
+    expect(forumUrl('https://lewdcorner.com/threads/x.24768/'), 'https://lewdcorner.com/threads/x.24768/');
+    expect(forumUrl('http://filebarn.example/f/abc'), 'http://filebarn.example/f/abc', reason: 'not a forum');
+  });
 }

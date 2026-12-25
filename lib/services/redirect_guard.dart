@@ -78,10 +78,19 @@ const forumSites = ['f95zone.to', 'lewdcorner.com', 'azkoselscorner.com'];
 
 bool isForumSite(String site) => forumSites.contains(site);
 
+/// A forum link read as the site serves it: Azkosel's Corner's RSS posts its
+/// thread links over http, while the site, the saved logins and the browser
+/// all speak https. Anything else passes through unchanged.
+String forumUrl(String url) {
+  final uri = Uri.tryParse(url);
+  if (uri == null || uri.scheme != 'http' || !isForumSite(siteOf(url))) return url;
+  return uri.replace(scheme: 'https').toString();
+}
+
 /// A forum page the app may open in its signed-in browser: https, on one of
 /// the forums. Links saved in a game's data are checked with this first, since
 /// that data can come from anywhere.
-bool isForumUrl(String url) => Uri.tryParse(url)?.scheme == 'https' && isForumSite(siteOf(url));
+bool isForumUrl(String url) => Uri.tryParse(forumUrl(url))?.scheme == 'https' && isForumSite(siteOf(url));
 
 /// Mega's site saves files from inside the page, so the browser never reports
 /// them as downloads; the download folder is watched instead.

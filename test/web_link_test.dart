@@ -12,9 +12,11 @@ void main() {
     }
   });
 
-  test('thread links must be https on a forum', () {
+  test('thread links are forum links on a forum, http read as https', () {
     expect(isForumUrl('https://f95zone.to/threads/game.1/'), isTrue);
-    expect(isForumUrl('http://f95zone.to/threads/game.1/'), isFalse);
+    // Azkosel's Corner's RSS posts http thread links; they count, upgraded.
+    expect(isForumUrl('http://f95zone.to/threads/game.1/'), isTrue);
+    expect(forumUrl('http://f95zone.to/threads/game.1/'), 'https://f95zone.to/threads/game.1/');
     expect(isForumUrl('https://f95zone.to.filebarn.example/threads/1'), isFalse);
     expect(isForumUrl('file:///f95zone.to'), isFalse);
   });

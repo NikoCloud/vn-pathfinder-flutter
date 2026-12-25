@@ -23,7 +23,7 @@ import '../../services/thread_parser.dart';
 import '../../services/link_details.dart';
 import '../../providers/feed_provider.dart' show siteSearchProvider;
 import '../../providers/shell_provider.dart';
-import '../../services/redirect_guard.dart' show isForumUrl, siteOf;
+import '../../services/redirect_guard.dart' show forumUrl, isForumUrl, siteOf;
 import '../../theme.dart';
 import '../../utils/formatters.dart';
 import '../common/art.dart';
@@ -109,7 +109,9 @@ typedef ThreadSource = ({String source, String url});
 List<ThreadSource> threadSources(RawFeedItem? item, GameGroup? group, WidgetRef ref) {
   final out = <ThreadSource>[];
   void add(String source, String url) {
-    // Only forum threads: these open in the signed-in browser.
+    // Only forum threads: these open in the signed-in browser. Azkosel's
+    // Corner's RSS links arrive over http; the sheet stores and opens https.
+    url = forumUrl(url);
     if (url.isNotEmpty && isForumUrl(url) && !out.any((s) => s.source == source)) out.add((source: source, url: url));
   }
 
