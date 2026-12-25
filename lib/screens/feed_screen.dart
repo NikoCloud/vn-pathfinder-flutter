@@ -9,6 +9,7 @@ import '../providers/library_provider.dart';
 import '../providers/notification_provider.dart';
 import '../providers/settings_provider.dart';
 import '../services/fetch_merge.dart' show tagKey;
+import '../services/release_history.dart';
 import '../providers/shell_provider.dart';
 import '../theme.dart';
 import '../utils/formatters.dart';
@@ -30,6 +31,28 @@ class FeedScreen extends ConsumerStatefulWidget {
 
 class _FeedScreenState extends ConsumerState<FeedScreen> {
   bool _panelOpen = false;
+  final _scroll = ScrollController();
+  final _earlierHead = GlobalKey();
+
+  /// Months opened or closed by hand. The newest starts open.
+  final _months = <String, bool>{};
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _showEarlier() {
+    void go() {
+      final head = _earlierHead.currentContext;
+      if (head != null) Scrollable.ensureVisible(head);
+    }
+
+    go();
+    // The list view above only estimates its length until it's been laid out.
+    WidgetsBinding.instance.addPostFrameCallback((_) => go());
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -44,10 +67,14 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final size = MediaQuery.sizeOf(context);
     final pad = _panelOpen && size.width > 900 ? 348.0 : AppLayout.gutter;
     final days = groupByDay(rows);
+    // Filters don't reach the older releases, so they only follow the whole Feed.
+    final plain = filter.shelf == FeedShelf.all && filter.query.trim().isEmpty && filter.active == 0;
+    final earlier = plain ? groupByMonth(ref.watch(earlierReleasesProvider)) : const <(String, List<ReleaseEntry>)>[];
 
     return Stack(
       children: [
         CustomScrollView(
+          controller: _scroll,
           slivers: [
             if (spotlight.isNotEmpty)
               SliverToBoxAdapter(
@@ -62,6 +89,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   rightPad: pad,
                   panelOpen: _panelOpen,
                   onPanel: () => setState(() => _panelOpen = !_panelOpen),
+                  earlier: earlier.fold(0, (n, m) => n + m.$2.length),
+                  onEarlier: _showEarlier,
                 ),
               ),
             ),
@@ -81,7 +110,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   sliver: SliverToBoxAdapter(child: _DayHead(label: day.$1, count: day.$2.length, first: index == 0)),
                 ),
                 SliverPadding(
-                  padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, index == days.length - 1 ? 110 : 0),
+                  padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, index == days.length - 1 && earlier.isEmpty ? 110 : 0),
                   sliver: filter.list
                       ? SliverList.builder(
                           itemCount: day.$2.length,
@@ -102,6 +131,37 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                         }),
                 ),
               ],
+            if (earlier.isNotEmpty) ...[
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(AppLayout.gutter, 24, pad, 0),
+                sliver: SliverToBoxAdapter(
+                  child: _EarlierHead(key: _earlierHead, onTop: () => _scroll.jumpTo(0)),
+                ),
+              ),
+              for (final (index, month) in earlier.indexed) ...[
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, 0),
+                  sliver: SliverToBoxAdapter(
+                    child: _MonthHead(
+                      label: month.$1,
+                      count: month.$2.length,
+                      open: _months[month.$1] ?? index == 0,
+                      onTap: () => setState(() => _months[month.$1] = !(_months[month.$1] ?? index == 0)),
+                    ),
+                  ),
+                ),
+                if (_months[month.$1] ?? index == 0)
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, 8),
+                    sliver: SliverFixedExtentList.builder(
+                      itemExtent: _EarlierRow.height,
+                      itemCount: month.$2.length,
+                      itemBuilder: (context, i) => _EarlierRow(entry: month.$2[i]),
+                    ),
+                  ),
+              ],
+              const SliverToBoxAdapter(child: SizedBox(height: 110)),
+            ],
             // Below the Feed's own results: ask the sites themselves (#58).
             if (filter.query.trim().isNotEmpty)
               SliverPadding(
@@ -325,12 +385,18 @@ class _Shelves extends ConsumerWidget {
   final bool panelOpen;
   final VoidCallback onPanel;
 
+  /// How many older releases are listed below the Feed's ten days.
+  final int earlier;
+  final VoidCallback onEarlier;
+
   const _Shelves({
     required this.all,
     required this.filter,
     required this.rightPad,
     required this.panelOpen,
     required this.onPanel,
+    required this.earlier,
+    required this.onEarlier,
   });
 
   @override
@@ -368,6 +434,8 @@ class _Shelves extends ConsumerWidget {
                     ),
                     const SizedBox(width: 2),
                   ],
+                  // Not a shelf: jumps down to the older releases.
+                  if (earlier > 0) VpShelf(label: 'Earlier', count: earlier, selected: false, onTap: onEarlier),
                 ],
               ),
             ),
@@ -625,6 +693,154 @@ class FeedCard extends ConsumerWidget {
           },
         ),
       ],
+    );
+  }
+}
+
+/// [entry] as a Feed item, so its game page and Get work from its thread.
+RawFeedItem earlierItem(ReleaseEntry entry) {
+  final first = entry.earliest;
+  final site = first?.key ?? '', url = first?.value.url ?? '';
+  return RawFeedItem(
+    id: '$site::$url',
+    source: site,
+    sourceLabel: siteName(site),
+    title: entry.title,
+    rawBody: [
+      if (entry.version.isNotEmpty) 'Version: ${entry.version}',
+      if (entry.kind == FeedKind.complete) 'Kind: complete',
+    ].join('\n'),
+    url: url,
+    publishedAt: entry.releasedAt,
+    author: entry.developer,
+  );
+}
+
+const _monthNames = [
+  'January', 'February', 'March', 'April', 'May', 'June', //
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+/// Older releases under the month they came out, in the order given.
+List<(String, List<ReleaseEntry>)> groupByMonth(List<ReleaseEntry> releases) {
+  final months = <String, List<ReleaseEntry>>{};
+  for (final r in releases) {
+    final at = r.releasedAt.toLocal();
+    months.putIfAbsent('${_monthNames[at.month - 1]} ${at.year}', () => []).add(r);
+  }
+  return [for (final m in months.entries) (m.key, m.value)];
+}
+
+class _EarlierHead extends StatelessWidget {
+  final VoidCallback onTop;
+  const _EarlierHead({super.key, required this.onTop});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 16, bottom: 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Earlier releases', style: AppText.display(fontSize: 23, height: 1.1, color: AppColors.textPrimary)),
+                  const SizedBox(height: 4),
+                  Text('Older than ten days, without their art.', style: AppText.meta(color: AppColors.textMuted)),
+                ],
+              ),
+            ),
+            VpButton(label: 'Back to top', icon: Icons.arrow_upward, tone: VpTone.quiet, small: true, onTap: onTop),
+          ],
+        ),
+      );
+}
+
+class _MonthHead extends StatelessWidget {
+  final String label;
+  final int count;
+  final bool open;
+  final VoidCallback onTap;
+  const _MonthHead({required this.label, required this.count, required this.open, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Pressable(
+        onTap: onTap,
+        label: '$label, $count release${count == 1 ? '' : 's'}, ${open ? 'open' : 'closed'}',
+        radius: const BorderRadius.all(Radius.circular(8)),
+        builder: (context, states) => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+          decoration: BoxDecoration(
+            color: states.contains(WidgetState.hovered) ? AppColors.bgHover : Colors.transparent,
+            borderRadius: const BorderRadius.all(Radius.circular(8)),
+          ),
+          child: Row(
+            children: [
+              Icon(open ? Icons.expand_more : Icons.chevron_right, size: 18, color: AppColors.textMuted),
+              const SizedBox(width: 6),
+              Text(label, style: AppText.display(fontSize: 17, height: 1.2, color: AppColors.textPrimary)),
+              const SizedBox(width: 10),
+              Text('$count', style: AppText.body(color: AppColors.textMuted)),
+            ],
+          ),
+        ),
+      );
+}
+
+/// An older release: one line, no art. Opens its game page.
+class _EarlierRow extends ConsumerWidget {
+  static const height = 34.0;
+
+  final ReleaseEntry entry;
+  const _EarlierRow({required this.entry});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final item = earlierItem(entry);
+    final game = ref.watch(feedMatcherProvider).match(item).$1;
+    final at = entry.releasedAt.toLocal();
+    Widget cell(String text, TextStyle style) => Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
+    return Pressable(
+      onTap: () => openGame(ref, baseKey: game?.baseKey, item: item),
+      label: entry.title,
+      radius: const BorderRadius.all(Radius.circular(6)),
+      builder: (context, states) => Container(
+        height: height,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: BoxDecoration(
+          color: states.contains(WidgetState.hovered) ? AppColors.bgHover : Colors.transparent,
+          borderRadius: const BorderRadius.all(Radius.circular(6)),
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 56,
+              child: cell('${_monthNames[at.month - 1].substring(0, 3)} ${at.day}', AppText.meta(color: AppColors.textMuted)),
+            ),
+            Expanded(
+              flex: 3,
+              child: Row(
+                children: [
+                  Flexible(child: cell(game?.effectiveTitle ?? entry.title, AppText.body(fontWeight: FontWeight.w500))),
+                  if (game != null) ...[
+                    const SizedBox(width: 8),
+                    Text('in library', style: AppText.meta(color: AppColors.textMuted)),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 14),
+            SizedBox(width: 110, child: cell(entry.version.isEmpty ? '' : fmtVersion(entry.version), AppText.data())),
+            const SizedBox(width: 14),
+            Expanded(flex: 2, child: cell(item.developer, AppText.body(color: AppColors.textSecondary))),
+            const SizedBox(width: 14),
+            SizedBox(
+              width: 200,
+              child: cell(entry.sites.keys.map(siteName).join(', '), AppText.meta(color: AppColors.textSecondary)),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

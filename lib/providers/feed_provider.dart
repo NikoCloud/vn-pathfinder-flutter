@@ -311,7 +311,11 @@ class FeedNotifier extends StateNotifier<FeedState> {
       );
       // The saved list goes into the permanent history too, so it starts
       // with what the Feed already knows.
-      if (mounted) _ref.read(releaseHistoryProvider).record(cache.items);
+      if (mounted) {
+        _ref.read(releaseHistoryProvider)
+          ..record(cache.items)
+          ..check(cache.items);
+      }
     }
 
     // 2. Check once a minute whether a refresh is due, against the clock:
@@ -544,6 +548,7 @@ class FeedNotifier extends StateNotifier<FeedState> {
 
   Future<void> _save() async {
     if (_real != null) return;
+    if (mounted) _ref.read(releaseHistoryProvider).check(state.items);
     // Banners and tags of threads no longer on the Feed are let go.
     final onFeed = {for (final i in state.items) threadKey(i)};
     _banners.removeWhere((key, _) => !onFeed.contains(key));

@@ -2,10 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/feed_item.dart';
 import '../models/game_group.dart';
 import '../models/game_status.dart';
+import '../services/feed_history.dart' show feedWindow;
 import '../services/feed_service.dart';
+import '../services/release_history.dart';
 import '../services/update_check_service.dart';
 import 'feed_provider.dart';
 import 'library_provider.dart';
+import 'release_history_provider.dart';
 import 'settings_provider.dart';
 import 'update_provider.dart';
 import '../services/fetch_merge.dart' show mergeTags, tagKey;
@@ -267,6 +270,22 @@ final listedFeedItemsProvider = Provider<List<RawFeedItem>>((ref) {
   final items = ref.watch(feedProvider.select((f) => f.items));
   return withoutWithheld(items, withSharedTags(items, items));
 });
+
+/// Releases older than the Feed's ten days, newest first, from the release
+/// history. Not affected by the Feed's search and filters.
+final earlierReleasesProvider = Provider<List<ReleaseEntry>>((ref) {
+  final items = ref.watch(feedProvider.select((f) => f.items));
+  final muted = ref.watch(userDataProvider.select((u) => u.muted));
+  return ref.watch(releaseHistoryProvider).history.earlier(
+        DateTime.now().subtract(feedWindow),
+        onFeed: {for (final i in items) FeedService.releaseKey(i)},
+        muted: muted,
+      );
+});
+
+/// Finds the library's games for releases on the Feed.
+final feedMatcherProvider = Provider<FeedMatcher>(
+    (ref) => FeedMatcher(ref.watch(libraryGroupsProvider), ref.watch(updateCheckProvider.select((c) => c.titleLinks))));
 
 /// The Feed items for a title, newest first, across every site.
 final feedForGameProvider = Provider.family<List<RawFeedItem>, String>((ref, titleKey) {

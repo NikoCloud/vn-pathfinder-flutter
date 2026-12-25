@@ -28,6 +28,11 @@ class ReleaseEntry {
   /// The site's rating out of 5 when this release was seen; 0 when none.
   final double rating;
 
+  /// Whether the game is one the app leaves out (see `isWithheld`), worked out
+  /// from its tags while it was on the Feed; the tags aren't kept. Null when
+  /// they were never known.
+  final bool? withheld;
+
   const ReleaseEntry({
     required this.title,
     required this.version,
@@ -36,6 +41,7 @@ class ReleaseEntry {
     required this.firstSeen,
     required this.sites,
     this.rating = 0,
+    this.withheld,
   });
 
   /// The site that posted it first, a fair race between the sites: the one
@@ -60,6 +66,7 @@ class ReleaseEntry {
         'kind': kind.name,
         'first_seen': firstSeen.toIso8601String(),
         if (rating > 0) 'rating': rating,
+        if (withheld != null) 'withheld': withheld,
         'sites': {for (final e in sites.entries) e.key: e.value.toJson()},
       };
 
@@ -70,6 +77,7 @@ class ReleaseEntry {
         kind: FeedKind.values.where((k) => k.name == json['kind']).firstOrNull ?? FeedKind.update,
         firstSeen: DateTime.tryParse('${json['first_seen']}') ?? DateTime(0),
         rating: (json['rating'] as num?)?.toDouble() ?? 0,
+        withheld: json['withheld'] == null ? null : json['withheld'] != false,
         sites: {
           for (final e in (json['sites'] as Map? ?? {}).entries)
             if (e.value is Map) '${e.key}': ReleaseSite.fromJson(e.value as Map),
@@ -132,6 +140,7 @@ class ReleaseHistory {
             firstSeen: old.firstSeen,
             sites: old.sites,
             rating: item.rating,
+            withheld: old.withheld,
           );
           changed = true;
         }
@@ -144,6 +153,7 @@ class ReleaseHistory {
         kind: old?.kind ?? item.kind,
         firstSeen: old?.firstSeen ?? at,
         rating: item.rating > 0 ? item.rating : (old?.rating ?? 0),
+        withheld: old?.withheld,
         sites: {...?old?.sites, item.source: ReleaseSite(item.url, item.publishedAt)},
       );
       _entries[key] = entry;
@@ -151,6 +161,43 @@ class ReleaseHistory {
       changed = true;
     }
     return changed;
+  }
+
+  /// Keeps whether each release in [threads] (site, thread ID) is left out.
+  /// Covers every version the thread has had. Once left out, always left out.
+  /// Returns whether anything changed.
+  bool mark(Map<(String, int), bool> threads) {
+    var changed = false;
+    threads.forEach((thread, withheld) {
+      for (final key in _byThread[thread] ?? const <String>{}) {
+        final e = _entries[key];
+        if (e == null || e.withheld == withheld || e.withheld == true) continue;
+        _entries[key] = ReleaseEntry(
+          title: e.title,
+          version: e.version,
+          developer: e.developer,
+          kind: e.kind,
+          firstSeen: e.firstSeen,
+          sites: e.sites,
+          rating: e.rating,
+          withheld: withheld,
+        );
+        changed = true;
+      }
+    });
+    return changed;
+  }
+
+  /// Releases from before [before], newest first, for the Feed's Earlier
+  /// releases. Leaves out [onFeed] (release keys still on the Feed) and
+  /// [muted] (title keys). A game whose tags were never known isn't listed,
+  /// and one left out on any site is left out on all of them.
+  List<ReleaseEntry> earlier(DateTime before, {Set<String> onFeed = const {}, Set<String> muted = const {}}) {
+    final out = {for (final e in _entries.values) if (e.withheld == true) feedTitleKey(e.title), ...muted};
+    return [
+      for (final MapEntry(:key, value: e) in _entries.entries)
+        if (e.withheld == false && e.releasedAt.isBefore(before) && !onFeed.contains(key) && !out.contains(feedTitleKey(e.title))) e,
+    ]..sort((a, b) => b.releasedAt.compareTo(a.releasedAt));
   }
 
   /// Releases posted in [site]'s thread [threadId].
