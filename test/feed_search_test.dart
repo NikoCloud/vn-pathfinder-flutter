@@ -224,6 +224,15 @@ void main() {
     }
   });
 
+  test("the phone gets every site's copy of a release", () {
+    final f95 = _item('Lantern Bay', '0.5', 1, ago(2)), lc = _item('Lantern Bay', '0.5', 8, ago(1), site: 'lewdcorner');
+    final alone = _item('Neon Parallel', '1.0', 2, ago(3));
+    final row = [for (final i in [f95, alone]) FeedRow(item: i, version: '')];
+    final list = remoteFeed(row, siteName: (s) => s, items: [lc, f95, alone]);
+    expect((list.first['others'] as List).single['site'], 'lewdcorner');
+    expect(list.last.containsKey('others'), isFalse);
+  });
+
   test('the phone gets releases without links or paths', () {
     final c = container();
     c.read(feedFilterProvider.notifier).state = const FeedFilter(query: 'neon', hiddenSites: {'f95zone'});

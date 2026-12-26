@@ -174,6 +174,7 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
     ref.listen(libraryProvider.select((s) => s.groups), (_, _) => _feedChanged());
     ref.listen(userDataProvider.select((u) => (u.watching, u.muted, u.hidden)), (_, _) => _feedChanged());
     ref.listen<(bool, bool)>(settingsProvider.select((s) => (s.lockdown, s.feedEnabled)), (_, _) => _feedChanged());
+    ref.listen(settingsProvider.select((s) => (s.feedSourceF95, s.feedSourceLC, s.feedSourceAzc)), (_, _) => _feedChanged());
     ref.listen<bool>(settingsProvider.select((s) => s.remotePlayPcView), (_, _) => _sendLauncher());
     ref.listen<bool>(settingsProvider.select((s) => s.remotePlayRouter), (_, on) {
       unawaited(on ? _openRouter() : _closeRouter());
@@ -255,9 +256,15 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
     _feedRows = {for (final r in rows) remoteFeedId(r.item): r};
     _send({
       't': 'feed',
-      'releases': remoteFeed(rows, siteName: siteName, artTries: _feedArtTries),
+      'releases': remoteFeed(rows, siteName: siteName, items: feed.items, artTries: _feedArtTries),
       'sites': [
-        for (final id in {for (final r in rows) r.item.source}) {'id': id, 'name': siteName(id)},
+        // The ones turned on in Settings, as the PC's filters list them.
+        for (final (on, id) in [
+          (settings.feedSourceF95, 'f95zone'),
+          (settings.feedSourceLC, 'lewdcorner'),
+          (settings.feedSourceAzc, 'azc'),
+        ])
+          if (on) {'id': id, 'name': siteName(id)},
       ],
       'refreshing': feed.isLoading,
       'offline': settings.lockdown,
