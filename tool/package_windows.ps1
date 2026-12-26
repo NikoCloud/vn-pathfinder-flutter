@@ -33,7 +33,11 @@ if (-not $SkipBuild) {
 
 # Remote play's host (native\remote_play, Rust). Built without the dev
 # feature even for -Dev: the shipped host only runs when the app starts it.
-$rpTarget = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $repo 'native\remote_play\target' }
+# webrtc's abseil include paths cross MSVC's 260-character limit under the
+# repo-local native\remote_play\target, and cl.exe answers C1083. A short
+# target dir keeps every compiled path under it.
+if (-not $env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR = Join-Path $repo '.rp-target' }
+$rpTarget = $env:CARGO_TARGET_DIR
 $rpExe = Join-Path $rpTarget 'release\remote_play.exe'
 if (-not $SkipBuild) {
   Push-Location 'native\remote_play'

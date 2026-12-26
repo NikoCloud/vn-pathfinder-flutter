@@ -77,3 +77,4 @@ pubspec.lock
 # Local agent settings and stray files
 .claude/
 debug-forum-scraping-codebase.zip
+.rp-target/

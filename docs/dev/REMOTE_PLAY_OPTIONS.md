@@ -218,7 +218,7 @@ The first Windows test build is in `native/remote_play` (Rust): Windows Graphics
 
 What it took:
 
-- **Windows path length.** Google's prebuilt headers sit so deep that the default `target` folder in the repo pushes one past 260 characters, and the compiler can't open it. Build with a short `CARGO_TARGET_DIR` (the test build uses `%LOCALAPPDATA%\vnp-rp`). The packaging script will need the same.
+- **Windows path length.** Google's prebuilt headers sit so deep that the default `target` folder in the repo pushes one past 260 characters, and the compiler can't open it. Build with a short `CARGO_TARGET_DIR`: the packaging script uses `.rp-target` in the repo (gitignored). Use the same one by hand, so there's only one build folder.
 - **Static C++ runtime.** The prebuilt library uses `/MT`, so the crate builds with `+crt-static` (`native/remote_play/.cargo/config.toml`).
 - **Build times on the laptop:** about 16 minutes for a clean build (download plus the C++ bridge), 15–30 seconds after a change. The debug executable is 29 MB.
 - **Still windows send no frames.** Windows Graphics Capture only delivers a frame when the picture changes, so a viewer joining a still scene saw nothing. The host now repeats the last frame twice a second while nothing changes.
