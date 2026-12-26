@@ -11,7 +11,8 @@ import 'library_provider.dart';
 import 'release_history_provider.dart';
 import 'settings_provider.dart';
 import 'update_provider.dart';
-import '../services/fetch_merge.dart' show mergeTags, tagKey;
+import 'filter_provider.dart' show groupTags;
+import '../services/fetch_merge.dart' show mergeTags, tagKey, tagsPass;
 
 enum FeedShelf {
   all('All releases'),
@@ -34,6 +35,9 @@ class FeedFilter {
   final Set<String> hiddenSites;
   final Set<String> wanted;
   final Set<String> unwanted;
+
+  /// A release needs any of [wanted] (OR) instead of every one (AND).
+  final bool anyWanted;
   final bool list;
 
   const FeedFilter({
@@ -42,6 +46,7 @@ class FeedFilter {
     this.hiddenSites = const {},
     this.wanted = const {},
     this.unwanted = const {},
+    this.anyWanted = false,
     this.list = false,
   });
 
@@ -53,6 +58,7 @@ class FeedFilter {
     Set<String>? hiddenSites,
     Set<String>? wanted,
     Set<String>? unwanted,
+    bool? anyWanted,
     bool? list,
   }) =>
       FeedFilter(
@@ -61,6 +67,7 @@ class FeedFilter {
         hiddenSites: hiddenSites ?? this.hiddenSites,
         wanted: wanted ?? this.wanted,
         unwanted: unwanted ?? this.unwanted,
+        anyWanted: anyWanted ?? this.anyWanted,
         list: list ?? this.list,
       );
 }
@@ -200,17 +207,15 @@ List<FeedRow> shelfRows(List<FeedRow> rows, FeedShelf shelf) => switch (shelf) {
       FeedShelf.watching => rows.where((r) => r.watching).toList(),
     };
 
-/// Search and tags. Items with no tags stay visible when a tag is wanted,
-/// because some sites' lists don't carry any.
+/// [tags] against the filter's, by the rule the Library uses too.
+bool _feedTagsPass(Iterable<String> tags, FeedFilter filter) =>
+    tagsPass(tags, include: filter.wanted, exclude: filter.unwanted, all: !filter.anyWanted);
+
+/// Search and tags.
 bool matchesFeedFilter(FeedRow row, FeedFilter filter) {
   final item = row.item;
   if (filter.query.trim().isNotEmpty && !matchesWords(filter.query, [item.title, item.developer])) return false;
-  // Compared by merged key, so "big-ass", "big ass" and "Big_Ass" are one
-  // tag; the filter's tags are kept as keys too (#61).
-  final tags = item.tags.map(tagKey).toSet();
-  if (filter.unwanted.any(tags.contains)) return false;
-  if (filter.wanted.isNotEmpty && tags.isNotEmpty && !filter.wanted.every(tags.contains)) return false;
-  return true;
+  return _feedTagsPass(item.tags, filter);
 }
 
 final feedAllRowsProvider = Provider<List<FeedRow>>((ref) {
@@ -383,36 +388,35 @@ bool matchesWords(String query, Iterable<String> texts) {
 }
 
 /// Library games a Feed search finds by title or developer, besides those
-/// already on screen as a release. Nothing is asked online. Library games
-/// have no Feed tags or kind, so a tag filter or another shelf leaves them out.
+/// already on screen as a release, with the tag filter on their own tags.
+/// Nothing is asked online. They have no kind, so other shelves leave them out.
 final feedLibraryMatchesProvider = Provider<List<GameGroup>>((ref) {
   final filter = ref.watch(feedFilterProvider);
   final query = filter.query.trim();
-  if (query.isEmpty || filter.wanted.isNotEmpty) return const [];
+  if (query.isEmpty) return const [];
   if (filter.shelf != FeedShelf.all && filter.shelf != FeedShelf.myGames) return const [];
-  final hidden = ref.watch(userDataProvider.select((u) => u.hidden));
+  final ud = ref.watch(userDataProvider);
   final shown = {
     for (final r in [...ref.watch(feedRowsProvider), ...ref.watch(currentSiteSearchRowsProvider)]) ?r.game?.baseKey,
   };
   return [
     for (final g in ref.watch(libraryGroupsProvider))
       if (g.versions.isNotEmpty &&
-          !hidden.contains(g.baseKey) &&
+          !ud.hidden.contains(g.baseKey) &&
           !shown.contains(g.baseKey) &&
-          matchesWords(query, [g.effectiveTitle, g.effectiveDeveloper]))
+          matchesWords(query, [g.effectiveTitle, g.effectiveDeveloper]) &&
+          _feedTagsPass(groupTags(g, ud), filter))
         g,
   ]..sort((a, b) => a.effectiveTitle.toLowerCase().compareTo(b.effectiveTitle.toLowerCase()));
 });
 
 /// Older releases a Feed search finds in the release history, newest first,
-/// on the sites the filter hasn't left out. The history keeps no tags, so a
-/// tag filter or another shelf leaves them out.
+/// on the sites the filter hasn't left out. The history keeps no tags, so
+/// including one leaves them out, as does another shelf.
 final feedEarlierMatchesProvider = Provider<List<ReleaseEntry>>((ref) {
   final filter = ref.watch(feedFilterProvider);
   final query = filter.query.trim();
-  if (query.isEmpty || filter.shelf != FeedShelf.all || filter.wanted.isNotEmpty || filter.unwanted.isNotEmpty) {
-    return const [];
-  }
+  if (query.isEmpty || filter.shelf != FeedShelf.all || !_feedTagsPass(const [], filter)) return const [];
   // A search online also adds what it finds to the history: shown once.
   final shown = {
     for (final r in ref.watch(currentSiteSearchRowsProvider)) (feedTitleKey(r.item.title), feedVersionKey(r.item)),

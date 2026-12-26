@@ -1131,7 +1131,17 @@ class _FilterPanelState extends ConsumerState<_FilterPanel> {
                     ),
                 ]),
                 const SizedBox(height: 18),
-                Text('Tags: click to include, again to exclude', style: AppText.body(fontWeight: FontWeight.w600)),
+                Row(children: [
+                  Expanded(child: Text('Tags: click to include, again to exclude', style: AppText.body(fontWeight: FontWeight.w600))),
+                  const SizedBox(width: 8),
+                  // As the Library's: every included tag, or any of them.
+                  VpButton(
+                    label: filter.anyWanted ? 'OR' : 'AND',
+                    small: true,
+                    tooltip: filter.anyWanted ? 'Shows releases with any of the included tags' : 'Shows releases with every included tag',
+                    onTap: () => set((f) => f.copyWith(anyWanted: !f.anyWanted)),
+                  ),
+                ]),
                 const SizedBox(height: 4),
                 Text('Every tag on the Feed, with how many releases have it. Add your own to keep watching for one.',
                     style: AppText.meta(color: AppColors.textMuted)),
@@ -1181,7 +1191,7 @@ class _FilterPanelState extends ConsumerState<_FilterPanel> {
                     ),
                 ]),
                 const SizedBox(height: 18),
-                Text('Games without tags stay visible, because not every site lists them in its feed.',
+                Text("Including a tag hides games without tags. Not every site lists tags in its feed.",
                     style: AppText.meta(color: AppColors.textMuted)),
                 if (muted.isNotEmpty) ...[
                   const SizedBox(height: 18),
@@ -1304,6 +1314,8 @@ class _SiteSearch extends ConsumerWidget {
     final busy = current && search.busy;
     final done = current && search.done;
     final found = ref.watch(currentSiteSearchRowsProvider).length;
+    final filtered = ref.watch(feedFilterProvider
+        .select((f) => f.shelf != FeedShelf.all || f.wanted.isNotEmpty || f.unwanted.isNotEmpty));
     final names = [for (final s in sites) siteName(s)];
     final where = names.length < 2 ? names.join() : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
     final note = locked
@@ -1312,6 +1324,8 @@ class _SiteSearch extends ConsumerWidget {
             ? 'No site is ticked in the filters.'
             : busy
                 ? 'Asking $where for "$query".'
+                : done && found == 0 && search.items.isNotEmpty && filtered
+                    ? 'The sites answered, but nothing more passes your filters.'
                 : done && found == 0
                     ? "Nothing more on $where beyond what's here."
                     : done

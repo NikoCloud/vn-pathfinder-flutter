@@ -104,15 +104,30 @@ void main() {
   group('Feed filters', () {
     FeedRow row(String tags, {String title = 'Some Game'}) => FeedRow(item: item(title, body: tags.isEmpty ? '' : 'Tags: $tags'), version: '');
 
-    test('a wanted tag keeps untagged items, so no site vanishes', () {
+    test('no tags filled in shows everything; a wanted tag hides untagged items', () {
+      expect(matchesFeedFilter(row(''), const FeedFilter()), isTrue);
       const filter = FeedFilter(wanted: {'romance'});
       expect(matchesFeedFilter(row('romance, comedy'), filter), isTrue);
       expect(matchesFeedFilter(row('comedy'), filter), isFalse);
-      expect(matchesFeedFilter(row(''), filter), isTrue);
+      expect(matchesFeedFilter(row(''), filter), isFalse);
     });
 
-    test('an unwanted tag removes the item', () {
-      expect(matchesFeedFilter(row('romance'), const FeedFilter(unwanted: {'romance'})), isFalse);
+    test('wanted tags: every one, or any of them', () {
+      const every = FeedFilter(wanted: {'romance', 'comedy'});
+      final any = every.copyWith(anyWanted: true);
+      expect(matchesFeedFilter(row('romance'), every), isFalse);
+      expect(matchesFeedFilter(row('Comedy, Romance'), every), isTrue);
+      expect(matchesFeedFilter(row('romance'), any), isTrue);
+      expect(matchesFeedFilter(row('horror'), any), isFalse);
+      expect(matchesFeedFilter(row(''), any), isFalse);
+    });
+
+    test('an unwanted tag removes the item, and only what has it', () {
+      const filter = FeedFilter(unwanted: {'romance'});
+      expect(matchesFeedFilter(row('romance'), filter), isFalse);
+      expect(matchesFeedFilter(row('comedy'), filter), isTrue);
+      expect(matchesFeedFilter(row(''), filter), isTrue);
+      expect(matchesFeedFilter(row('romance, comedy'), const FeedFilter(wanted: {'comedy'}, unwanted: {'romance'})), isFalse);
     });
 
     test('search covers the title and the developer', () {

@@ -6,7 +6,7 @@ import '../models/game_status.dart';
 import '../models/user_data.dart';
 import 'library_provider.dart';
 import 'update_provider.dart';
-import '../services/fetch_merge.dart' show tagKey;
+import '../services/fetch_merge.dart' show tagKey, tagsPass;
 import '../services/update_check_service.dart';
 
 enum SortMode { alpha, developer, rating, recentlyPlayed, playTime, dateAdded }
@@ -235,24 +235,12 @@ final filteredGroupsProvider = Provider<List<GameGroup>>((ref) {
     }).toList();
   }
 
-  // Tag include filter
-  if (filter.includeTags.isNotEmpty) {
-    result = result.where((g) {
-      final gameTags = {for (final t in groupTags(g, ud)) tagKey(t)};
-      if (filter.tagMatchMode == TagMatchMode.any) {
-        return filter.includeTags.any((t) => gameTags.contains(tagKey(t)));
-      } else {
-        return filter.includeTags.every((t) => gameTags.contains(tagKey(t)));
-      }
-    }).toList();
-  }
-
-  // Tag exclude filter
-  if (filter.excludeTags.isNotEmpty) {
-    result = result.where((g) {
-      final gameTags = {for (final t in groupTags(g, ud)) tagKey(t)};
-      return !filter.excludeTags.any((t) => gameTags.contains(tagKey(t)));
-    }).toList();
+  // Tags to include and exclude, by the rule the Feed uses too
+  if (filter.includeTags.isNotEmpty || filter.excludeTags.isNotEmpty) {
+    result = result
+        .where((g) => tagsPass(groupTags(g, ud),
+            include: filter.includeTags, exclude: filter.excludeTags, all: filter.tagMatchMode == TagMatchMode.all))
+        .toList();
   }
 
   // Engine filter (only when not all engines selected)

@@ -17,6 +17,18 @@ final _notLetterOrDigit = RegExp(r'[^\p{L}\p{N}]', unicode: true);
 /// letters. Never shown or saved.
 String tagKey(String tag) => tag.toLowerCase().replaceAll(_notLetterOrDigit, '');
 
+/// The tag filter, for the Library, the Feed and (as the same rule in its
+/// page) the phone. Nothing filled in passes everything. [include] passes
+/// only what has any of its tags, or every one with [all], so something
+/// without tags doesn't. [exclude] stops what has any of its tags.
+bool tagsPass(Iterable<String> tags, {Iterable<String> include = const [], Iterable<String> exclude = const [], bool all = false}) {
+  if (include.isEmpty && exclude.isEmpty) return true;
+  final keys = {for (final t in tags) tagKey(t)};
+  bool has(String t) => keys.contains(tagKey(t));
+  if (exclude.any(has)) return false;
+  return include.isEmpty || (all ? include.every(has) : include.any(has));
+}
+
 /// A tag kept after combining, with the sources that had it.
 typedef MergedTag = ({String tag, List<String> sources});
 

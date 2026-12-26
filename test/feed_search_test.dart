@@ -152,8 +152,11 @@ void main() {
     c.read(feedFilterProvider.notifier).state = const FeedFilter(query: 'glass');
     expect(c.read(currentSiteSearchRowsProvider), isEmpty, reason: 'other words, other answer');
     c.read(feedFilterProvider.notifier).state = const FeedFilter(query: 'lantern', wanted: {'romance'});
-    expect(mine(), isEmpty);
-    expect(older(), isEmpty);
+    expect(mine(), isEmpty, reason: 'these games have no tags');
+    expect(older(), isEmpty, reason: 'the history keeps none');
+    c.read(feedFilterProvider.notifier).state = const FeedFilter(query: 'lantern', unwanted: {'romance'});
+    expect(mine(), containsAll(['Orchard of Lanterns', 'Lantern Bay']), reason: 'nothing in them to exclude');
+    expect(older(), isNotEmpty);
     c.read(feedFilterProvider.notifier).state = const FeedFilter();
     expect(mine(), isEmpty);
     expect(older(), isEmpty);
