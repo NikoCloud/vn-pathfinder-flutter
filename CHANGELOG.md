@@ -8,9 +8,15 @@ Downloads are on the [Releases](https://github.com/NikoCloud/vn-pathfinder-flutt
 
 ### Added
 
+- **The Feed on your phone.** The phone launcher has a Feed tab: new releases with their covers, versions, sites and ages, and a mark on games you have. It mirrors the Feed on the PC: search, sites, tags and kinds are the same filters in both places, so what you change on one shows on the other. **Refresh** runs the Feed's refresh on the PC. The phone never contacts the sites itself. Downloading stays on the PC. ([#82](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/82))
+- **The Feed's search finds more, and looks online when you ask.** Typing now also searches your library and the older releases the app has kept, not only the last ten days. **Search online sources**, in the middle above the results, replaces the small Search sources button at the end of them; Enter does the same. What it finds shows as cards right under it. Nothing is asked online until you press it. Words match in any order.
 - **Earlier releases on the Feed.** Below the ten days of cards, older releases stay listed by month, one line each: date, title, version, developer and sites. **Earlier**, beside the shelves, jumps there. The list has no art; opening a game reads its page from the forum thread. Search and filters don't cover it yet.
 - **"I already have this" on an update.** A site can list "0.7 Final" for a game that calls itself 0.7, and the app then kept reminding you of an update that doesn't exist. The button on the game's page, also in the game's menu, stops the reminders for that version everywhere. A newer version still shows, and **Also called** on the game's page has an Undo.
 - **Downloads remember their version.** A game you download and extract in the app keeps the version the site gave it, so a different version in the game's own files doesn't bring the reminder back.
+
+### Changed
+
+- **Tag filters work the same everywhere.** Including a tag on the Feed now hides games without tags, as in the Library; before, they stayed and crowded the results. The Feed also has the Library's **AND** / **OR** switch. With no tags picked, everything shows.
 
 ### Fixed
 

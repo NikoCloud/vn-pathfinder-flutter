@@ -174,6 +174,48 @@
 #launcher .lbar button{display:flex;gap:6px;align-items:center;color:var(--ink2);height:40px;padding:0 4px}
 #launcher .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 12px;padding:8px 16px}
 #launcher .empty{padding:40px 24px;text-align:center;color:var(--mute)}
+/* Feed (#82) */
+#launcher .inlib{position:absolute;top:8px;right:8px;width:26px;height:26px;border-radius:50%;background:#0009;display:grid;place-items:center}
+#launcher .inlib svg{width:14px;height:14px;stroke:#5BD6A0;fill:none;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+#launcher .bdg.blue{background:#6CB8FF;color:#06233D}
+#launcher .bdg.done{background:#C6CFDB;color:#232A35}
+#launcher .fnotes{display:flex;flex-direction:column;gap:8px;padding:2px 16px 0}
+#launcher .fnotes .note{margin-bottom:0}
+#launcher .lbar button:disabled{color:var(--mute)}
+#launcher .lbar button.working svg{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+/* The Filters button and its count, beside Refresh */
+#launcher .lbar .fbtns{display:flex;align-items:center;gap:12px}
+#launcher .lbar .n{font-size:11px;color:var(--bg);background:var(--amber);border-radius:999px;padding:1px 6px;font-weight:700;margin-left:6px}
+/* The Feed's filters: a bottom panel like the details sheet */
+#launcher .fphead{display:flex;justify-content:space-between;align-items:center;padding:4px 18px 0;flex:none}
+#launcher .fphead h3{font:600 22px/1.2 var(--serif);margin:0}
+#launcher .fphead button{color:var(--mute);padding:6px 10px}
+#launcher .fp{overflow-y:auto;padding:0 18px max(18px,env(safe-area-inset-bottom));flex:1;min-height:0}
+#launcher .fp h4{font-size:13px;font-weight:650;color:var(--ink2);margin:16px 0 2px}
+#launcher .fp .hint{font-size:13px;color:var(--mute);margin:0 0 8px}
+#launcher .fp .pick,#launcher .fp .sel{display:flex;flex-wrap:wrap;gap:8px}
+#launcher .fp .pick .chip{height:36px;font-size:13px}
+#launcher .fp .sel{margin:8px 0}
+#launcher .fp .sel .chip.on{background:var(--acc);border-color:var(--acc);color:var(--onacc);font-weight:600}
+#launcher .fp .sel .chip.on[data-frem=e]{background:#F28B8B;border-color:#F28B8B;color:#3A0F0F}
+#launcher .fp .sel .x{margin-left:6px;opacity:.7}
+#launcher .fp .mode{display:inline-flex;gap:6px;margin:6px 0}
+#launcher .fp .mode .chip{height:34px}
+#launcher .fp input.q{width:100%;height:44px;background:var(--card2);border:1px solid var(--line);border-radius:12px;color:var(--ink);padding:0 12px;font:15px var(--sans);outline:0;margin-top:8px}
+#launcher .fp input.q:focus{border-color:var(--acc)}
+#launcher .fp .tags{display:flex;flex-direction:column;gap:2px;margin-top:6px;max-height:200px;overflow-y:auto}
+#launcher .fp .tags button{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;text-align:left}
+#launcher .fp .tags button:hover{background:var(--hov)}
+#launcher .fp .tags button span{color:var(--mute);font-size:13px;flex:none}
+#launcher .fp .clear{width:100%;height:48px;margin-top:16px;background:var(--card2);font-weight:600}
+#launcher #fgrid .card .m{display:block;text-overflow:ellipsis}
+/* The end of a drawn batch: scrolling to it asks the app for more */
+#launcher #fmore{grid-column:1/-1;height:1px}
+/* The Feed's own search: the app filters, the page asks */
+#launcher .fsearch{padding:6px 16px 2px}
+#launcher .fsearch input{width:100%;height:44px;background:var(--card);border:1px solid var(--line);border-radius:14px;color:var(--ink);padding:0 14px;font:15px var(--sans);outline:0}
+#launcher .fsearch input:focus{border-color:var(--acc)}
 /* Pressed feel (touch) and focus (controller / keys) */
 #launcher .f:active{transform:scale(.97)}
 body.pad #launcher .f:focus{outline:3px solid var(--acc);outline-offset:3px;border-radius:16px}
@@ -195,8 +237,8 @@ body.ps #launcher .g.a,body.ps #launcher .g.b,body.ps #launcher .g.x,body.ps #la
 /* Layers */
 #launcher .scrim{position:absolute;inset:0;background:#000a;opacity:0;visibility:hidden;transition:.25s;z-index:5}
 #launcher .scrim.on{opacity:1;visibility:visible}
-#launcher #sheet{position:absolute;left:0;right:0;bottom:0;max-height:90%;z-index:6;background:var(--card);border-radius:26px 26px 0 0;transform:translateY(105%);transition:transform .3s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;overflow:hidden}
-#launcher #sheet.open{transform:none}
+#launcher #sheet,#launcher #fsheet{position:absolute;left:0;right:0;bottom:0;max-height:90%;z-index:6;background:var(--card);border-radius:26px 26px 0 0;transform:translateY(105%);transition:transform .3s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;overflow:hidden}
+#launcher #sheet.open,#launcher #fsheet.open{transform:none}
 #launcher .grab{height:26px;display:grid;place-items:center;flex:none;touch-action:none;cursor:grab}
 #launcher .grab::before{content:"";width:44px;height:5px;border-radius:3px;background:var(--act)}
 #launcher .sbody{overflow-y:auto;padding:0 18px max(18px,env(safe-area-inset-bottom))}
@@ -268,8 +310,8 @@ body.ps #launcher .g.a,body.ps #launcher .g.b,body.ps #launcher .g.x,body.ps #la
 #launcher .shelf:first-of-type{margin-top:4px}
 #launcher .row .card{width:30cqw}
 #launcher .grid{grid-template-columns:repeat(4,minmax(0,1fr))}
-#launcher #sheet{left:auto;top:0;width:min(470px,58%);max-height:none;border-radius:26px 0 0 26px;transform:translateX(105%)}
-#launcher #sheet.open{transform:none}
+#launcher #sheet,#launcher #fsheet{left:auto;top:0;width:min(470px,58%);max-height:none;border-radius:26px 0 0 26px;transform:translateX(105%)}
+#launcher #sheet.open,#launcher #fsheet.open{transform:none}
 #launcher .grab{display:none}
 #launcher .sbody{padding-top:18px}
 #launcher .sbody .cv{max-height:44cqh;aspect-ratio:16/9}
@@ -336,15 +378,25 @@ body.discreet #launcher #limg{filter:blur(40px) brightness(.45)}
         <div class="lbar"><span id="lcount"></span><button class="f" id="sortBtn"><svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" fill="none" stroke-width="2"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg><span id="sortLbl"></span></button></div>
         <div class="grid" id="grid"></div>
       </section>
+      <section class="view" id="feed">
+        <div class="lhead"><h2>Feed</h2></div>
+        <div class="chips" id="fchips"></div>
+        <div class="fsearch"><input id="fquery" class="f" type="search" placeholder="Search the Feed" autocomplete="off" aria-label="Search the Feed"></div>
+        <div class="lbar"><span id="fcount"></span><span class="fbtns"><button class="f" id="ffilters" title="Filter the Feed by site and tag"><svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16l-6.2 7.4V18l-3.6 2.2v-7.8z"/></svg><span>Filters</span><span class="n" id="ffn" hidden></span></button><button class="f" id="frefresh" title="Check the sites again"><svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></svg><span id="frefreshLbl">Refresh</span></button></span></div>
+        <div class="fnotes" id="fnotes"></div>
+        <div class="grid" id="fgrid"></div>
+      </section>
     </main>
     <div class="hints" id="hints"></div>
     <nav class="tabs" id="tabs">
       <button class="tab f on" data-tab="home"><svg viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></button>
+      <button class="tab f" data-tab="feed"><svg viewBox="0 0 24 24"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5.5" cy="18.5" r="1.5"/></svg><span>Feed</span></button>
       <button class="tab f" data-tab="library"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Library</span></button>
     </nav>
   </div>
   <div class="scrim" id="scrim"></div>
   <aside id="sheet" aria-label="Game details"><div class="grab" id="grab"></div><div class="sbody" id="sbody"></div></aside>
+ <aside id="fsheet" aria-label="Feed filters"><div class="grab" id="fgrab"></div><div class="fphead"><h3>Filters</h3><button class="f" id="fclose" aria-label="Close the filters">✕</button></div><div class="fp" id="fbody"></div></aside>
   <div id="search" aria-label="Search"><div class="sfield"><label><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" class="f" type="search" placeholder="Search your library" autocomplete="off" aria-label="Search your library"></label><button class="ghost f" id="closeSearch" style="height:48px;background:none">Cancel</button></div><div id="sres"></div></div>
   <div id="launch"><img id="limg" alt=""><div class="cv done" id="lcv"></div><h2 id="ltitle"></h2><div id="lstep"></div><div class="bar"><i></i></div><button class="ghost f" id="lcancel">Cancel</button></div>
   <div id="modal"><div class="box"><h3 id="mt"></h3><p id="mp"></p><div class="acts"><button class="ghost f" id="mno" style="background:var(--card2)">Not now</button><button class="play f" id="myes" style="font-size:16px"></button></div></div></div>
@@ -1239,10 +1291,25 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const H = 3600e3, DAY = 24 * H;
 const STATUS = {unplayed:['Unplayed','#8E98A8'],playing:['Playing','#5BD6A0'],updated:['Updated','#6CB8FF'],'on-hold':['On hold','#E0B878'],completed:['Completed','#C6CFDB'],skimmed:['Skimmed','#BBA2FF'],abandoned:['Abandoned','#F28B8B']};
 let games = [];
-const S = {tab:'home', filter:'all', sort:0, running:null, loaded:false, layers:[], visible:false, pcView:false, launching:null, pending:null};
+// ── Feed (#82): new releases from the sites. The last message, as it came.
+let feed = null;
+let fRefreshing = false;
+const fCoverV = {};
+// The phone mirrors the app's feed filter: a tap sets it at once, with a
+// token, and the app's "filter" in a later feed message confirms or replaces
+// it. An echo older than a tap is ignored for up to 2 seconds, so a tap
+// doesn't flicker back while the app catches up.
+const FF = { shelf: null, query: '', hidden: [], wanted: [], unwanted: [], any: false };
+let fTok = Date.now(), fTokAt = 0, // from the clock, so a reloaded page's tokens are still the newest
+   fShowAsked = 0, fQueryTimer = 0;
+let fSig = '', fMoreEl = null; // what a drawn Feed shows, so an identical update doesn't redraw it
+const FDRAW = 60; // releases the app sends at once; scrolling asks for more
+const S = {tab:'home', filter:'all', fAsked:false, fIncQ:'', fExcQ:'', sort:0, running:null, loaded:false, layers:[], visible:false, pcView:false, launching:null, pending:null};
 const SORTS = [['Recently played',(a,b)=>(b.last_played||0)-(a.last_played||0)],['A to Z',(a,b)=>a.title.localeCompare(b.title)],['Most played',(a,b)=>b.playtime-a.playtime]];
 const FILTERS = [['all','All'],['updates','Updates'],['fav','Favorites'],['playing','Playing'],['unplayed','Unplayed'],['completed','Completed'],['on-hold','On hold']];
 const byId = id => games.find(g => g.id === id);
+const frel = id => ((feed && feed.releases) || []).find(r => r.id === id);
+const siteName = id => { const s = ((feed && feed.sites) || []).find(x => x.id === id); return (s && s.name) || id || '—'; };
 const pcName = () => { const h = location.hostname; return /^[\d.:[\]]+$/.test(h) || h === 'localhost' ? 'your PC' : h.split('.')[0]; };
 
 // ── Covers: asked for when they come into view, one reply each.
@@ -1251,7 +1318,7 @@ const seen = new IntersectionObserver(entries => {
   for (const e of entries) {
     if (!e.isIntersecting) continue;
     seen.unobserve(e.target);
-    const g = byId(e.target.dataset.cover);
+    const g = byId(e.target.dataset.cover) || frel(e.target.dataset.cover);
     if (!g || g.id in covers) continue;
     const key = g.id + '\n' + g.art;
     if (asked.has(key)) continue;
@@ -1320,17 +1387,196 @@ function renderLib() {
   $('sortLbl').textContent = SORTS[S.sort][0];
   $('grid').innerHTML = list.length ? list.map(card).join('') : `<div class="empty" style="grid-column:1/-1">${S.loaded ? 'Nothing here. Try another filter.' : 'Loading…'}</div>`;
 }
-function render() { renderHome(); renderLib(); watchCovers(); }
+
+// ── Feed (#82): new releases from the sites, filtered by the app. The phone
+// mirrors the app's filter: a tap sets it at once and sends only what changed
+// with a token; the app's next "feed" message carries the filter it ended up
+// with. Kind, sites and tags combine there, not here.
+function feedSet(change) {
+  // Text still waiting for its pause goes along, so nothing typed is lost.
+  if (fQueryTimer) { clearTimeout(fQueryTimer); fQueryTimer = 0; change = { query: $('fquery').value, ...change }; }
+  const token = ++fTok;
+  fTokAt = Date.now();
+  send({ t: 'feed_set', change, token });
+}
+// The app's filter, unless it's older than a tap this page just made: an echo
+// with an older token is ignored for up to 2 seconds, so taps don't flicker
+// back while the app catches up.
+function followFilter(m) {
+  const f = m && m.filter;
+  if (!f) return;
+  const tok = m.token == null ? 0 : Number(m.token) || 0;
+  if (fTok && tok < fTok && Date.now() - fTokAt < 2000) return;
+  FF.shelf = f.shelf != null ? f.shelf : null;
+  if (!fQueryTimer) FF.query = f.query != null ? String(f.query) : ''; // not while typing
+  FF.hidden = Array.isArray(f.hidden_sites) ? f.hidden_sites.slice() : [];
+  FF.wanted = Array.isArray(f.wanted) ? f.wanted.slice() : [];
+  FF.unwanted = Array.isArray(f.unwanted) ? f.unwanted.slice() : [];
+  FF.any = !!f.any;
+  // The search box follows, unless someone is typing in it.
+  const box = $('fquery');
+  if (box && document.activeElement !== box && box.value !== FF.query) box.value = FF.query;
+}
+// What an update would change: everything the page draws, the mirrored filter
+// included. An identical update redraws nothing, so the scroll position and
+// the focus survive the every-second refresh.
+function feedSig() { return JSON.stringify(feed) + '\u0001' + JSON.stringify(FF); }
+// Scrolled to the end of what's drawn: ask the app for the next batch. Only
+// while the Feed tab is the one up. The sentinel stays watched: armMore
+// unobserves it when the list is redrawn.
+const fMoreObs = new IntersectionObserver(entries => {
+  for (const e of entries) {
+    if (e.isIntersecting && S.tab === 'feed') askMore();
+  }
+}, { root: $('feed'), rootMargin: '500px' });
+function askMore() {
+  const releases = (feed && Array.isArray(feed.releases)) ? feed.releases : [];
+  const total = (feed && feed.total) || 0;
+  if (!total || releases.length >= total) return;
+  const show = releases.length + FDRAW;
+  if (show <= fShowAsked) return; // already asked; wait for the app
+  fShowAsked = show;
+  feedSet({ show });
+}
+function armMore() {
+  if (fMoreEl) fMoreObs.unobserve(fMoreEl);
+  const releases = (feed && Array.isArray(feed.releases)) ? feed.releases : [];
+  fMoreEl = releases.length < ((feed && feed.total) || 0) ? $('fmore') : null;
+  if (fMoreEl) fMoreObs.observe(fMoreEl);
+}
+const KINDCLS = {newGame:'', update:' blue', complete:' done'};
+function fcard(r) {
+  const marks = (r.kind_label ? `<span class="bdg${KINDCLS[r.kind] || ''}">${esc(r.kind_label)}</span>` : '')
+    + (r.in_library ? '<span class="inlib" aria-label="In your library"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>' : '');
+  return `<button class="card f" data-fopen="${esc(r.id)}">${cover(r).replace(/<\/div>$/, marks + '</div>')}
+    <div class="t">${esc(r.title)}</div><div class="m">${esc(r.version || '—')} · ${r.date ? esc(ago(r.date)) : 'no date'} · ${esc(r.site_name || siteName(r.site))}</div></button>`;
+}
+const fchipSel = () => '[data-fchip="' + String(FF.shelf == null ? '' : FF.shelf).replace(/["\\]/g, '\\$&') + '"]';
+function renderFeed() {
+  if (!S.fAsked) return; // asked for and drawn only once the Feed tab has been opened
+  const sig = feedSig();
+  if (sig === fSig) return; // nothing changed: the scroll and the focus stay
+  fSig = sig;
+  const shelves = (feed && Array.isArray(feed.shelves)) ? feed.shelves : [];
+  const releases = (feed && Array.isArray(feed.releases)) ? feed.releases : [];
+  const total = (feed && feed.total) || releases.length;
+  const chip = (id, label) => `<button class="chip f${FF.shelf === id ? ' on' : ''}" data-fchip="${esc(id)}">${esc(label)}</button>`;
+  $('fchips').innerHTML = shelves.map(s => chip(s.id, s.label)).join('');
+  const n = FF.hidden.length + FF.wanted.length + FF.unwanted.length;
+  $('ffn').textContent = n || '';
+  $('ffn').hidden = !n;
+  const working = !!(feed && (feed.refreshing || fRefreshing));
+  const btn = $('frefresh');
+  btn.disabled = !feed || working || !!feed.offline || !!feed.off;
+  btn.classList.toggle('working', working);
+  $('frefreshLbl').textContent = working ? 'Refreshing…' : 'Refresh';
+  let notes = '';
+  if (feed && feed.offline) notes += '<div class="note">! <span>The PC is offline: Lockdown is on. Go online on the PC to refresh the Feed.</span></div>';
+  if (feed && feed.off) notes += '<div class="note">! <span>The Feed is turned off on the PC.</span></div>';
+  if (feed && Array.isArray(feed.problems) && feed.problems.length) notes += `<div class="note">! <span>${feed.problems.map(p => esc(siteName(p))).join(', ')} didn't answer.</span></div>`;
+  $('fnotes').innerHTML = notes;
+  const when = feed && feed.refreshed ? ' · updated ' + ago(feed.refreshed).toLowerCase() : '';
+  $('fcount').textContent = !feed ? 'Loading…' : `${total} ${total === 1 ? 'release' : 'releases'}${when}`;
+  // The app sends the first "show" of its matches; draw them as they came,
+  // and put the scroll and the focus back: an update must not move the list
+  // under the reader's thumb.
+  const sc = $('feed').scrollTop;
+  const foc = document.activeElement;
+  const focId = foc && foc.dataset && foc.dataset.fopen;
+  const narrowed = !!(FF.hidden.length || FF.wanted.length || FF.unwanted.length || FF.query ||
+    (shelves.length > 1 && FF.shelf && FF.shelf !== shelves[0].id));
+  $('fgrid').innerHTML = releases.length ? releases.map(fcard).join('') + (releases.length < total ? '<div id="fmore"></div>' : '')
+    : `<div class="empty" style="grid-column:1/-1">${!feed ? 'Loading the feed…' : feed.off ? 'The Feed is turned off on the PC.' : narrowed ? 'Nothing here. Try another filter.' : 'Nothing new right now.'}</div>`;
+  $('feed').scrollTop = sc;
+  if (focId) $('fgrid').querySelector(`[data-fopen="${CSS.escape(focId)}"]`)?.focus({ preventScroll: true });
+  armMore();
+  watchCovers();
+}
+function render() { renderHome(); renderLib(); renderFeed(); watchCovers(); }
+
+// ── The Feed's filters panel: the same bottom sheet as the details. Sites
+// (each switched on its own), Include tags (AND/OR), Exclude tags and Clear.
+// The app does the filtering; the panel shows its state and sends the changes.
+function tagResults(q, skip, attr) {
+  const tags = (feed && Array.isArray(feed.tags)) ? feed.tags : [];
+  const k = q.replace(/[^\p{L}\p{N}]/gu, ''); // spelled any way, as on the PC: slow-burn, Slow Burn
+  const hits = tags.filter(t => !skip.has(t.key) && (!q || t.label.toLowerCase().includes(q) || (k && t.key.includes(k)))).slice(0, 40);
+  return hits.length ? hits.map(t => `<button class="f" ${attr}="${esc(t.key)}">${esc(t.label)}<span>${t.count} ${t.count === 1 ? 'release' : 'releases'}</span></button>`).join('')
+    : `<p class="hint" style="margin:8px 0">${q ? 'No tag matches that.' : 'No tags in the feed yet.'}</p>`;
+}
+// Only the tag lists redraw while typing, so the box keeps the focus.
+function renderTagResults() {
+  if (!S.layers.includes($('fsheet'))) return;
+  $('fincre').innerHTML = tagResults(S.fIncQ.trim().toLowerCase(), new Set(FF.wanted), 'data-finc');
+  $('fexcr').innerHTML = tagResults(S.fExcQ.trim().toLowerCase(), new Set(FF.unwanted), 'data-fexc');
+}
+function renderFPanel() {
+  const sites = (feed && Array.isArray(feed.sites)) ? feed.sites : [];
+  const tags = (feed && Array.isArray(feed.tags)) ? feed.tags : [];
+  const label = k => { const t = tags.find(x => x.key === k); return t ? t.label : k; };
+  const picked = (keys, which) => keys.map(k => `<button class="chip on f" data-frem="${which}" data-ftag="${esc(k)}">${esc(label(k))}<span class="x">✕</span></button>`).join('');
+  $('fbody').innerHTML = `
+    <h4>Sites</h4>
+    <p class="hint">Each site switches on its own. All on shows every site.</p>
+    <div class="pick">${sites.length ? sites.map(s => `<button class="chip f${FF.hidden.includes(s.id) ? '' : ' on'}" data-fsite="${esc(s.id)}">${esc(s.name || s.id)}</button>`).join('') : '<p class="hint">No sites in the feed.</p>'}</div>
+    <h4>Include tags</h4>
+    <p class="hint">${FF.any ? 'Shows releases with any included tag (OR).' : 'Shows releases with every included tag (AND).'} Releases without tags are hidden.</p>
+    <div class="mode"><button class="chip f${FF.any ? '' : ' on'}" data-fmode="and">AND</button><button class="chip f${FF.any ? ' on' : ''}" data-fmode="or">OR</button></div>
+    ${FF.wanted.length ? `<div class="sel">${picked(FF.wanted, 'i')}</div>` : ''}
+    <input class="q" id="fincq" type="search" placeholder="Find a tag to include" autocomplete="off" value="${esc(S.fIncQ)}">
+    <div class="tags" id="fincre">${tagResults(S.fIncQ.trim().toLowerCase(), new Set(FF.wanted), 'data-finc')}</div>
+    <h4>Exclude tags</h4>
+    <p class="hint">Hides releases with any excluded tag. Releases without tags stay.</p>
+    ${FF.unwanted.length ? `<div class="sel">${picked(FF.unwanted, 'e')}</div>` : ''}
+    <input class="q" id="fexcq" type="search" placeholder="Find a tag to exclude" autocomplete="off" value="${esc(S.fExcQ)}">
+    <div class="tags" id="fexcr">${tagResults(S.fExcQ.trim().toLowerCase(), new Set(FF.unwanted), 'data-fexc')}</div>
+    <button class="clear f" data-fclear="1">Clear</button>`;
+}
+// Redrawn in place: the controller's focus stays on the same button, or goes
+// to the one that took its place.
+function redrawFPanel() {
+  const all = () => [...$('fbody').querySelectorAll('.f')];
+  const a = document.activeElement, i = all().indexOf(a), y = $('fbody').scrollTop;
+  const same = a && Object.entries(a.dataset).map(([k, v]) => `[data-${k}="${CSS.escape(v)}"]`).join('');
+  const box = a && $('fbody').contains(a) && a.id;
+  renderFPanel();
+  $('fbody').scrollTop = y;
+  if (box) return $(box).focus({ preventScroll: true });
+  if (i >= 0) ((same && $('fbody').querySelector(same)) || all()[Math.min(i, all().length - 1)])?.focus({ preventScroll: true });
+}
+let fPanelLast = null;
+function openFPanel() {
+  fPanelLast = document.activeElement;
+  renderFPanel();
+  openLayer($('fsheet'));
+  setTimeout(() => { const el = $('fbody').querySelector('.pick .chip') || $('fbody').querySelector('.clear'); el && el.focus({ preventScroll: true }); }, 60);
+}
+function closeFPanel() {
+  const a = document.activeElement;
+  if (a && $('fsheet').contains(a)) a.blur();
+  closeLayer($('fsheet'));
+  if (fPanelLast && document.body.classList.contains('pad')) fPanelLast.focus({ preventScroll: true });
+}
+// A tap changed the filter: the list starts over at the top when it comes.
+function feedFilterChanged() {
+  $('feed').scrollTop = 0;
+  redrawFPanel();
+  renderFeed();
+  watchCovers();
+}
 
 // ── Tabs
 function tab(t, focus) {
   S.tab = t; document.querySelectorAll('#launcher .tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   document.querySelectorAll('#launcher .view').forEach(v => v.classList.toggle('on', v.id === t));
+  // The Feed is asked for and drawn only once its tab has been opened; a
+  // reconnect asks again when it has (onOpen).
+  if (t === 'feed') { if (!S.fAsked) { S.fAsked = true; send({ t: 'feed' }); } renderFeed(); }
   if (focus) setTimeout(() => firstIn($(t)), 30);
 }
 // ── Layers (sheet, search, launch, modal): B / Esc closes the top one
-function openLayer(el) { S.layers = S.layers.filter(x => x !== el); S.layers.push(el); el.classList.add('open'); if (el === $('sheet')) $('scrim').classList.add('on'); }
-function closeLayer(el) { el.classList.remove('open'); S.layers = S.layers.filter(x => x !== el); if (el === $('sheet')) { $('scrim').classList.remove('on'); el.style.transform = ''; } }
+function openLayer(el) { S.layers = S.layers.filter(x => x !== el); S.layers.push(el); el.classList.add('open'); if (el === $('sheet') || el === $('fsheet')) $('scrim').classList.add('on'); }
+function closeLayer(el) { el.classList.remove('open'); S.layers = S.layers.filter(x => x !== el); if (el === $('sheet') || el === $('fsheet')) { if (!S.layers.some(x => x === $('sheet') || x === $('fsheet'))) $('scrim').classList.remove('on'); el.style.transform = ''; } }
 const top = () => S.layers[S.layers.length - 1];
 let lastFocus = null;
 function openSheet(id) {
@@ -1347,12 +1593,32 @@ function openSheet(id) {
   setTimeout(() => $('sbody').querySelector('.play:not(:disabled)')?.focus({preventScroll:true}) || firstIn($('sheet')), 60);
 }
 function closeSheet() { closeLayer($('sheet')); if (lastFocus && document.body.classList.contains('pad')) lastFocus.focus({preventScroll:true}); }
+// A feed release's sheet: no Play (nothing downloads from the phone); the
+// library game, when there is one, opens from here.
+function openFSheet(id) {
+  const r = frel(id); if (!r) return; lastFocus = document.activeElement;
+  const g = r.game_id ? byId(r.game_id) : null;
+  $('sbody').innerHTML = `${cover(r)}<h2>${esc(r.title)}</h2>${r.dev ? `<div class="dev">${esc(r.dev)}</div>` : ''}
+    <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><span class="status">${esc(r.kind_label || r.kind || 'Release')}</span>${r.fresh ? '<span class="status">✦ Fresh</span>' : ''}${r.watching ? '<span class="status">♥ Watching</span>' : ''}${r.in_library ? '<span class="status">In your library</span>' : ''}</div>
+    <div class="facts"><div><b>${esc(r.version || '—')}</b><span>Version</span></div><div><b>${esc(r.site_name || siteName(r.site))}</b><span>Site</span></div><div><b>${r.date ? esc(ago(r.date)) : '—'}</b><span>Released</span></div></div>
+    ${r.newer ? `<div class="note">★ <span>Newer than the copy on your PC${g ? ` (${esc(g.version)})` : ''}.</span></div>` : ''}
+    ${g ? `<button class="play f" data-fgame="${esc(g.id)}">${PLAYI}Open ${esc(g.title)}</button>` : ''}
+    <p style="font-size:13px;color:var(--mute);text-align:center;margin:10px 0 0">${g ? 'Opens the game in your library.' : 'Nothing downloads from the phone: releases are read here, played on the PC.'}</p>`;
+  openLayer($('sheet')); watchCovers();
+  setTimeout(() => $('sbody').querySelector('.play:not(:disabled)')?.focus({preventScroll:true}) || firstIn($('sheet')), 60);
+}
 // Swipe the sheet down to close it
 { let y0 = null, dy = 0; const sh = $('sheet');
   $('grab').addEventListener('pointerdown', e => { y0 = e.clientY; dy = 0; sh.style.transition = 'none'; $('grab').setPointerCapture(e.pointerId); });
   $('grab').addEventListener('pointermove', e => { if (y0 === null) return; dy = Math.max(0, e.clientY - y0); sh.style.transform = `translateY(${dy}px)`; });
   const end = () => { if (y0 === null) return; y0 = null; sh.style.transition = ''; if (dy > 90) closeSheet(); else sh.style.transform = ''; };
   $('grab').addEventListener('pointerup', end); $('grab').addEventListener('pointercancel', end); }
+// Swipe the filters panel down to close it
+{ let y0 = null, dy = 0; const sh = $('fsheet');
+  $('fgrab').addEventListener('pointerdown', e => { y0 = e.clientY; dy = 0; sh.style.transition = 'none'; $('fgrab').setPointerCapture(e.pointerId); });
+  $('fgrab').addEventListener('pointermove', e => { if (y0 === null) return; dy = Math.max(0, e.clientY - y0); sh.style.transform = `translateY(${dy}px)`; });
+  const end = () => { if (y0 === null) return; y0 = null; sh.style.transition = ''; if (dy > 90) closeFPanel(); else sh.style.transform = ''; };
+  $('fgrab').addEventListener('pointerup', end); $('fgrab').addEventListener('pointercancel', end); }
 // ── Search
 function openSearch() { $('q').value = ''; renderSearch(); openLayer($('search')); setTimeout(() => $('q').focus(), 60); }
 function renderSearch() {
@@ -1404,13 +1670,52 @@ $('launcher').addEventListener('click', e => {
   const t = e.target.closest('button'); if (!t || t.disabled) return;
   if (t.dataset.play) return play(t.dataset.play);
   if (t.dataset.open) { if (S.layers.includes($('search'))) closeLayer($('search')); return openSheet(t.dataset.open); }
+  if (t.dataset.fopen) { if (S.layers.includes($('search'))) closeLayer($('search')); return openFSheet(t.dataset.fopen); }
+  if (t.dataset.fgame) {
+    closeSheet();
+    tab('library', true);
+    const g = byId(t.dataset.fgame);
+    if (g) openSheet(g.id);
+    return;
+  }
   if (t.dataset.tab) return tab(t.dataset.tab);
   if (t.dataset.more) { S.filter = t.dataset.more; renderLib(); watchCovers(); return tab('library'); }
   if (t.dataset.filter) { S.filter = t.dataset.filter; renderLib(); watchCovers(); return $('chips').querySelector(`[data-filter="${S.filter}"]`).focus({preventScroll:true}); }
+  if (t.dataset.fchip) { FF.shelf = t.dataset.fchip; feedSet({ shelf: FF.shelf }); $('feed').scrollTop = 0; renderFeed(); watchCovers(); return $('fchips').querySelector(fchipSel())?.focus({preventScroll:true}); }
+  if (t.dataset.fsite) { const s = t.dataset.fsite; FF.hidden = FF.hidden.includes(s) ? FF.hidden.filter(x => x !== s) : FF.hidden.concat([s]); feedSet({ hidden_sites: FF.hidden }); return feedFilterChanged(); }
+  if (t.dataset.finc) { if (!FF.wanted.includes(t.dataset.finc)) FF.wanted.push(t.dataset.finc); S.fIncQ = ''; feedSet({ wanted: FF.wanted }); return feedFilterChanged(); }
+  if (t.dataset.fexc) { if (!FF.unwanted.includes(t.dataset.fexc)) FF.unwanted.push(t.dataset.fexc); S.fExcQ = ''; feedSet({ unwanted: FF.unwanted }); return feedFilterChanged(); }
+  if (t.dataset.frem) {
+    const k = t.dataset.ftag;
+    if (t.dataset.frem === 'i') { FF.wanted = FF.wanted.filter(x => x !== k); feedSet({ wanted: FF.wanted }); }
+    else { FF.unwanted = FF.unwanted.filter(x => x !== k); feedSet({ unwanted: FF.unwanted }); }
+    return feedFilterChanged();
+  }
+  if (t.dataset.fmode) { FF.any = t.dataset.fmode === 'or'; feedSet({ any: FF.any }); return feedFilterChanged(); }
+  if (t.dataset.fclear) { FF.hidden = []; FF.wanted = []; FF.unwanted = []; FF.any = false; feedSet({ hidden_sites: [], wanted: [], unwanted: [], any: false }); return feedFilterChanged(); }
 });
-$('scrim').onclick = closeSheet; $('openSearch').onclick = openSearch; $('closeSearch').onclick = () => closeLayer($('search'));
+$('scrim').onclick = () => { if (top() === $('fsheet')) return closeFPanel(); return closeSheet(); }; $('openSearch').onclick = openSearch; $('closeSearch').onclick = () => closeLayer($('search'));
 $('q').addEventListener('input', renderSearch); $('lcancel').onclick = cancelLaunch;
 $('sortBtn').onclick = () => { S.sort = (S.sort + 1) % SORTS.length; renderLib(); watchCovers(); };
+$('frefresh').onclick = () => {
+  if (!feed || feed.offline || feed.off || feed.refreshing || fRefreshing) return;
+  fRefreshing = true;
+  renderFeed();
+  send({ t: 'feed_refresh' });
+};
+$('ffilters').onclick = openFPanel;
+$('fclose').onclick = closeFPanel;
+// Type-to-find in the filters panel: only the tag lists redraw, so the box
+// keeps the focus while typing. The Feed's own search box sends its query
+// once typing stops.
+$('launcher').addEventListener('input', e => {
+  if (e.target.id === 'fquery') {
+    FF.query = e.target.value;
+    clearTimeout(fQueryTimer);
+    fQueryTimer = setTimeout(() => { fQueryTimer = 0; $('feed').scrollTop = 0; feedSet({ query: $('fquery').value }); }, 250);
+  } else if (e.target.id === 'fincq') { S.fIncQ = e.target.value; renderTagResults(); }
+  else if (e.target.id === 'fexcq') { S.fExcQ = e.target.value; renderTagResults(); }
+});
 $('openPc').onclick = () => send({ t: 'show', what: 'app' });
 
 // ── Focus moving for controllers and keys: nearest button in the pressed direction
@@ -1431,6 +1736,7 @@ function back() {
   if (l === $('modal')) return closeLayer(l);
   if (l === $('launch')) return cancelLaunch();
   if (l === $('search')) return closeLayer(l);
+  if (l === $('fsheet')) return closeFPanel();
   if (l === $('sheet')) return closeSheet();
   if (S.tab !== 'home') return tab('home', true);
 }
@@ -1438,7 +1744,11 @@ function cycle(d) {
   if (top()) return;
   if (S.tab === 'library' && document.activeElement && document.activeElement.closest('#library')) { const i = FILTERS.findIndex(f => f[0] === S.filter), n = i + d;
     if (n >= 0 && n < FILTERS.length) { S.filter = FILTERS[n][0]; renderLib(); watchCovers(); return $('chips').querySelector(`[data-filter="${S.filter}"]`).focus(); } }
-  tab(d > 0 ? 'library' : 'home', true);
+  if (S.tab === 'feed' && document.activeElement && document.activeElement.closest('#feed')) { const chips = [...$('fchips').querySelectorAll('[data-fchip]')];
+    const i = chips.findIndex(c => c.dataset.fchip === FF.shelf), n = i + d;
+    if (n >= 0 && n < chips.length) { FF.shelf = chips[n].dataset.fchip; feedSet({ shelf: FF.shelf }); $('feed').scrollTop = 0; renderFeed(); watchCovers(); return $('fchips').querySelector(fchipSel())?.focus({preventScroll:true}); } }
+  const order = ['home', 'feed', 'library'], i = order.indexOf(S.tab);
+  tab(order[(i + (d > 0 ? 1 : -1) + order.length) % order.length], true);
 }
 function quick() { const el = document.activeElement, id = el && (el.dataset.open || el.dataset.play); if (id) play(id); }
 function setPad(on, kind) { document.body.classList.toggle('pad', on); if (kind) document.body.classList.toggle('ps', kind === 'ps'); hints(); }
@@ -1450,6 +1760,10 @@ function hints() {
 // stream's own keyboard is never taken.
 addEventListener('keydown', e => {
   if (!S.visible) return;
+  // Typing in the Feed's search box: the box keeps its keys; Escape lets go.
+  if (e.target === $('fquery')) { if (e.key === 'Escape') { e.preventDefault(); $('fquery').blur(); } return; }
+  // Typing in the filters panel: only Escape (close the panel) is the page's.
+  if (e.target === $('fincq') || e.target === $('fexcq')) { if (e.key === 'Escape') { e.preventDefault(); back(); } return; }
   if (e.target === $('q') && !['ArrowDown','ArrowUp','Escape','Enter'].includes(e.key)) return;
   const k = e.key, map = {ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down'};
   if (map[k]) { e.preventDefault(); setPad(true); return move(map[k]); }
@@ -1513,6 +1827,23 @@ return {
       render();
       return true;
     }
+    if (m.t === 'feed') {
+      feed = m;
+      fRefreshing = false; // the app answered; its message says whether it's still working
+      fShowAsked = 0; // a new list came: the next scroll may ask again
+      const list = Array.isArray(m.releases) ? m.releases : [];
+      for (const r of list) {
+        if (r.id in covers && fCoverV[r.id] !== r.art) delete covers[r.id];
+        fCoverV[r.id] = r.art;
+      }
+      document.body.classList.toggle('discreet', !!m.discreet);
+      const was = JSON.stringify(FF);
+      followFilter(m); // the app's filter, unless it's older than a tap just made
+      // Changed on the PC while the panel is open here: the panel follows.
+      if (S.layers.includes($('fsheet')) && was !== JSON.stringify(FF)) redrawFPanel();
+      renderFeed(); watchCovers();
+      return true;
+    }
     if (m.t === 'art') { gotArt(m); return true; }
     if (m.t === 'launched') {
       if (m.id !== S.launching) return true;
@@ -1522,7 +1853,9 @@ return {
     }
     return false;
   },
-  onOpen() { send({ t: 'library' }); },
+  // The Feed is asked for only once its tab has been opened; a reconnect
+  // asks again when it has.
+  onOpen() { send({ t: 'library' }); if (S.fAsked) send({ t: 'feed' }); },
   onConnection(text, kind) {
     $('pcstate').textContent = text;
     $('pcdot').classList.toggle('off', kind === 'off');

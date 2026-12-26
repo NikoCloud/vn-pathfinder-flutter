@@ -21,6 +21,11 @@
 //!   {"t":"launcher","pc_view"}               whether phones may switch to the
 //!                                            app's own window (#77)
 //!   {"t":"library","games":[...],"discreet"} the phone launcher's game list
+//!   {"t":"feed",…}                      the phone launcher's feed of new
+//!                                        releases (#82): kept and sent on
+//!                                        untouched, whatever fields the app
+//!                                        adds (filter, shelves, tags, total,
+//!                                        token, …)
 //!   {"t":"art","id","path"}                  where a game's cover is (null: none)
 //!   {"t":"launched","id","error"}            a phone's Play: started, or why not
 //! To the app:
@@ -32,6 +37,10 @@
 //!   {"t":"map_udp","ports":[...]}            a phone from the internet needs
 //!                                            these UDP ports forwarded
 //!   {"t":"library_wanted"}                   a phone's launcher wants the list
+//!   {"t":"feed_wanted"}                      … and the feed of new releases
+//!   {"t":"feed_refresh"}                     … wants it refreshed
+//!   {"t":"feed_set","change":{…},"token"}    … changed the feed's filter: only
+//!                                            what changed, passed on as it came
 //!   {"t":"art_wanted","id"}                  ... and this game's cover
 //!   {"t":"launch","id"}                      ... and pressed Play on this game
 //!   {"t":"error","message"}
@@ -79,6 +88,12 @@ pub enum FromApp {
         #[serde(default)]
         discreet: bool,
     },
+    /// The phone launcher's feed of new releases (#82): the whole message,
+    /// kept and sent to every phone untouched, so fields the host doesn't
+    /// know of — the app's filter, shelves, tags, total, token — need no
+    /// host change. A phone asks for it with `feed`, the app refreshes it
+    /// with `feed_refresh`, and a phone changes its filter with `feed_set`.
+    Feed(serde_json::Value),
     Art { id: String, path: Option<String> },
     Launched {
         id: String,
@@ -99,6 +114,13 @@ pub enum ToApp<'a> {
     MapUdp { ports: Vec<u16> },
     Error { message: String },
     LibraryWanted,
+    /// A phone's launcher wants the feed of new releases (#82).
+    FeedWanted,
+    /// A phone's launcher wants the feed refreshed.
+    FeedRefresh,
+    /// A phone changed the feed's filter (#82): `change` holds only what
+    /// changed, `token` says which change it is. Passed on as it came.
+    FeedSet { change: serde_json::Value, token: serde_json::Value },
     ArtWanted { id: &'a str },
     Launch { id: &'a str },
 }
@@ -164,4 +186,57 @@ pub fn exit_with(pid: u32, before: fn()) {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_a_feed_order() {
+        let msg: FromApp = serde_json::from_str(concat!(
+            r#"{"t":"feed","releases":[{"id":"feed:ab12","title":"Glass Garden 2","kind":"update"}],"#,
+            r#""sites":[{"id":"f95zone","name":"F95Zone"}],"refreshing":false,"offline":false,"off":false,"#,
+            r#""refreshed":1764619200000,"problems":["LewdCorner"],"discreet":false,"#,
+            r#""shelves":[{"id":"all","label":"All releases"}],"total":7,"token":3,"brand_new":true}"#,
+        ))
+        .unwrap();
+        match msg {
+            // The whole message, untouched: fields the host doesn't know of
+            // go to the phones as the app wrote them. (serde consumes the
+            // tag; main.rs puts it back.)
+            FromApp::Feed(v) => {
+                assert!(v.get("t").is_none());
+                assert_eq!(v["releases"].as_array().map(|r| r.len()), Some(1));
+                assert_eq!(v["refreshed"].as_i64(), Some(1764619200000));
+                assert_eq!(v["problems"], serde_json::json!(["LewdCorner"]));
+                assert_eq!(v["total"], 7);
+                assert_eq!(v["token"], 3);
+                assert_eq!(v["brand_new"], true);
+            }
+            _ => panic!("expected a feed order"),
+        }
+    }
+
+    #[test]
+    fn a_bare_feed_order_works() {
+        let msg: FromApp = serde_json::from_str(r#"{"t":"feed"}"#).unwrap();
+        assert!(matches!(msg, FromApp::Feed(_)));
+    }
+
+    #[test]
+    fn feed_orders_to_the_app() {
+        assert_eq!(serde_json::to_string(&ToApp::FeedWanted).unwrap(), r#"{"t":"feed_wanted"}"#);
+        assert_eq!(serde_json::to_string(&ToApp::FeedRefresh).unwrap(), r#"{"t":"feed_refresh"}"#);
+    }
+
+    #[test]
+    fn a_feed_set_goes_on_as_it_came() {
+        let out = serde_json::to_string(&ToApp::FeedSet {
+            change: serde_json::json!({ "query": "tide", "any": false }),
+            token: serde_json::json!(7),
+        })
+        .unwrap();
+        assert_eq!(out, r#"{"t":"feed_set","change":{"any":false,"query":"tide"},"token":7}"#);
+    }
 }

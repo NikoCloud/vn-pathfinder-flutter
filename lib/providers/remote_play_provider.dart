@@ -152,7 +152,7 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
   /// change's token, which tells a phone its tap has been counted.
   static const _feedPage = 60;
   int _feedShow = _feedPage;
-  String? _feedToken;
+  Object? _feedToken;
 
   RemotePlayNotifier(this.ref) : super(RemotePlayState(devices: loadPairedDevices())) {
     ref.listen<(bool, bool)>(
@@ -308,10 +308,12 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
   /// same (#82). Answered at once, even when nothing changed.
   void _setFeed(Map<String, dynamic> m) {
     _feedWanted = true;
-    if (m['token'] case final String token) _feedToken = token;
+    _feedToken = m['token'] ?? _feedToken;
     if (m['change'] case final Map<String, dynamic> change) {
       ref.read(feedFilterProvider.notifier).update((f) => changeFeedFilter(f, change));
-      if (change['show'] case final int show) _feedShow = show.clamp(_feedPage, 2000);
+      // A new filter starts at the top, with a short list again.
+      final show = change['show'];
+      _feedShow = show is int ? show.clamp(_feedPage, 2000) : _feedPage;
     }
     _sendFeed();
   }

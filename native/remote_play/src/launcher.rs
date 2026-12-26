@@ -11,6 +11,11 @@
 //! Play only sends the game's id, so a phone can start nothing but the games
 //! the app listed.
 //!
+//! The feed of new releases (#82) works the same way: the app sends it, the
+//! host keeps the last message and sends it at once when a phone asks, and
+//! again whenever it changes. Covers go through the same art message, keyed
+//! by the release's id and art stamp.
+//!
 //! Messages bigger than one data channel message are sent in parts:
 //! `{"t":"part","n":id,"i":index,"of":count,"d":"…"}`, which the page puts
 //! back together and reads as one message.
@@ -43,7 +48,7 @@ const QUEUE_MAX: u64 = 4 * 1024 * 1024;
 
 /// Launcher messages from the page.
 #[derive(Deserialize)]
-#[serde(tag = "t", rename_all = "lowercase")]
+#[serde(tag = "t", rename_all = "snake_case")]
 pub enum FromPage {
     /// Send the game list.
     Library,
@@ -56,6 +61,13 @@ pub enum FromPage {
     },
     /// Start this game on the PC.
     Launch { id: String },
+    /// Send the feed of new releases (#82).
+    Feed,
+    /// Ask the PC to refresh the feed.
+    FeedRefresh,
+    /// Change the feed's filter (#82): `change` holds only what changed,
+    /// `token` tells the phone which change it is. Passed on as it came.
+    FeedSet { change: serde_json::Value, token: serde_json::Value },
 }
 
 #[derive(Default)]
@@ -72,6 +84,8 @@ struct Covers {
 pub struct Launcher {
     /// The last list from the app, as the message phones get.
     library: Mutex<Option<Arc<String>>>,
+    /// The last feed from the app, as the message phones get (#82).
+    feed: Mutex<Option<Arc<String>>>,
     covers: Mutex<Covers>,
     next_id: AtomicU32,
     jobs: mpsc::Sender<(String, String)>,
@@ -82,6 +96,7 @@ impl Launcher {
         let (jobs, rx) = mpsc::channel::<(String, String)>();
         let launcher = Arc::new(Self {
             library: Mutex::new(None),
+            feed: Mutex::new(None),
             covers: Mutex::new(Covers::default()),
             next_id: AtomicU32::new(1),
             jobs,
@@ -135,6 +150,22 @@ impl Launcher {
                 log::info!("a phone asked to start a game");
                 control::send(&control::ToApp::Launch { id: &id });
             }
+            FromPage::Feed => {
+                if let Some(list) = self.feed.lock().clone() {
+                    self.send(channel, &list);
+                }
+                // Fresh from the app either way.
+                control::send(&control::ToApp::FeedWanted);
+            }
+            FromPage::FeedRefresh => {
+                log::info!("a phone asked to refresh the feed");
+                control::send(&control::ToApp::FeedRefresh);
+            }
+            FromPage::FeedSet { change, token } => {
+                // Only what changed, and the token of the change: the app and
+                // the phones agree on it, the host only carries it.
+                control::send(&control::ToApp::FeedSet { change, token });
+            }
         }
     }
 
@@ -144,6 +175,16 @@ impl Launcher {
             serde_json::json!({ "t": "library", "games": games, "discreet": discreet }).to_string(),
         );
         *self.library.lock() = Some(msg.clone());
+        for c in channels {
+            self.send(c, &msg);
+        }
+    }
+
+    /// The app's feed of new releases (#82): `{"t":"feed",…}` as the message
+    /// phones get. Kept, and sent at once when a phone asks, like the library.
+    pub fn set_feed(&self, msg: serde_json::Value, channels: &[Channel]) {
+        let msg = Arc::new(msg.to_string());
+        *self.feed.lock() = Some(msg.clone());
         for c in channels {
             self.send(c, &msg);
         }
@@ -292,6 +333,32 @@ mod tests {
         assert!(matches!(serde_json::from_str::<FromPage>(r#"{"t":"launch","id":"x"}"#), Ok(FromPage::Launch { .. })));
         // Game input isn't a launcher message.
         assert!(serde_json::from_str::<FromPage>(r#"{"t":"tap","x":0.5,"y":0.5}"#).is_err());
+    }
+
+    #[test]
+    fn feed_messages() {
+        assert!(matches!(serde_json::from_str::<FromPage>(r#"{"t":"feed"}"#), Ok(FromPage::Feed)));
+        assert!(matches!(serde_json::from_str::<FromPage>(r#"{"t":"feed_refresh"}"#), Ok(FromPage::FeedRefresh)));
+        let set: FromPage = serde_json::from_str(r#"{"t":"feed_set","change":{"query":"tide"},"token":7}"#).unwrap();
+        match set {
+            FromPage::FeedSet { change, token } => {
+                assert_eq!(change, serde_json::json!({ "query": "tide" }));
+                assert_eq!(token, serde_json::json!(7));
+            }
+            _ => panic!("expected a feed_set"),
+        }
+    }
+
+    #[test]
+    fn feed_is_kept_for_a_phone_that_asks() {
+        let launcher = Launcher::new();
+        let channel: Channel = Arc::new(Mutex::new(None));
+        // A phone asking before anything arrived gets nothing, and no error.
+        launcher.from_page(FromPage::Feed, &channel);
+        launcher.set_feed(serde_json::json!({ "t": "feed", "releases": [] }), &[]);
+        // Kept: asking again, on a channel with nothing in it, doesn't panic.
+        launcher.from_page(FromPage::Feed, &channel);
+        launcher.from_page(FromPage::FeedRefresh, &channel);
     }
 
     #[test]

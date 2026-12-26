@@ -534,6 +534,16 @@ fn on_order(app: &App, msg: control::FromApp) {
             let channels = app.director.channels.lock().clone();
             app.launcher.set_library(games, discreet, &channels);
         }
+        Feed(msg) => {
+            // The app's message, untouched but for the tag serde consumed:
+            // fields the host doesn't know of (the app's filter, shelves,
+            // tags, total, token) go to the phones as the app wrote them,
+            // so new fields need no host change.
+            let mut msg = msg;
+            msg["t"] = serde_json::json!("feed");
+            let channels = app.director.channels.lock().clone();
+            app.launcher.set_feed(msg, &channels);
+        }
         Art { id, path } => app.launcher.art_placed(id, path),
         Launched { id, error } => {
             let channels = app.director.channels.lock().clone();
