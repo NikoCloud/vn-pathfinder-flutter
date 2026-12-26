@@ -38,14 +38,27 @@
   body.sides #bar, body.nocontrols #bar, body.nocontrols .rail { display: none !important; }
 
   /* Everything else lives in a drawer behind a small tab at the top. */
-  #tab { position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 72px; height: 22px; padding: 0; border-radius: 0 0 14px 14px; border: 0; background: #fff3; color: #fff; font-size: 16px; line-height: 18px; z-index: 3; }
+  /* The top menu: Library | Game (Page) | ⋯ — top centre of every screen,
+     the same place, the current one highlighted. The launcher's header
+     leaves room for it (its .top always starts below). */
+  #topmenu { position: fixed; top: 0; left: 50%; transform: translateX(-50%); display: flex; z-index: 7; border-radius: 0 0 14px 14px; overflow: hidden; box-shadow: 0 1px 8px #0004; }
+  #topmenu button { height: 30px; padding: 0 16px; border: 0; border-radius: 0; background: #333845e8; color: #fff; font-size: 12px; font-weight: 600; line-height: 18px; }
+  #topmenu button + button { border-left: 1px solid #ffffff26; }
+  #topmenu button.on { background: #4FD1A5; color: #05241a; }
+  #topmenu #tmMore { font-size: 15px; line-height: 14px; padding: 0 12px; }
   #scrim { position: fixed; inset: 0; background: #0006; display: none; z-index: 4; }
-  #drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 230px; max-width: 80vw; background: #151515; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; padding: 12px; padding-top: max(12px, env(safe-area-inset-top)); padding-right: max(12px, env(safe-area-inset-right)); overflow-y: auto; transform: translateX(105%); transition: transform .18s ease-out; z-index: 5; box-sizing: border-box; }
+  /* The drawer's own dimmer, above the launcher (z6) and the top menu (z7). */
+  #dscrim { position: fixed; inset: 0; background: #0006; display: none; z-index: 8; }
+  #drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 230px; max-width: 80vw; background: #151515; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; padding: 12px; padding-top: max(12px, env(safe-area-inset-top)); padding-right: max(12px, env(safe-area-inset-right)); overflow-y: auto; transform: translateX(105%); transition: transform .18s ease-out; z-index: 9; box-sizing: border-box; }
   body.drawer #drawer { transform: none; }
-  body.drawer #scrim { display: block; }
+  body.drawer #dscrim { display: block; }
   #drawer .head { display: flex; justify-content: space-between; align-items: center; color: #999; margin-bottom: 4px; }
   #drawer .head button { padding: 4px 10px; }
   #drawer button { text-align: left; padding: 12px; }
+  /* What can't work is greyed with one short line saying why, never hidden. */
+  #drawer .why { display: none; }
+  #drawer button[disabled] { color: #7d8494; }
+  #drawer button[disabled] .why { display: block; font-size: 11px; line-height: 1.35; color: #6a7080; font-weight: 400; margin-top: 3px; }
   #closeGame { color: #f88; }
   /* Short screens (phones in landscape): two columns, so it all fits. */
   @media (max-height: 520px) {
@@ -53,15 +66,19 @@
     #drawer .head { grid-column: 1 / -1; }
   }
 
-  /* Game keys (Ren'Py's) mean nothing in the app; hidden while it's on screen. */
-  body:not(.game) [data-game], body:not(.hasgame) [data-needgame] { display: none !important; }
+  /* Game keys (Ren'Py's) mean nothing in the app; hidden while it's on screen.
+     The download page's buttons only while the page is on screen. The rails
+     only ever hold game buttons. */
+  body:not(.game) [data-game] { display: none !important; }
+  body:not(.site) [data-site] { display: none !important; }
+  body:not(.game) .rail { display: none !important; }
   /* Nothing streaming: the browser keeps the last picture, so dim it. */
   body.none video { opacity: 0.15; }
   /* Disconnected: a still page with one button, nothing streaming. */
   #offline { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: #000; z-index: 2; }
   #offline button { background: var(--accent); color: #000; border: 0; border-radius: 12px; padding: 16px 36px; font: 600 18px system-ui, sans-serif; }
   body.offline #offline { display: flex; }
-  body.offline #bar, body.offline .rail, body.offline #tab { display: none !important; }
+  body.offline #bar, body.offline .rail { display: none !important; }
   /* The pass-through keyboard: an input the phone's keyboard types into,
      kept out of sight. */
   #kb { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; }
@@ -78,12 +95,8 @@
   #pairMsg { min-height: 1.4em; color: #fc8; }
   #status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; pointer-events: none; }
 
-  /* Back to the launcher from a game, beside the drawer tab. */
-  #libTab { position: absolute; top: 0; left: calc(50% - 128px); width: 84px; height: 22px; padding: 0; border-radius: 0 0 14px 14px; border: 0; background: #fff3; color: #fff; font-size: 12px; line-height: 18px; z-index: 3; }
-  body.offline #libTab { display: none !important; }
-  /* And back to the game from the launcher, in the same spot (#libTab's twin). */
-  #gameTab { position: fixed; top: 0; left: calc(50% - 128px); width: 84px; height: 22px; padding: 0; border-radius: 0 0 14px 14px; border: 0; background: #4FD1A5; color: #05241a; font: 600 12px/18px system-ui, sans-serif; z-index: 7; display: none; }
-  body.launcher.hasgame:not(.offline) #gameTab { display: block; }
+  /* The top menu lives above all of this, at the top centre (see #topmenu);
+     the launcher's header always starts below it. */
   body:not(.pcview) #switch { display: none !important; }
   #quitGame { color: #fc8; }
 
@@ -98,7 +111,7 @@
   /* Out of the way when the pad isn't in use; back as soon as it's touched. */
   #cursor { transition: opacity .4s; }
   #cursor.idle { opacity: 0; transition: opacity .6s; }
-  body.trackpad.game #pad, body.trackpad.app #pad, body.trackpad.game #cursor, body.trackpad.app #cursor { display: block; }
+  body.trackpad.game #pad, body.trackpad.app #pad, body.trackpad.site #pad, body.trackpad.game #cursor, body.trackpad.app #cursor, body.trackpad.site #cursor { display: block; }
   body.offline #pad, body.offline #cursor { display: none !important; }
 
   /* ── The phone launcher (#77) ── */
@@ -108,7 +121,7 @@
 #launcher button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 #launcher{position:absolute;inset:0;container:app/size;background:var(--bg)}
 #launcher #shell{position:absolute;inset:0;display:grid;grid-template-rows:auto 1fr auto}
-#launcher .top{display:flex;align-items:center;gap:10px;padding:max(12px,env(safe-area-inset-top)) 16px 8px}
+#launcher .top{display:flex;align-items:center;gap:10px;padding:max(36px,env(safe-area-inset-top)) 16px 8px}
 #launcher .pc{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink2);padding:8px 12px 8px 10px;border-radius:999px;background:var(--card)}
 #launcher .pc i{width:8px;height:8px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 3px #4fd1a533}
 #launcher .pc b{color:var(--ink);font-weight:600}
@@ -240,12 +253,28 @@
 #launcher .psect-tags .chip{height:32px;font-size:13px}
 #launcher .psect-links{display:flex;flex-direction:column;gap:8px;margin:8px 0}
 #launcher .psect-links a{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;color:var(--acc);text-decoration:none}
+/* The downloads, over the lists while their sheet is closed. */
+#launcher #dlpill{position:absolute;left:12px;right:12px;bottom:calc(74px + env(safe-area-inset-bottom));z-index:4;display:none;flex-direction:column;gap:2px;padding:10px 14px 12px;border-radius:16px;background:var(--card2);border:1px solid var(--line);box-shadow:0 8px 24px #0008;text-align:left;color:var(--ink);overflow:hidden}
+#launcher #dlpill.on{display:flex}
+#launcher #dlpill b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#launcher #dlpill span{font-size:12.5px;color:var(--mute)}
+#launcher #dlpill.ask span{color:var(--amber)}
+#launcher #dlpill i{position:absolute;left:0;bottom:0;height:3px;background:var(--acc)}
+#launcher:has(#dlpill.on) .view{padding-bottom:96px}
+#launcher .dlwhy{margin:8px 0 0;text-align:center;font-size:13px;color:var(--amber)}
+#launcher [data-dl]:disabled{opacity:.45}
+/* The download choices: the links that open the site's real page, and the
+   job buttons under them. */
+#launcher #dlbody .links{display:flex;flex-direction:column;gap:8px;margin:8px 0}
+#launcher #dlbody .links button{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px;color:var(--acc);text-align:left;font-weight:600}
+#launcher #dlbody .jacts{display:flex;gap:8px;margin-top:8px}
+#launcher #dlbody .jacts button{height:38px;padding:0 14px;border-radius:12px;font-size:14px}
 #launcher .psect-shots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:8px 0}
 #launcher .pload{display:flex;align-items:center;gap:8px;color:var(--mute);font-size:14px;margin:14px 0}
 #launcher .pload svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;animation:spin 1s linear infinite}
 #launcher .shint{flex:none;touch-action:none;cursor:grab;text-align:center;font-size:12px;color:var(--mute);padding:0 12px 8px}
 #launcher .shint[hidden]{display:none}
-#launcher #sheet.full{top:0;max-height:100%;border-radius:0;padding-top:env(safe-area-inset-top)}
+#launcher #sheet.full{top:0;max-height:100%;border-radius:0;padding-top:max(32px,env(safe-area-inset-top))}
 /* A shot seen full screen (#82): the big picture, swiped left and right */
 #launcher #shotview{position:absolute;inset:0;z-index:10;background:#000;display:none;align-items:center;justify-content:center;touch-action:none}
 #launcher #shotview.open{display:flex}
@@ -275,8 +304,8 @@ body.ps #launcher .g.a,body.ps #launcher .g.b,body.ps #launcher .g.x,body.ps #la
 /* Layers */
 #launcher .scrim{position:absolute;inset:0;background:#000a;opacity:0;visibility:hidden;transition:.25s;z-index:5}
 #launcher .scrim.on{opacity:1;visibility:visible}
-#launcher #sheet,#launcher #fsheet{position:absolute;left:0;right:0;bottom:0;max-height:90%;z-index:6;background:var(--card);border-radius:26px 26px 0 0;transform:translateY(105%);transition:transform .3s cubic-bezier(.2,.8,.2,1),inset .3s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;overflow:hidden}
-#launcher #sheet.open,#launcher #fsheet.open{transform:none}
+#launcher #sheet,#launcher #fsheet,#launcher #dlsheet{position:absolute;left:0;right:0;bottom:0;max-height:90%;z-index:6;background:var(--card);border-radius:26px 26px 0 0;transform:translateY(105%);transition:transform .3s cubic-bezier(.2,.8,.2,1),inset .3s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;overflow:hidden}
+#launcher #sheet.open,#launcher #fsheet.open,#launcher #dlsheet.open{transform:none}
 #launcher .grab{height:26px;display:grid;place-items:center;flex:none;touch-action:none;cursor:grab}
 #launcher .grab::before{content:"";width:44px;height:5px;border-radius:3px;background:var(--act)}
 #launcher .sbody{overflow-y:auto;padding:0 18px max(18px,env(safe-area-inset-bottom))}
@@ -285,6 +314,7 @@ body.ps #launcher .g.a,body.ps #launcher .g.b,body.ps #launcher .g.x,body.ps #la
 #launcher .dev{color:var(--ink2);font-size:15px}
 #launcher .facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:16px 0}
 #launcher .sbody .play{width:100%}
+#launcher .sbody .ghost{width:100%;margin-top:10px}
 #launcher .facts div{background:var(--card2);border-radius:14px;padding:10px 12px}
 #launcher .facts b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #launcher .facts span{font-size:12px;color:var(--mute)}
@@ -294,7 +324,7 @@ body.ps #launcher .g.a,body.ps #launcher .g.b,body.ps #launcher .g.x,body.ps #la
 /* Search */
 #launcher #search{position:absolute;inset:0;z-index:7;background:var(--bg);display:flex;flex-direction:column;opacity:0;visibility:hidden;transform:translateY(12px);transition:.22s}
 #launcher #search.open{opacity:1;visibility:visible;transform:none}
-#launcher .sfield{display:flex;gap:10px;align-items:center;padding:max(12px,env(safe-area-inset-top)) 16px 8px}
+#launcher .sfield{display:flex;gap:10px;align-items:center;padding:max(36px,env(safe-area-inset-top)) 16px 8px}
 #launcher .sfield label{flex:1;display:flex;align-items:center;gap:8px;background:var(--card);border-radius:14px;padding:0 14px;height:48px}
 #launcher .sfield svg{width:20px;height:20px;stroke:var(--mute);fill:none;stroke-width:2}
 #launcher #q{flex:1;background:none;border:0;color:var(--ink);font:16px var(--sans);outline:0;height:100%}
@@ -324,8 +354,17 @@ body.ps #launcher .g.a,body.ps #launcher .g.b,body.ps #launcher .g.x,body.ps #la
 #launcher #modal h3{margin:0 0 6px;font:600 21px/1.2 var(--serif)}
 #launcher #modal p{margin:0 0 16px;color:var(--ink2);font-size:15px}
 #launcher #modal .acts{margin:0}
-#launcher #toast{position:absolute;left:50%;top:max(14px,env(safe-area-inset-top));transform:translate(-50%,-80px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;font-weight:600;z-index:20;transition:transform .3s;white-space:nowrap}
-#launcher #toast.on{transform:translate(-50%,0)}
+/* The toast is page-level: it shows over the stream and the download page
+   too, not only over the launcher. */
+#toast{position:fixed;left:50%;top:max(38px,calc(env(safe-area-inset-top) + 34px));transform:translate(-50%,-150px);background:var(--ink,#E8EBF1);color:#0D1017;padding:10px 16px;border-radius:20px;font-size:14px;font-weight:600;line-height:1.35;text-align:center;z-index:11;transition:transform .3s;width:max-content;max-width:min(92vw,440px)}
+#toast.on{transform:translate(-50%,0)}
+/* The download page blocked a jump to another site. */
+#blocked{position:fixed;inset:0;z-index:11;display:none;align-items:center;justify-content:center;background:#000a;padding:24px}
+#blocked.on{display:flex}
+#blocked .box{background:#151925;border:1px solid #252B3A;border-radius:18px;padding:18px;max-width:320px;width:100%;text-align:center;color:#E8EBF1;font-size:15px;line-height:1.4}
+#blocked .acts{display:flex;gap:10px;margin-top:16px;justify-content:center}
+#blocked button{padding:11px 16px;border-radius:12px;background:#222;color:#eee;border:1px solid #333;font:inherit}
+#blockedGo{background:#4FD1A5;color:#05241a;font-weight:600}
 #launcher #install{position:absolute;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:15;display:none;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:12px 12px 12px 14px;border-radius:18px;background:var(--card2);border:1px solid var(--line);box-shadow:0 10px 30px #0008;max-width:520px;margin:0 auto}
 #launcher #install.on{display:flex}
 #launcher #install img{width:44px;height:44px;border-radius:11px;flex:0 0 auto}
@@ -336,8 +375,9 @@ body.ps #launcher .g.a,body.ps #launcher .g.b,body.ps #launcher .g.x,body.ps #la
 #launcher #installYes{background:var(--acc);color:var(--onacc)}
 #launcher #installNo{background:none;color:var(--mute)}
 @container app (orientation:landscape){
+#launcher #dlpill{left:auto;width:min(360px,46%);bottom:max(12px,env(safe-area-inset-bottom))}
 #launcher #shell{grid-template-columns:84px 1fr;grid-template-rows:auto 1fr auto}
-#launcher .top{grid-column:2;padding-top:10px}
+#launcher .top{grid-column:2;padding-top:max(36px,env(safe-area-inset-top))}
 #launcher .tabs{grid-row:1/-1;grid-column:1;flex-direction:column;justify-content:center;gap:8px;border-top:0;border-right:1px solid var(--line);padding:max(8px,env(safe-area-inset-left)) 6px}
 #launcher .tab{flex:none;min-height:64px}
 #launcher #views{grid-column:2}
@@ -348,8 +388,8 @@ body.ps #launcher .g.a,body.ps #launcher .g.b,body.ps #launcher .g.x,body.ps #la
 #launcher .shelf:first-of-type{margin-top:4px}
 #launcher .row .card{width:30cqw}
 #launcher .grid{grid-template-columns:repeat(4,minmax(0,1fr))}
-#launcher #sheet,#launcher #fsheet{left:auto;top:0;width:min(470px,58%);max-height:none;border-radius:26px 0 0 26px;transform:translateX(105%)}
-#launcher #sheet.open,#launcher #fsheet.open{transform:none}
+#launcher #sheet,#launcher #fsheet,#launcher #dlsheet{left:auto;top:0;width:min(470px,58%);max-height:none;border-radius:26px 0 0 26px;padding-top:32px;transform:translateX(105%)}
+#launcher #sheet.open,#launcher #fsheet.open,#launcher #dlsheet.open{transform:none}
 #launcher .grab{display:none}
 #launcher .shint{display:none}
 #launcher .psect{display:block}
@@ -360,7 +400,6 @@ body.ps #launcher .g.a,body.ps #launcher .g.b,body.ps #launcher .g.x,body.ps #la
 #launcher,#launcher *{animation:none!important;transition:none!important}
 }
 #launcher{position:fixed;z-index:6;display:none}
-body.hasgame #launcher .top{padding-top:max(26px,env(safe-area-inset-top))}
 body.launcher #launcher{display:block}
 body.offline #launcher,body.unpaired #launcher{display:none}
 body.discreet #launcher .cv img,body.discreet #launcher .hero img,body.discreet #launcher #launch img{filter:blur(18px)}
@@ -384,8 +423,6 @@ body.discreet #launcher #limg{filter:blur(40px) brightness(.45)}
       <div id="stats"></div>
       <div id="cursor"></div>
       <div id="pad" aria-label="Trackpad"></div>
-      <button id="libTab" aria-label="Back to your library">Library</button>
-      <button id="tab" aria-label="More controls">⋯</button>
       <div id="offline"><div>Not connected</div><button id="connectBtn">Connect</button></div>
     </div>
     <div class="rail" id="railR"></div>
@@ -399,6 +436,12 @@ body.discreet #launcher #limg{filter:blur(40px) brightness(.45)}
     <div class="group" id="groupR">
       <button data-game id="menuBtn" title="Right click: game menu">Menu</button>
       <button data-game class="big" data-tap="13" title="Enter">Enter ▶</button>
+    </div>
+    <div class="group" id="groupS">
+      <button data-site id="siteClose" title="Close the download page">Close</button>
+      <button data-site class="big" id="siteBack" title="Back in the page">◀ Back</button>
+      <button data-site id="siteReload" title="Reload the page">Reload</button>
+      <button data-site id="siteKb" title="Keyboard: every key goes straight to the PC">Keyboard</button>
     </div>
   </div>
 </div>
@@ -441,34 +484,41 @@ body.discreet #launcher #limg{filter:blur(40px) brightness(.45)}
   <div class="scrim" id="scrim"></div>
   <aside id="sheet" aria-label="Game details"><div class="grab" id="grab"></div><div class="shint" id="shint" hidden>Swipe up for the full page</div><div class="sbody" id="sbody"></div></aside>
  <aside id="fsheet" aria-label="Feed filters"><div class="grab" id="fgrab"></div><div class="fphead"><h3>Filters</h3><button class="f" id="fclose" aria-label="Close the filters">✕</button></div><div class="fp" id="fbody"></div></aside>
+ <button id="dlpill" class="f" aria-label="Downloads"><b id="dlpillT"></b><span id="dlpillS"></span><i id="dlpillB"></i></button>
+ <aside id="dlsheet" aria-label="Downloads"><div class="grab" id="dgrab"></div><div class="fphead"><h3 id="dlTitle">Download</h3><button class="f" id="dlClose" aria-label="Close the download">✕</button></div><div class="fp" id="dlbody"></div></aside>
   <div id="search" aria-label="Search"><div class="sfield"><label><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" class="f" type="search" placeholder="Search your library" autocomplete="off" aria-label="Search your library"></label><button class="ghost f" id="closeSearch" style="height:48px;background:none">Cancel</button></div><div id="sres"></div></div>
   <div id="launch"><img id="limg" alt=""><div class="cv done" id="lcv"></div><h2 id="ltitle"></h2><div id="lstep"></div><div class="bar"><i></i></div><button class="ghost f" id="lcancel">Cancel</button></div>
   <div id="shotview" aria-label="Picture"><img id="shotImg" alt=""><div id="shotLoad" hidden>Loading…</div><button class="f" id="shotClose" aria-label="Close the picture">✕</button><div id="shotCount"></div></div>
   <div id="modal"><div class="box"><h3 id="mt"></h3><p id="mp"></p><div class="acts"><button class="ghost f" id="mno" style="background:var(--card2)">Not now</button><button class="play f" id="myes" style="font-size:16px"></button></div></div></div>
-  <div id="toast"></div>
   <div id="install" role="dialog" aria-label="Install VN Pathfinder"><img src="/icon-192.png" alt=""><div class="t"><b>Install VN Pathfinder</b><span id="installText">Full screen, from your home screen.</span></div><div class="acts"><button class="f" id="installNo">Not now</button><button class="f" id="installYes">Install</button></div></div>
-</div>
-<div id="pair">
+  </div>
+  <div id="pair">
   <h1>Pair this phone with VN Pathfinder</h1>
   <p>On the PC, open Settings, Remote play, and press <b>Pair a phone</b>. Scan the QR code, or type the 6-digit code here.</p>
   <input id="pairName" type="text" maxlength="60" placeholder="This phone's name" aria-label="This phone's name">
   <input id="pairCode" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="000000" autocomplete="one-time-code" aria-label="6-digit code">
   <button id="pairBtn">Pair</button>
   <div id="pairMsg"></div>
-</div>
-<button id="gameTab" aria-label="Back to the game">Game</button>
-<div id="scrim"></div>
+  </div>
+  <div id="topmenu" aria-label="Views">
+  <button id="tmLib" aria-label="Your library">Library</button>
+  <button id="tmMid" aria-label="The game">Game</button>
+  <button id="tmMore" aria-label="More controls">⋯</button>
+  </div>
+  <div id="blocked"><div class="box"><span id="blockedText"></span><div class="acts"><button id="blockedGo">Go there anyway</button><button id="blockedDismiss">Dismiss</button></div></div></div>
+  <div id="toast"></div>
+  <div id="dscrim"></div>
 <div id="drawer" aria-label="Controls">
-  <div class="head"><span>Remote play</span><button id="drawerClose" aria-label="Close">✕</button></div>
-  <button id="switch" data-needgame title="Switch between VN Pathfinder and the game">Show the app</button>
-  <button id="kbBtn" title="Keyboard: every key goes straight to the PC">Keyboard</button>
-  <button data-game data-tap="65" title="A key: auto-forward">Auto-forward</button>
-  <button id="statsBtn">Stats</button>
-  <button id="padBtn" title="A small trackpad for small things on screen">Trackpad</button>
-  <button id="fullBtn">Full screen</button>
-  <button id="disconnectBtn" title="Stop streaming; the page stays open">Disconnect</button>
-  <button id="quitGame" data-needgame title="Ask the game to close, like its close button">Quit game</button>
-  <button id="closeGame" data-needgame title="Force-close the game">Close game</button>
+ <div class="head"><span>Remote play</span><button id="drawerClose" aria-label="Close">✕</button></div>
+ <button id="switch" title="Switch between VN Pathfinder and the game"><span class="lbl">Show the app</span><small class="why"></small></button>
+ <button id="kbBtn" title="Keyboard: every key goes straight to the PC"><span class="lbl">Keyboard</span><small class="why"></small></button>
+ <button id="autoFwd" data-tap="65" title="A key: auto-forward"><span class="lbl">Auto-forward</span><small class="why"></small></button>
+ <button id="statsBtn"><span class="lbl">Stats</span><small class="why"></small></button>
+ <button id="padBtn" title="A small trackpad for small things on screen"><span class="lbl">Trackpad</span><small class="why"></small></button>
+ <button id="fullBtn"><span class="lbl">Full screen</span><small class="why"></small></button>
+ <button id="disconnectBtn" title="Stop streaming; the page stays open"><span class="lbl">Disconnect</span><small class="why"></small></button>
+ <button id="quitGame" title="Ask the game to close, like its close button"><span class="lbl">Quit game</span><small class="why"></small></button>
+ <button id="closeGame" title="Force-close the game"><span class="lbl">Close game</span><small class="why"></small></button>
 </div>
 <script>
 const video = document.getElementById('v');
@@ -701,7 +751,7 @@ let press = null;
 const fingers = new Map();
 let pinch = null, pinched = false;
 stage.addEventListener('pointerdown', e => {
-  if (e.target.closest('#tab, #offline, #pad')) return;
+  if (e.target.closest('#offline, #pad')) return;
   fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (fingers.size >= 2) {
     if (press) clearTimeout(press.timer);
@@ -713,7 +763,8 @@ stage.addEventListener('pointerdown', e => {
   if (pinched) return;
   press = { x: e.clientX, y: e.clientY, lastY: e.clientY, t: performance.now(), moved: false, long: false };
   press.timer = setTimeout(() => {
-    if (press && !press.moved) {
+    // The download page has no right click; only the game does.
+    if (press && !press.moved && showing !== 'site') {
       press.long = true;
       const f = toFraction(press.x, press.y);
       if (f) send({ t: 'right', ...f });
@@ -725,6 +776,19 @@ stage.addEventListener('pointermove', e => {
   if (pinch) { movePinch(); return; }
   if (!press) return;
   if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > 12) press.moved = true;
+  if (showing === 'site') {
+    // The download page: it stays under the finger. A wheel notch is 120
+    // units and scrolls a page 100 of its pixels, which are the phone's own.
+    // Whole units only; what's left over waits for the next move.
+    if (!press.moved) return;
+    const unit = 100 / 120 * zoom.z;
+    const units = Math.trunc((e.clientY - press.lastY) / unit);
+    if (!units) return;
+    const f = toFraction(press.x, press.y);
+    if (f) send({ t: 'wheel', ...f, dy: units / 120 });
+    press.lastY += units * unit;
+    return;
+  }
   const step = 40;
   while (Math.abs(e.clientY - press.lastY) >= step) {
     const dir = e.clientY > press.lastY ? 1 : -1; // drag down = wheel up = roll back
@@ -924,14 +988,58 @@ for (const b of document.querySelectorAll('button[data-hold], button[data-tap]')
 document.getElementById('backBtn').onclick = () => send({ t: 'wheel', x: 0.5, y: 0.5, dy: 1 });
 document.getElementById('menuBtn').onclick = () => send({ t: 'right', x: 0.5, y: 0.5 });
 
-// The drawer.
+// The drawer, behind the ⋯ of the top menu.
 const openDrawer = () => document.body.classList.add('drawer');
 const closeDrawer = () => document.body.classList.remove('drawer');
-document.getElementById('tab').onclick = openDrawer;
-document.getElementById('scrim').onclick = closeDrawer;
+document.getElementById('tmMore').onclick = openDrawer;
+document.getElementById('dscrim').onclick = closeDrawer;
 document.getElementById('drawerClose').onclick = closeDrawer;
 // Most drawer buttons close it once used.
 for (const b of document.querySelectorAll('#drawer button:not(#drawerClose)')) b.addEventListener('click', closeDrawer);
+
+// The top menu: Library | Game (Page) | ⋯ — top centre of every screen, the
+// same place, the current one highlighted. The launcher's header always
+// starts below it, so it covers nothing of its own.
+const midIsPage = () => !document.body.classList.contains('hasgame') && typeof LAUNCHER !== 'undefined' && LAUNCHER.siteOpen();
+function renderTopMenu() {
+  const lib = document.getElementById('tmLib'), mid = document.getElementById('tmMid');
+  const page = midIsPage();
+  lib.classList.toggle('on', showing !== 'game' && showing !== 'site');
+  mid.textContent = page ? 'Page' : 'Game';
+  mid.setAttribute('aria-label', page ? 'The download page' : 'The game');
+  mid.classList.toggle('on', showing === 'game' || showing === 'site');
+}
+// The drawer always lists everything; what can't work right now is greyed
+// with one short line saying why, never hidden. Full screen works everywhere.
+function renderDrawer() {
+  const off = document.body.classList.contains('offline');
+  const game = document.body.classList.contains('hasgame');
+  const inGame = showing === 'game';
+  const streaming = inGame || showing === 'home' || showing === 'site';
+  const grey = (id, ok, why) => {
+    const b = document.getElementById(id);
+    b.disabled = !ok;
+    const w = b.querySelector('.why');
+    if (w) w.textContent = ok ? '' : why;
+  };
+  document.querySelector('#switch .lbl').textContent = inGame ? 'Show the app' : 'Back to the game';
+  grey('switch', game, off ? 'Not connected.' : 'No game is running on the PC.');
+  grey('kbBtn', !off && streaming, off ? 'Not connected.' : 'Nothing is on screen to type into.');
+  grey('autoFwd', inGame, off ? 'Not connected.' : 'Only works in a game.');
+  grey('statsBtn', !off, 'Not connected.');
+  grey('padBtn', !off && streaming, off ? 'Not connected.' : 'Nothing is on screen.');
+  grey('fullBtn', true, '');
+  document.querySelector('#disconnectBtn .lbl').textContent = off ? 'Connect' : 'Disconnect';
+  grey('disconnectBtn', true, '');
+  grey('quitGame', game, off ? 'Not connected.' : 'No game is running on the PC.');
+  grey('closeGame', game, off ? 'Not connected.' : 'No game is running on the PC.');
+}
+function updateChrome() { renderTopMenu(); renderDrawer(); }
+
+// The toast is page-level: it shows over the stream and the download page
+// too, not only over the launcher.
+let tt;
+function toast(m) { const t = document.getElementById('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2600); }
 // Pass-through keyboard. Phone keyboards rarely report single keys (Android
 // sends "unidentified" while it composes words), so the page watches what the
 // hidden input holds and sends the difference: new text as typed, removed
@@ -982,6 +1090,11 @@ kbBtn.onclick = () => {
   if (document.activeElement === kb) kb.blur();
   else { kbReset(); kb.focus(); }
 };
+// The download page's own buttons, in place of the game's.
+document.getElementById('siteClose').onclick = () => send({ t: 'site_do', do: 'close' });
+document.getElementById('siteBack').onclick = () => send({ t: 'site_do', do: 'back' });
+document.getElementById('siteReload').onclick = () => send({ t: 'site_do', do: 'reload' });
+document.getElementById('siteKb').onclick = kbBtn.onclick;
 const statsBtn = document.getElementById('statsBtn');
 statsBtn.onclick = () => statsBtn.classList.toggle('on', document.body.classList.toggle('showstats'));
 // Full screen stays on once asked for: the phone drops it for the keyboard,
@@ -1012,13 +1125,14 @@ document.addEventListener('webkitfullscreenchange', showFull);
 const BAR_H = 60, RAIL_W = 84;
 let layout = 'bottom';
 function chooseLayout() {
-  document.body.classList.toggle('nocontrols', showing !== 'game');
+  document.body.classList.toggle('nocontrols', !(showing === 'game' || showing === 'site'));
   if (document.activeElement === kb) return;
   const W = innerWidth, H = innerHeight;
   const a = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9;
   const bottomH = Math.min(H - BAR_H, W / a);
   const sidesH = Math.min(H, (W - 2 * RAIL_W) / a);
-  const next = sidesH > bottomH + 1 ? 'sides' : 'bottom';
+  // The download page's buttons are only in the bar.
+  const next = showing !== 'site' && sidesH > bottomH + 1 ? 'sides' : 'bottom';
   if (next === layout) return;
   layout = next;
   document.body.classList.toggle('sides', layout === 'sides');
@@ -1061,17 +1175,22 @@ function onState(st) {
   document.body.classList.toggle('game', showing === 'game');
   document.body.classList.toggle('none', showing === 'none');
   document.body.classList.toggle('app', showing === 'home');
+  document.body.classList.toggle('site', showing === 'site');
   document.body.classList.toggle('hasgame', !!st.game);
-  document.getElementById('switch').textContent = showing === 'game' ? 'Show the app' : 'Back to the game';
   document.body.classList.toggle('pcview', !!st.pc_view);
   chooseLayout();
   LAUNCHER.onState(st);
+  updateChrome();
   if (showing === 'none') statusEl.textContent = 'Waiting for VN Pathfinder to open on the PC…';
   else if (statusEl.textContent.startsWith('Waiting for VN')) statusEl.textContent = '';
 }
 document.getElementById('switch').onclick = () => send({ t: 'show', what: showing === 'game' ? 'app' : 'game' });
-document.getElementById('gameTab').onclick = () => send({ t: 'show', what: 'game' });
-document.getElementById('libTab').onclick = () => { releaseSkip(); kb.blur(); send({ t: 'launcher' }); };
+document.getElementById('tmLib').onclick = () => { releaseSkip(); kb.blur(); send({ t: 'launcher' }); };
+document.getElementById('tmMid').onclick = () => {
+  if (midIsPage()) { send({ t: 'show', what: 'site' }); return; }
+  if (!document.body.classList.contains('hasgame')) toast('No game window on the PC yet. It shows here as soon as one opens.');
+  send({ t: 'show', what: 'game' });
+};
 document.getElementById('quitGame').onclick = () => send({ t: 'quit' });
 document.getElementById('closeGame').onclick = () => {
   if (confirm('Force-close the game? Anything not saved is lost.')) send({ t: 'close' });
@@ -1089,6 +1208,7 @@ function onMessage(m) {
     return onMessage(JSON.parse(p.d.join('')));
   }
   if (m.t === 'state') return onState(m);
+  if (m.t === 'site') { LAUNCHER.onMessage(m); renderTopMenu(); return; }
   LAUNCHER.onMessage(m);
 }
 
@@ -1153,12 +1273,25 @@ function disconnect() {
   statsEl.textContent = '';
   connState('Disconnected', 'off');
   document.body.classList.add('offline');
+  // Nothing streams any more: the menu goes back to the launcher's side.
+  showing = 'none';
+  document.body.classList.add('none');
+  document.body.classList.remove('game', 'app', 'site');
+  updateChrome();
 }
-document.getElementById('disconnectBtn').onclick = disconnect;
+document.getElementById('disconnectBtn').onclick = () => {
+  if (document.body.classList.contains('offline')) {
+    document.body.classList.remove('offline');
+    wantConnected = true;
+    connect();
+  } else disconnect();
+  updateChrome();
+};
 document.getElementById('connectBtn').onclick = () => {
   document.body.classList.remove('offline');
   wantConnected = true;
   connect();
+  updateChrome();
 };
 
 async function connect() {
@@ -1315,6 +1448,7 @@ setInterval(async () => {
 }
 
 // Starts once the whole page is read: the launcher's script comes after this one.
+updateChrome();
 addEventListener('DOMContentLoaded', () => {
   const secret = new URLSearchParams(location.hash.slice(1)).get('p');
   if (secret) {
@@ -1654,8 +1788,8 @@ function tab(t, focus) {
   if (focus) setTimeout(() => firstIn($(t)), 30);
 }
 // ── Layers (sheet, search, launch, modal): B / Esc closes the top one
-function openLayer(el) { S.layers = S.layers.filter(x => x !== el); S.layers.push(el); el.classList.add('open'); if (el === $('sheet') || el === $('fsheet')) $('scrim').classList.add('on'); }
-function closeLayer(el) { el.classList.remove('open'); S.layers = S.layers.filter(x => x !== el); if (el === $('sheet') || el === $('fsheet')) { if (!S.layers.some(x => x === $('sheet') || x === $('fsheet'))) $('scrim').classList.remove('on'); el.style.transform = ''; if (el === $('sheet')) { el.classList.remove('full'); pageId = null; pageData = null; for (const id in covers) if (id.startsWith('full:')) delete covers[id]; } } }
+function openLayer(el) { S.layers = S.layers.filter(x => x !== el); S.layers.push(el); el.classList.add('open'); if (el === $('sheet') || el === $('fsheet') || el === $('dlsheet')) $('scrim').classList.add('on'); }
+function closeLayer(el) { el.classList.remove('open'); S.layers = S.layers.filter(x => x !== el); if (el === $('sheet') || el === $('fsheet') || el === $('dlsheet')) { if (!S.layers.some(x => x === $('sheet') || x === $('fsheet') || x === $('dlsheet'))) $('scrim').classList.remove('on'); el.style.transform = ''; if (el === $('sheet')) { el.classList.remove('full'); pageId = null; pageData = null; for (const id in covers) if (id.startsWith('full:')) delete covers[id]; } } }
 const top = () => S.layers[S.layers.length - 1];
 let lastFocus = null;
 function openSheet(id) {
@@ -1668,15 +1802,16 @@ function openSheet(id) {
     ${g.update ? `<div class="note">★ <span>A newer version is out. You'll play ${esc(g.version)}, the one on your PC.</span></div>` : ''}
     ${g.playable || run ? '' : `<div class="note bad">! <span>VN Pathfinder can't find this game's start file on the PC. Fix it in the game's Properties on the PC.</span></div>`}
     <button class="play f" data-play="${esc(g.id)}" ${g.playable || run ? '' : 'disabled'}>${PLAYI}${run ? 'Resume on phone' : g.last_played ? 'Continue' : 'Play'}</button>
+    ${g.update ? dlButton(g.id, 'Update') : ''}
     <p style="font-size:13px;color:var(--mute);text-align:center;margin:10px 0 0">${run ? 'Already running on your PC.' : 'Starts on your PC and streams here.'}</p>
     <div class="psect" id="psect"></div>`;
   openLayer($('sheet')); watchCovers(); renderSheetHint();
   setTimeout(() => $('sbody').querySelector('.play:not(:disabled)')?.focus({preventScroll:true}) || firstIn($('sheet')), 60);
 }
 function closeSheet() { closeLayer($('sheet')); if (lastFocus && document.body.classList.contains('pad')) lastFocus.focus({preventScroll:true}); }
-// A feed release's sheet: no Play (nothing downloads from the phone); the
-// library game, when there is one, opens from here. Releases of the online
-// search's finds and earlier releases open here too.
+// A feed release's sheet: the Download button opens the PC's own choices;
+// the library game, when there is one, opens from here. Releases of the
+// online search's finds and earlier releases open here too.
 function openFSheet(id) {
   const r = fsrel(id); if (!r) return; lastFocus = document.activeElement;
   pageId = id; pageData = null; send({ t: 'page', id });
@@ -1687,11 +1822,154 @@ function openFSheet(id) {
     <div class="facts"><div><b>${esc(r.version || '—')}</b><span>Version</span></div><div><b>${esc(site)}</b><span>Site</span></div><div><b>${r.date ? esc(ago(r.date)) : '—'}</b><span>Released</span></div></div>
     ${r.newer ? `<div class="note">★ <span>Newer than the copy on your PC${g ? ` (${esc(g.version)})` : ''}.</span></div>` : ''}
     ${g ? `<button class="play f" data-fgame="${esc(g.id)}">${PLAYI}Open ${esc(g.title)}</button>` : ''}
-    <p style="font-size:13px;color:var(--mute);text-align:center;margin:10px 0 0">${g ? 'Opens the game in your library.' : 'Nothing downloads from the phone: releases are read here, played on the PC.'}</p>
+    ${dlButton(r.id, 'Download')}
+    <p style="font-size:13px;color:var(--mute);text-align:center;margin:10px 0 0">${g ? 'Opens the game in your library.' : 'The download happens on your PC.'}</p>
     <div class="psect" id="psect"></div>`;
   openLayer($('sheet')); watchCovers(); renderSheetHint();
   setTimeout(() => $('sbody').querySelector('.play:not(:disabled)')?.focus({preventScroll:true}) || firstIn($('sheet')), 60);
 }
+
+// ── Downloads from the phone: the PC's own choices for an id (the app's
+// "get" message), the jobs that follow ("downloads"), and the site's real
+// page the host streams like a game while the file downloads. Picking a
+// link sends get_open with the view's CSS size, so the app can open the
+// page window at the size the phone will show it.
+let dlId = null, dlMsg = null, dlPicked = null, jobsMsg = null, siteL = null, blockedShown = null;
+const siteOpen = () => !!(siteL && siteL.open);
+const siteLabel = id => {
+  for (const l of [(dlMsg && dlMsg.sites) || [], (feed && feed.sites) || []]) {
+    const s = l.find(x => x && x.id === id);
+    if (s) return s.label || s.name || id;
+  }
+  return id;
+};
+// Remote play streams one window, so nothing downloads beside a game.
+const ONE_WINDOW = 'Remote play can only track one window at a time. Close your game to download.';
+const hasGame = () => document.body.classList.contains('hasgame');
+const dlButton = (id, label) => `<button class="ghost f" data-dl="${esc(id)}" ${hasGame() ? 'disabled' : ''}>${label}</button><p class="hint dlwhy"${hasGame() ? '' : ' hidden'}>${ONE_WINDOW}</p>`;
+function greyDl() {
+  document.querySelectorAll('#sbody [data-dl]').forEach(b => { b.disabled = hasGame(); });
+  document.querySelectorAll('#sbody .dlwhy').forEach(p => { p.hidden = !hasGame(); });
+}
+let jobsKey = null, dlBefore = null; // the downloads there were when a page was opened
+function openDl(id) {
+  dlId = id; dlPicked = null; dlMsg = null; dlBefore = null;
+  $('dlbody').scrollTop = 0;
+  renderDl();
+  openLayer($('dlsheet'));
+  if (id) send({ t: 'get', id }); // no id: only the downloads themselves
+  setTimeout(() => $('dlbody').querySelector('.f')?.focus({ preventScroll: true }), 60);
+}
+function closeDl() { closeLayer($('dlsheet')); dlId = null; }
+function renderDl() {
+  const m = dlMsg && dlMsg.id === dlId ? dlMsg : null;
+  $('dlTitle').textContent = m && m.title ? m.title : dlId ? 'Download' : 'Downloads';
+  let html = '';
+  if (!dlId) {
+    html = '';
+  } else if (!m) {
+    html = '<div class="pload"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9"/></svg>Loading…</div>';
+  } else {
+    if (m.error) html += `<div class="note bad">! <span>${esc(m.error)}</span></div>`;
+    if (m.note) html += `<div class="note${m.warn ? ' bad' : ''}">! <span>${esc(m.note)}</span></div>`;
+    if (m.text) html += `<p class="hint" style="margin:10px 0 2px">${esc(m.text)}</p>`;
+    const sites = Array.isArray(m.sites) ? m.sites : [];
+    if (sites.length) {
+      html += `<h4>Sites</h4><div class="pick">${sites.map(s => `<button class="chip f${s.id === m.site ? ' on' : ''}" data-dlsite="${esc(s.id)}">${esc(s.label || s.id)}</button>`).join('')}</div>`;
+    }
+    for (const p of Array.isArray(m.platforms) ? m.platforms : []) {
+      const links = Array.isArray(p.links) ? p.links : [];
+      if (!links.length) continue;
+      html += `<h4>${esc(p.name || '')}</h4><div class="links">${links.map(l => `<button class="f" data-dlkey="${esc(l.key)}">${esc(l.label || l.key)}</button>`).join('')}</div>`;
+    }
+    const inst = m.installed;
+    if (inst) {
+      if (inst.note) html += `<p class="hint" style="margin:10px 0 2px">${esc(inst.note)}</p>`;
+      const picked = dlPicked != null ? dlPicked : inst.picked;
+      const opts = Array.isArray(inst.options) ? inst.options : [];
+      if (opts.length) html += `<div class="pick" style="margin:6px 0">${opts.map(o => `<button class="chip f${o.id === picked ? ' on' : ''}" data-dlopt="${esc(o.id)}">${esc(o.label || o.id)}</button>`).join('')}</div>`;
+      if (inst.help) html += `<p class="hint" style="margin:2px 0 8px">${esc(inst.help)}</p>`;
+    }
+    if (m.loading) html += '<div class="pload"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9"/></svg>Loading…</div>';
+  }
+  html += '<div id="dljobs"></div>';
+  if (m && m.footer) html += `<p class="hint" style="margin:12px 0 0;text-align:center">${esc(m.footer)}</p>`;
+  $('dlbody').innerHTML = html;
+  jobsKey = null;
+  renderJobs();
+}
+// The jobs: an asking one offers Download / Cancel (yes / no); one with a
+// game set offers Play; anything else still running offers nothing but its
+// progress, and finished ones get a dismiss.
+const jobList = () => jobsMsg && Array.isArray(jobsMsg.jobs) ? jobsMsg.jobs : [];
+const jobWidth = j => `${Math.round((j.progress || 0) * 100)}%`;
+function renderJobs() {
+  const box = $('dljobs'), jobs = jobList();
+  if (box) {
+    // Progress moves several times a second. Only its text and bar change
+    // then, so a button under a finger stays the same button.
+    const key = JSON.stringify(jobs.map(j => [j.id, j.title, j.ask, j.game, j.cancel, j.active, j.progress != null]));
+    if (key !== jobsKey) { jobsKey = key; box.innerHTML = jobsHtml(jobs); }
+    else jobs.forEach((j, i) => {
+      const row = box.querySelectorAll('.frow')[i];
+      row.querySelector('.frow-m').textContent = j.status || '';
+      const bar = row.querySelector('.bar i'); if (bar) bar.style.width = jobWidth(j);
+    });
+  }
+  // Under the lists while the sheet is closed: the one that needs an answer,
+  // else the one that's running, else the last one done.
+  const j = jobs.find(x => x.ask) || jobs.find(x => x.active) || jobs[jobs.length - 1];
+  const pill = $('dlpill');
+  pill.classList.toggle('on', !!j);
+  pill.classList.toggle('ask', !!(j && (j.ask || j.failed)));
+  if (!j) return;
+  $('dlpillT').textContent = j.title || 'Download';
+  $('dlpillS').textContent = (j.status || '') + (jobs.length > 1 ? ` · ${jobs.length} downloads` : '');
+  $('dlpillB').style.width = j.progress == null ? '0' : jobWidth(j);
+}
+function jobsHtml(jobs) {
+  if (!jobs.length) return dlId ? '' : '<p class="hint">No downloads right now.</p>';
+  let html = dlId ? '<h4>Downloads</h4><div class="frows">' : '<div class="frows">';
+  for (const j of jobs) {
+    const btns = [];
+    if (j.ask) {
+      btns.push(`<button class="ghost f" data-jdo="yes" data-jid="${j.id}">Download</button>`);
+      btns.push(`<button class="ghost f" data-jdo="no" data-jid="${j.id}">Cancel</button>`);
+    } else if (j.cancel) {
+      btns.push(`<button class="ghost f" data-jdo="cancel" data-jid="${j.id}">Cancel</button>`);
+    } else if (!j.active) {
+      if (j.game) btns.push(`<button class="ghost f" data-jplay="${esc(j.game)}">Play</button>`);
+      btns.push(`<button class="ghost f" data-jdo="dismiss" data-jid="${j.id}">Dismiss</button>`);
+    }
+    const bar = j.progress != null ? `<div class="bar" style="width:100%"><i style="width:${jobWidth(j)};animation:none"></i></div>` : '';
+    html += `<div class="frow"><span class="frow-t">${esc(j.title || '')}</span><span class="frow-m">${esc(j.status || '')}</span>${bar}${btns.length ? `<div class="jacts">${btns.join('')}</div>` : ''}</div>`;
+  }
+  return html + '</div>';
+}
+$('dlpill').onclick = () => openDl(null);
+function getOpen(key) {
+  // The size the page will have here: the stage with the bar under it.
+  const st = $('stage'), cl = document.body.classList, was = document.body.className;
+  cl.remove('nocontrols', 'sides', 'launcher'); cl.add('site');
+  const view = { w: st.clientWidth, h: st.clientHeight };
+  document.body.className = was;
+  const inst = dlMsg && dlMsg.installed;
+  const keep = dlPicked != null ? dlPicked : inst && inst.picked != null ? inst.picked : null;
+  send({ t: 'get_open', id: dlId, site: (dlMsg && dlMsg.site) || null, key, keep, view });
+  dlBefore = new Set(jobList().map(j => j.id));
+  toast('Opening the page on your PC…');
+}
+$('dlClose').onclick = closeDl;
+// Swipe the download sheet's handle down to close it
+{ let y0 = null, dy = 0; const sh = $('dlsheet');
+  $('dgrab').addEventListener('pointerdown', e => { y0 = e.clientY; dy = 0; sh.style.transition = 'none'; $('dgrab').setPointerCapture(e.pointerId); });
+  $('dgrab').addEventListener('pointermove', e => { if (y0 === null) return; dy = Math.max(0, e.clientY - y0); sh.style.transform = `translateY(${dy}px)`; });
+  const end = () => { if (y0 === null) return; y0 = null; sh.style.transition = ''; if (dy > 90) closeDl(); else sh.style.transform = ''; };
+  $('dgrab').addEventListener('pointerup', end); $('dgrab').addEventListener('pointercancel', end); }
+// The page tried to send the phone to another site: say so, and let the
+// phone choose.
+$('blockedGo').onclick = () => { send({ t: 'site_do', do: 'anyway' }); $('blocked').classList.remove('on'); blockedShown = null; };
+$('blockedDismiss').onclick = () => { send({ t: 'site_do', do: 'dismiss' }); $('blocked').classList.remove('on'); blockedShown = null; };
 
 // ── The full game page (#82): the app's sections, drawn in order under what
 // the card has now. Answers may come again as more arrives; an update must
@@ -1829,6 +2107,7 @@ function launch(g) {
   buzz(12); rumble();
   if (S.layers.includes($('sheet'))) closeLayer($('sheet'));
   if (S.layers.includes($('search'))) closeLayer($('search'));
+  if (S.layers.includes($('dlsheet'))) closeLayer($('dlsheet'));
   S.launching = g.id;
   launchArt(g.id); $('ltitle').textContent = g.title;
   $('lstep').textContent = `Starting on ${pcName()}…`; openLayer($('launch')); setTimeout(() => $('lcancel').focus(), 50);
@@ -1841,7 +2120,6 @@ function cancelLaunch() { endLaunch(); toast('The game may still open on the PC.
 function resume() { buzz(8); send({ t: 'show', what: 'game' }); }
 function ask(t, p, yes, fn) { $('mt').textContent = t; $('mp').textContent = p; $('myes').textContent = yes; $('myes').onclick = () => { closeLayer($('modal')); fn(); }; openLayer($('modal')); setTimeout(() => $('mno').focus(), 50); }
 $('mno').onclick = () => closeLayer($('modal'));
-let tt; function toast(m) { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 2600); }
 const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
 function rumble() { try { for (const p of navigator.getGamepads ? navigator.getGamepads() : []) p && p.vibrationActuator && p.vibrationActuator.playEffect('dual-rumble', {duration:140, strongMagnitude:.3, weakMagnitude:.6}); } catch (e) {} }
 
@@ -1851,6 +2129,12 @@ $('launcher').addEventListener('click', e => {
   if (t.dataset.play) return play(t.dataset.play);
   if (t.dataset.open) { if (S.layers.includes($('search'))) closeLayer($('search')); return openSheet(t.dataset.open); }
   if (t.dataset.fopen) { if (S.layers.includes($('search'))) closeLayer($('search')); return openFSheet(t.dataset.fopen); }
+  if (t.dataset.dl) return openDl(t.dataset.dl);
+  if (t.dataset.dlsite) { send({ t: 'get', id: dlId, site: t.dataset.dlsite }); return; }
+  if (t.dataset.dlkey) return getOpen(t.dataset.dlkey);
+  if (t.dataset.dlopt) { dlPicked = t.dataset.dlopt; renderDl(); return; }
+  if (t.dataset.jdo) { send({ t: 'download_do', id: Number(t.dataset.jid), do: t.dataset.jdo }); return; }
+  if (t.dataset.jplay) { const g = byId(t.dataset.jplay); if (g) { closeDl(); play(g.id); } return; }
   // The Feed's search button: any typed text still waiting goes first.
   if (t.dataset.fsearch) { if (fQueryTimer) sendQuery(); return send({ t: 'feed_search' }); }
   if (t.dataset.shot) return openShotview(t.dataset.shot);
@@ -1877,7 +2161,7 @@ $('launcher').addEventListener('click', e => {
   if (t.dataset.fmode) { FF.any = t.dataset.fmode === 'or'; feedSet({ any: FF.any }); return feedFilterChanged(); }
   if (t.dataset.fclear) { FF.hidden = []; FF.wanted = []; FF.unwanted = []; FF.any = false; feedSet({ hidden_sites: [], wanted: [], unwanted: [], any: false }); return feedFilterChanged(); }
 });
-$('scrim').onclick = () => { if (top() === $('fsheet')) return closeFPanel(); return closeSheet(); }; $('openSearch').onclick = openSearch; $('closeSearch').onclick = () => closeLayer($('search'));
+$('scrim').onclick = () => { if (top() === $('fsheet')) return closeFPanel(); if (top() === $('dlsheet')) return closeDl(); return closeSheet(); }; $('openSearch').onclick = openSearch; $('closeSearch').onclick = () => closeLayer($('search'));
 $('q').addEventListener('input', renderSearch); $('lcancel').onclick = cancelLaunch;
 $('sortBtn').onclick = () => { S.sort = (S.sort + 1) % SORTS.length; renderLib(); watchCovers(); };
 $('frefresh').onclick = () => {
@@ -1926,6 +2210,7 @@ function back() {
   if (l === $('shotview')) return closeShotview();
   if (l === $('search')) return closeLayer(l);
   if (l === $('fsheet')) return closeFPanel();
+  if (l === $('dlsheet')) return closeDl();
   if (l === $('sheet')) return closeSheet();
   if (S.tab !== 'home') return tab('home', true);
 }
@@ -1999,12 +2284,16 @@ hints(); render();
 
 // ── What the stream page calls
 return {
+  // Whether the download page's window is open: the top menu reads it, to
+  // know when its middle tab is a page and not a game.
+  siteOpen,
   // The host's state: the launcher shows unless a game or PC view is streamed.
   onState(st) {
     S.pcView = !!st.pc_view;
     $('openPc').hidden = !S.pcView;
     const show = st.showing === 'launcher' || st.showing === 'none';
     if (st.showing === 'game') endLaunch();
+    greyDl();
     if (show !== S.visible) {
       S.visible = show;
       document.body.classList.toggle('launcher', show);
@@ -2051,6 +2340,35 @@ return {
       renderPage();
       return true;
     }
+    if (m.t === 'get') {
+      // The download choices, for the sheet that's open.
+      dlMsg = m;
+      if (m.id === dlId) renderDl();
+      return true;
+    }
+    if (m.t === 'downloads') {
+      jobsMsg = m;
+      // The file the page was opened for has started: the choices are done
+      // with, and the sheet follows the download.
+      if (dlId && dlBefore && jobList().some(j => !dlBefore.has(j.id))) { dlId = null; dlBefore = null; $('dlbody').scrollTop = 0; renderDl(); }
+      else renderJobs();
+      return true;
+    }
+    if (m.t === 'site') {
+      if (m.error && m.error !== (siteL && siteL.error)) toast(m.error);
+      siteL = m;
+      // The page tried to send the phone to another site: say so once.
+      const b = m.blocked;
+      if (b && b !== blockedShown) {
+        blockedShown = b;
+        $('blockedText').textContent = `Stopped the page from sending you to ${siteLabel(b)}`;
+        $('blocked').classList.add('on');
+      } else if (!b) {
+        blockedShown = null;
+        $('blocked').classList.remove('on');
+      }
+      return true;
+    }
     if (m.t === 'art') { gotArt(m); return true; }
     if (m.t === 'launched') {
       if (m.id !== S.launching) return true;
@@ -2061,8 +2379,9 @@ return {
     return false;
   },
   // The Feed is asked for only once its tab has been opened; a reconnect
-  // asks again when it has. An open card asks for its page again too.
-  onOpen() { send({ t: 'library' }); if (S.fAsked) send({ t: 'feed' }); if (pageId) send({ t: 'page', id: pageId }); },
+  // asks again when it has. An open card asks for its page again too, and
+  // an open download sheet its choices.
+  onOpen() { send({ t: 'library' }); if (S.fAsked) send({ t: 'feed' }); if (pageId) send({ t: 'page', id: pageId }); if (dlId) send({ t: 'get', id: dlId }); },
   onConnection(text, kind) {
     $('pcstate').textContent = text;
     $('pcdot').classList.toggle('off', kind === 'off');

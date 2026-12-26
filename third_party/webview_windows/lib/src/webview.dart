@@ -225,17 +225,48 @@ class WebviewController extends ValueNotifier<WebviewValue> {
 
   WebviewController() : super(WebviewValue.uninitialized());
 
-  /// Initializes the underlying platform view.
-  Future<void> initialize() async {
+  /// The handle of the page's own window, when [initialize] gave it one.
+  int? get window => _window;
+  int? _window;
+
+  final StreamController<void> _windowClosedStreamController =
+      StreamController<void>.broadcast();
+
+  /// Someone at the PC closed the page's own window. It stays, still showing,
+  /// until [setWindowVisible] or [dispose].
+  Stream<void> get windowClosed => _windowClosedStreamController.stream;
+
+  /// Shows or hides the page's own window, without taking the keyboard.
+  Future<void> setWindowVisible(bool visible) async {
+    if (_isDisposed) {
+      return;
+    }
+    assert(value.isInitialized);
+    return _methodChannel.invokeMethod('setWindowVisible', visible);
+  }
+
+  /// Initializes the underlying platform view. With [pageSize], in CSS pixels,
+  /// the page gets a borderless window of its own of that shape instead,
+  /// hidden until [setWindowVisible]; such a controller has no [Webview].
+  Future<void> initialize({Size? pageSize, String windowTitle = ''}) async {
     if (_isDisposed) {
       return Future<void>.value();
     }
     _creatingCompleter = Completer<void>();
     try {
       final reply =
-          await _pluginChannel.invokeMapMethod<String, dynamic>('initialize');
+          await _pluginChannel.invokeMapMethod<String, dynamic>(
+              'initialize',
+              pageSize == null
+                  ? null
+                  : {
+                      'width': pageSize.width,
+                      'height': pageSize.height,
+                      'title': windowTitle,
+                    });
 
       _textureId = reply!['textureId'];
+      if (pageSize != null) _window = reply['window'] as int?;
       _methodChannel = MethodChannel('$_pluginChannelPrefix/$_textureId');
       _eventChannel = EventChannel('$_pluginChannelPrefix/$_textureId/events');
       _eventStreamSubscription =
@@ -274,6 +305,9 @@ class WebviewController extends ValueNotifier<WebviewValue> {
             } catch (ex) {
               _webMessageStreamController.addError(ex);
             }
+            break;
+          case 'windowClosed':
+            _windowClosedStreamController.add(null);
             break;
           case 'popupEvent':
             final value = map['value'] as Map;

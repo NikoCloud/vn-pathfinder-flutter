@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../models/feed_item.dart';
 import '../../providers/downloads_provider.dart';
 import '../../providers/library_provider.dart';
 import '../../theme.dart';
-import '../../utils/formatters.dart';
 import '../common/art.dart';
 import '../common/kit.dart';
 import '../game/game_actions.dart';
@@ -33,27 +31,10 @@ class DownloadJobRow extends ConsumerWidget {
   final bool inList;
   const DownloadJobRow({super.key, required this.job, this.inList = false});
 
-  String get _status {
-    final version = job.version.isEmpty ? 'It' : fmtVersion(job.version);
-    final amount = job.progress == null ? fmtBytes(job.received) : '${(job.progress! * 100).round()}%';
-    return switch (job.stage) {
-      JobStage.asking => 'This is a program, not a game archive. Download it?',
-      JobStage.downloading => job.tries > 1 ? 'Connection dropped. Try ${job.tries}, $amount' : 'Downloading $amount',
-      JobStage.waiting => 'Waiting to extract',
-      JobStage.extracting => 'Extracting to your library',
-      JobStage.ready => '$version is ready to play',
-      JobStage.saved => job.message,
-      JobStage.failed => job.message,
-    };
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final downloads = ref.read(downloadsProvider.notifier);
-    final key = feedTitleKey(job.title);
-    final game = ref.watch(libraryProvider.select((s) => s.groups)).where((g) {
-      return g.versions.isNotEmpty && (g.baseKey == job.baseKey || feedTitleKey(g.effectiveTitle) == key);
-    }).firstOrNull;
+    final game = gameOfJob(job, ref.watch(libraryProvider.select((s) => s.groups)));
 
     return Container(
       width: inList ? null : 340,
@@ -82,7 +63,7 @@ class DownloadJobRow extends ConsumerWidget {
               children: [
                 Text(job.title,
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.body(fontWeight: FontWeight.w600)),
-                Text(_status,
+                Text(downloadStatus(job),
                     maxLines: job.stage == JobStage.asking ? 2 : 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppText.meta(color: job.stage == JobStage.failed ? AppColors.danger : AppColors.textSecondary)),

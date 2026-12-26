@@ -45,6 +45,11 @@ class WebviewHost {
   void CreateWebview(HWND hwnd, bool offscreen_only, bool owns_window,
                      WebviewCreationCallback callback);
 
+  // A page in a window of its own (see Webview::CreatePageWindow), which the
+  // webview takes over. When it fails the window is destroyed.
+  void CreateWindowedWebview(HWND hwnd, float scale,
+                             WebviewCreationCallback callback);
+
   void CreateWebViewPointerInfo(PointerInfoCreationCallback cb);
 
   winrt::com_ptr<ABI::Windows::UI::Composition::ICompositor> compositor()

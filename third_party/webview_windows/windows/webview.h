@@ -150,6 +150,7 @@ class Webview {
   typedef std::function<void(bool contains_fullscreen_element)>
       ContainsFullScreenElementChangedCallback;
   typedef std::function<void(const WebviewDownloadEvent&)> DownloadEventCallback;
+  typedef std::function<void()> WindowClosedCallback;
   // kind: "shown" (a popup moved into this view), "hidden" (a page loading
   // in a hidden tab), "redirect" (this view was kept from leaving its sites;
   // the page went to a hidden tab) or "dropped" (too many hidden tabs).
@@ -163,6 +164,17 @@ class Webview {
   }
 
   bool IsValid() { return is_valid_; }
+
+  // Whether the page has a window of its own instead of a texture.
+  bool IsWindowed() const { return !composition_controller_; }
+  HWND window() const { return hwnd_; }
+  void SetWindowVisible(bool visible);
+
+  // A borderless window for a page of [width] x [height] CSS pixels, as big
+  // as fits the main screen. [scale] is how many of its pixels one CSS pixel
+  // takes. It isn't shown yet.
+  static HWND CreatePageWindow(double width, double height,
+                               const std::wstring& title, float* scale);
 
   void SetSurfaceSize(size_t width, size_t height, float scale_factor);
   void SetCursorPos(double x, double y);
@@ -258,6 +270,12 @@ class Webview {
     download_event_callback_ = std::move(callback);
   }
 
+  // Someone closed the page's own window (Alt+F4, the taskbar). It stays
+  // until the webview is disposed.
+  void OnWindowClosed(WindowClosedCallback callback) {
+    window_closed_callback_ = std::move(callback);
+  }
+
   void OnPopupEvent(PopupEventCallback callback) {
     popup_event_callback_ = std::move(callback);
   }
@@ -305,6 +323,7 @@ class Webview {
       contains_fullscreen_element_changed_callback_;
   DownloadEventCallback download_event_callback_;
   PopupEventCallback popup_event_callback_;
+  WindowClosedCallback window_closed_callback_;
 
   // Hidden tabs (see WebviewPopupWindowPolicy::Background).
   struct Sink {
@@ -334,6 +353,13 @@ class Webview {
   Webview(
       wil::com_ptr<ICoreWebView2CompositionController> composition_controller,
       WebviewHost* host, HWND hwnd, bool owns_window, bool offscreen_only);
+  // A page in its own window [hwnd], which this takes over.
+  Webview(wil::com_ptr<ICoreWebView2Controller> controller, WebviewHost* host,
+          HWND hwnd, float scale);
+
+  void Setup();
+  static LRESULT CALLBACK PageWindowProc(HWND hwnd, UINT message,
+                                         WPARAM wparam, LPARAM lparam);
 
   bool CreateSurface(
       winrt::com_ptr<ABI::Windows::UI::Composition::ICompositor> compositor,

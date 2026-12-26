@@ -50,6 +50,7 @@ constexpr auto kMethodCancelDownload = "cancelDownload";
 constexpr auto kMethodSetStayOn = "setStayOn";
 constexpr auto kMethodPauseDownload = "pauseDownload";
 constexpr auto kMethodResumeDownload = "resumeDownload";
+constexpr auto kMethodSetWindowVisible = "setWindowVisible";
 
 constexpr auto kEventType = "type";
 constexpr auto kEventValue = "value";
@@ -149,6 +150,15 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger* messenger,
                              GraphicsContext* graphics_context,
                              std::unique_ptr<Webview> webview)
     : webview_(std::move(webview)), texture_registrar_(texture_registrar) {
+  if (webview_->IsWindowed()) {
+    // Nothing to draw in the app. The texture is only registered because its
+    // id names this webview.
+    flutter_texture_ =
+        std::make_unique<flutter::TextureVariant>(flutter::PixelBufferTexture(
+            [](size_t, size_t) -> const FlutterDesktopPixelBuffer* {
+              return nullptr;
+            }));
+  } else {
 #ifdef HAVE_FLUTTER_D3D_TEXTURE
   texture_bridge_ =
       std::make_unique<TextureBridgeGpu>(graphics_context, webview_->surface());
@@ -172,10 +182,14 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger* messenger,
             return bridge->CopyPixelBuffer(width, height);
           }));
 #endif
+  }
 
   texture_id_ = texture_registrar->RegisterTexture(flutter_texture_.get());
-  texture_bridge_->SetOnFrameAvailable(
-      [this]() { texture_registrar_->MarkTextureFrameAvailable(texture_id_); });
+  if (texture_bridge_) {
+    texture_bridge_->SetOnFrameAvailable([this]() {
+      texture_registrar_->MarkTextureFrameAvailable(texture_id_);
+    });
+  }
   // texture_bridge_->SetOnSurfaceSizeChanged([this](Size size) {
   //  webview_->SetSurfaceSize(size.width, size.height);
   //});
@@ -272,6 +286,13 @@ void WebviewBridge::RegisterEventHandlers() {
          flutter::EncodableValue("securityStateChanged")},
         {flutter::EncodableValue(kEventValue), flutter::EncodableValue(json)}});
     EmitEvent(event);
+  });
+
+  webview_->OnWindowClosed([this]() {
+    EmitEvent(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue(kEventType),
+         flutter::EncodableValue("windowClosed")},
+    }));
   });
 
   webview_->OnPopupEvent([this](const std::string& kind,
@@ -457,6 +478,23 @@ void WebviewBridge::HandleMethodCall(
       }
     }
     return result->Error(kErrorInvalidArgs);
+  }
+
+  // setWindowVisible: bool
+  if (method_name.compare(kMethodSetWindowVisible) == 0) {
+    if (const auto visible = std::get_if<bool>(method_call.arguments())) {
+      webview_->SetWindowVisible(*visible);
+      return result->Success();
+    }
+    return result->Error(kErrorInvalidArgs);
+  }
+
+  // These are about the texture, which a page in its own window hasn't got.
+  if (webview_->IsWindowed() && (method_name.compare(kMethodSetSize) == 0 ||
+                                  method_name.compare(kMethodSuspend) == 0 ||
+                                  method_name.compare(kMethodResume) == 0 ||
+                                  method_name.compare(kMethodSetFpsLimit) == 0)) {
+    return result->Error(kErrorNotSupported);
   }
 
   // setSize: [double width, double height, double scale_factor]

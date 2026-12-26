@@ -21,6 +21,7 @@ import 'feed_view_provider.dart';
 import 'game_details_provider.dart';
 import 'library_provider.dart';
 import 'play_tracker_provider.dart';
+import 'remote_get_provider.dart';
 import 'settings_provider.dart';
 import 'thread_provider.dart';
 import 'update_provider.dart';
@@ -158,6 +159,9 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
   /// here, or an address.
   final _shots = <String, String>{};
 
+  /// Downloads from a phone (#82).
+  late final _get = RemoteGet(ref, send: _send, find: _findGame);
+
   /// How many releases phones get, more as one scrolls, and the last filter
   /// change's token, which tells a phone its tap has been counted.
   static const _feedPage = 60;
@@ -170,6 +174,7 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
       (_, next) => _apply(next.$1 && !next.$2),
       fireImmediately: true,
     );
+    _get;
     // The host follows the game too, but can miss one that starts through a
     // stub; the app's list fills that in (#72).
     ref.listen<PlayTrackerState>(playTrackerProvider, (_, _) {
@@ -375,14 +380,27 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
     _sendFeed();
   }
 
+  /// The game a phone means by [id]: a release's, or a library game's.
+  (GameGroup?, FeedRow?, String) _gameOf(String id) {
+    final row = _feedRows[id];
+    final key = isRemoteFeedId(id) ? row?.game?.baseKey : id;
+    final game = key == null ? null : ref.read(libraryProvider).groups.where((g) => g.baseKey == key).firstOrNull;
+    return (game, row, game?.effectiveTitle ?? row?.item.title ?? '');
+  }
+
+  /// What a phone's Download gets for [id]: the version it was shown.
+  RemoteGame? _findGame(String id) {
+    final (game, row, title) = _gameOf(id);
+    if (title.isEmpty) return null;
+    final update = game == null ? null : ref.read(availableUpdatesProvider)[game.baseKey]?.version;
+    final item = row?.item ?? ref.read(feedForGameProvider(feedTitleKey(title))).firstOrNull;
+    return (title: title, version: row?.version ?? update ?? '', item: item, group: game);
+  }
+
   /// A phone opened a game's page: what the app's own page says, at once with
   /// what's known here, then again when its thread has been read.
   Future<void> _sendPage(String id) async {
-    final row = _feedRows[id];
-    final groups = ref.read(libraryProvider).groups;
-    final gameKey = isRemoteFeedId(id) ? row?.game?.baseKey : id;
-    final game = gameKey == null ? null : groups.where((g) => g.baseKey == gameKey).firstOrNull;
-    final title = game?.effectiveTitle ?? row?.item.title ?? '';
+    final (game, row, title) = _gameOf(id);
     if (title.isEmpty) {
       _send({'t': 'page', 'id': id, 'loading': false, 'sections': const []});
       return;
@@ -572,6 +590,9 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
     _feedTimer?.cancel();
     _feedTimer = null;
     _forgetPhones();
+    _get
+      ..phones(false)
+      ..closePage();
     unawaited(_closeRouter());
     if (proc != null) {
       // Closing its input ends it; kill in case it doesn't.
@@ -588,6 +609,7 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
     if (_host != proc || !mounted) return; // stopped on purpose
     _host = null;
     _forgetPhones();
+    _get.phones(false);
     _certTimer?.cancel();
     _certTimer = null;
     _certFor = '';
@@ -633,11 +655,21 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
       case 'connected':
         state = state.copyWith(connected: {for (final d in (m['devices'] as List? ?? const [])) d as String});
         if (state.connected.isEmpty) _forgetPhones();
+        _get.phones(state.connected.isNotEmpty);
       case 'library_wanted':
         _libraryWanted = true;
         // A game open since before the app was: the phone should offer it.
         ref.read(playTrackerProvider.notifier).adoptRunning();
         _sendLibrary();
+        _get.sendAll();
+      case 'get':
+        if (m['id'] case final String id) unawaited(_get.choices(id, m['site'] as String?));
+      case 'get_open':
+        unawaited(_get.openPage(m));
+      case 'site_do':
+        _get.pageButton(m['do']);
+      case 'download_do':
+        _get.downloadButton(m['id'], m['do']);
       case 'feed_wanted':
         _feedWanted = true;
         _sendFeed();
@@ -817,6 +849,7 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
 
   @override
   void dispose() {
+    _get.dispose();
     _stop();
     super.dispose();
   }

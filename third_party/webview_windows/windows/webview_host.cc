@@ -72,6 +72,40 @@ void WebviewHost::CreateWebview(HWND hwnd, bool offscreen_only,
       });
 }
 
+void WebviewHost::CreateWindowedWebview(HWND hwnd, float scale,
+                                        WebviewCreationCallback callback) {
+  auto hr = webview_env_->CreateCoreWebView2Controller(
+      hwnd,
+      Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
+          [this, hwnd, scale, callback](
+              HRESULT hr, ICoreWebView2Controller* controller) -> HRESULT {
+            if (SUCCEEDED(hr) && controller) {
+              std::unique_ptr<Webview> webview(new Webview(
+                  wil::com_ptr<ICoreWebView2Controller>(controller), this, hwnd,
+                  scale));
+              if (webview->IsValid()) {
+                callback(std::move(webview), nullptr);
+                return S_OK;
+              }
+              // The webview owned the window and has destroyed it.
+              callback(nullptr, WebviewCreationError::create(
+                                    E_FAIL, "Setting up the page failed."));
+              return S_OK;
+            }
+            DestroyWindow(hwnd);
+            callback(nullptr, WebviewCreationError::create(
+                                  hr, "CreateCoreWebView2Controller "
+                                      "completion handler failed."));
+            return S_OK;
+          })
+          .Get());
+  if (FAILED(hr)) {
+    DestroyWindow(hwnd);
+    callback(nullptr, WebviewCreationError::create(
+                          hr, "CreateCoreWebView2Controller failed."));
+  }
+}
+
 void WebviewHost::CreateWebViewPointerInfo(PointerInfoCreationCallback callback) {
 
   ICoreWebView2PointerInfo *pointer;

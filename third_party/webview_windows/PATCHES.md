@@ -40,5 +40,19 @@ address as one in progress keeps its id and file, and sends a `restarted` event.
 Earlier tries stay alive until the download ends, because releasing one silences
 the events of the try after it.
 
-Nothing changes unless a download folder is set or the `background` policy is chosen. Everything else is the upstream
+The phone launcher shows a site's page by streaming a window (#82), and a
+texture inside the app isn't one. So a page can have a borderless window of its
+own instead, in the phone's shape and as big as fits the main screen, from the
+same environment, so with the same sign-ins. It uses WebView2's windowed
+controller, which takes mouse, wheel and keyboard input by itself. Downloads and
+popups go through the same code as before.
+
+- `Webview::CreatePageWindow`, `PageWindowProc`, `SetWindowVisible`, the second
+  constructor and `WebviewHost::CreateWindowedWebview`; the `initialize`
+  method's `width`, `height` and `title`, the `setWindowVisible` method and the
+  `windowClosed` event.
+- `WebviewController.initialize(pageSize:, windowTitle:)`, `window`,
+  `setWindowVisible` and `windowClosed` in `lib/src/webview.dart`.
+
+Nothing changes unless a download folder is set, the `background` policy is chosen or a page asks for its own window. Everything else is the upstream
 package, under its own licence in `LICENSE`.

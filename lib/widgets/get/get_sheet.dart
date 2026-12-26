@@ -11,14 +11,10 @@ import '../../models/game_group.dart';
 import '../../providers/downloads_provider.dart';
 import '../../providers/feed_view_provider.dart';
 import '../../providers/game_details_provider.dart';
+import '../../providers/get_provider.dart';
 import '../../providers/notification_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/thread_provider.dart';
-import '../../providers/update_provider.dart';
-import '../../providers/release_history_provider.dart';
-import '../../models/game_status.dart' show isClearlyNewer;
-import '../../services/chapters.dart' show chapterOf, versionChapter;
-import '../../services/update_check_service.dart' show UpdateCheckService;
 import '../../services/archive_cards.dart';
 import '../../services/thread_parser.dart';
 import '../../services/link_details.dart';
@@ -30,8 +26,6 @@ import '../../utils/formatters.dart';
 import '../common/art.dart';
 import '../common/kit.dart';
 import '../game/game_actions.dart';
-import '../../services/old_versions.dart';
-import '../../services/folder_reach.dart';
 
 /// Getting a game: pick a site, a platform and a host, then the site's real
 /// page opens in the panel. It stays exactly as it is on the site, with any
@@ -77,65 +71,16 @@ Future<void> showGetSheet(
   ref.read(downloadsProvider.notifier).panelClosed();
 }
 
-/// Whether a download can start: online, with a library folder that's
-/// reachable. Says why not.
+/// Whether a download can start. Says why not.
 Future<bool> _readyToDownload(WidgetRef ref) async {
-  final notify = ref.read(notificationProvider.notifier);
-  final settings = ref.read(settingsProvider);
-  if (settings.lockdown) {
-    notify.info('Go online to download. Lockdown is on.');
-    return false;
-  }
-  if (settings.libraryDir.isEmpty) {
-    notify.info('Choose a library folder in Settings first.');
-    return false;
-  }
-  // Downloads go to the first folder. If its drive is unplugged or its
-  // network share is off, say so rather than quietly saving somewhere else.
-  // Asked in the background with a time limit: an offline share would
-  // otherwise freeze the window while Windows waits on it (#62).
-  if (!await FolderReach.exists(settings.libraryDir)) {
-    notify.info("Downloads go to ${settings.libraryDir}, which isn't reachable. "
-        "Connect that drive or turn on the computer it's on, or move another folder to the top in Settings → General.");
-    return false;
-  }
-  return true;
+  final why = await whyNoDownload(ref.read);
+  if (why != null) ref.read(notificationProvider.notifier).info(why);
+  return why == null;
 }
 
 /// The threads for a game, as [threadSourcesFrom] finds them.
 List<ThreadSource> threadSources(RawFeedItem? item, GameGroup? group, WidgetRef ref) =>
     threadSourcesFrom(item, group, ref.read);
-
-/// The version each site has, as far as the app knows without asking: the
-/// newest release the Feed's history saw in that site's thread, and for
-/// F95Zone also its daily version check. A site with nothing known is left
-/// out.
-Map<String, String> siteVersions(List<ThreadSource> sources, WidgetRef ref) {
-  final history = ref.read(releaseHistoryProvider).history;
-  final check = ref.read(updateCheckProvider);
-  final out = <String, String>{};
-  for (final s in sources) {
-    final id = UpdateCheckService.threadId(s.url);
-    if (id == null) continue;
-    var best = s.source == 'f95zone' ? check.f95Versions[id] : null;
-    final read = check.threadVersions['${s.source}:$id'];
-    if (read != null && (best == null || isClearlyNewer(read, best))) best = read;
-    for (final e in history.forThread(s.source, id)) {
-      if (e.version.isNotEmpty && (best == null || isClearlyNewer(e.version, best))) best = e.version;
-    }
-    if (best != null) out[s.source] = best;
-  }
-  return out;
-}
-
-/// The newest of [versions], or null when there are none.
-String? newestOf(Iterable<String> versions) {
-  String? best;
-  for (final v in versions) {
-    if (best == null || isClearlyNewer(v, best)) best = v;
-  }
-  return best;
-}
 
 class _GetSheet extends ConsumerStatefulWidget {
   final String title;
@@ -157,75 +102,42 @@ class _GetSheet extends ConsumerStatefulWidget {
 }
 
 class _GetSheetState extends ConsumerState<_GetSheet> {
-  late final Map<String, String> _versions = siteVersions(widget.sources, ref);
-
-  /// A site that has the newest version known, so an update isn't got from
-  /// a site that doesn't have it yet.
-  late ThreadSource _source = () {
-    final newest = newestOf(_versions.values);
-    if (newest == null) return widget.sources.first;
-    return widget.sources.firstWhere(
-      (s) => _versions[s.source] != null && !isClearlyNewer(newest, _versions[s.source]!),
-      orElse: () => widget.sources.first,
-    );
-  }();
+  late final Map<String, String> _versions = siteVersions(widget.sources, ref.read);
+  late ThreadSource _source = bestSource(widget.sources, _versions);
   String? _platform;
   bool _inSite = false;
-  bool _keepOld = true;
+  OldVersion _old = OldVersion.keep;
 
-  /// The download is a different chapter from the installed version (#28):
-  /// it may be a separate game, so the installed one is kept.
+  /// The download is a different chapter from the installed version (#28).
   bool _otherChapter = false;
-
-  /// Removing the old version, but keeping its download (#24).
-  bool _keepDownload = false;
   int _jobsAtStart = 0;
 
   @override
   void initState() {
     super.initState();
-    _keepOld = ref.read(settingsProvider).keepOldVersion;
-    final installed = widget.group?.latestVersion;
-    final newChapter = chapterOf(widget.version)?.$1, oldChapter = installed == null ? null : versionChapter(installed);
-    _otherChapter = newChapter != null && oldChapter != null && newChapter != oldChapter;
-    if (_otherChapter) _keepOld = true;
+    _otherChapter = isOtherChapter(widget.version, widget.group?.latestVersion);
+    if (!_otherChapter && !ref.read(settingsProvider).keepOldVersion) _old = OldVersion.remove;
     _jobsAtStart = ref.read(downloadsProvider).length;
   }
 
   /// [isGame] is false for extras like a walkthrough, which aren't the game.
   void _openSite(String url, {bool isGame = true}) {
     final settings = ref.read(settingsProvider);
-    final installed = widget.group?.latestVersion;
     final downloads = ref.read(downloadsProvider.notifier);
-    final thread = ref.read(threadProvider(_source.url)).valueOrNull;
-    // A site that's still behind gives its own version, not the newest one.
-    final read = thread?.details.version ?? '';
-    final onSite = read.isNotEmpty ? read : _versions[_source.source] ?? '';
-    final version = onSite.isNotEmpty && isClearlyNewer(widget.version, onSite) ? onSite : widget.version;
-    downloads.intent = DownloadIntent(
+    downloads.intent = getIntent(
       title: widget.title,
-      cover: widget.item?.coverUrl ?? '',
-      version: version,
-      baseKey: widget.group?.baseKey,
-      replaceFolder: _keepOld ? null : installed?.folderPath.path,
-      keepArchive: !_keepOld && _keepDownload && installed != null && widget.group != null
-          ? archiveForVersion(widget.group!, installed)
-          : null,
-      keepVersion: installed?.versionStr ?? '',
-      card: !isGame
-          ? null
-          : ArchiveCardDraft.build(
-              title: widget.group?.effectiveTitle ?? widget.title,
-              version: version,
-              source: _source.source,
-              threadUrl: _source.url,
-              nameHint: widget.group?.displayName ?? '',
-              item: widget.item,
-              details: thread?.details,
-            ),
+      version: widget.version,
+      source: _source,
+      versions: _versions,
+      old: _old,
+      item: widget.item,
+      group: widget.group,
+      thread: ref.read(threadProvider(_source.url)).valueOrNull,
+      isGame: isGame,
     );
     downloads.browserPanelOpen = true;
-    if (!_otherChapter && settings.keepOldVersion != _keepOld) ref.read(settingsProvider.notifier).setKeepOldVersion(_keepOld);
+    final keep = _old == OldVersion.keep;
+    if (!_otherChapter && settings.keepOldVersion != keep) ref.read(settingsProvider.notifier).setKeepOldVersion(keep);
     ref.read(siteBrowserProvider).open(url, downloadFolder: settings.libraryDir);
     setState(() => _inSite = true);
   }
@@ -257,23 +169,10 @@ class _GetSheetState extends ConsumerState<_GetSheet> {
     );
   }
 
-  /// Says when the chosen site doesn't have the newest version another site
-  /// has, or which sites are still behind it.
   Widget? _behindNote() {
-    final newest = newestOf(_versions.values);
-    if (newest == null) return null;
-    final mine = _versions[_source.source];
-    final ahead = [for (final s in widget.sources) if (_versions[s.source] case final v? when !isClearlyNewer(newest, v)) siteName(s.source)];
-    final String text;
-    if (mine != null && isClearlyNewer(newest, mine)) {
-      text = '${siteName(_source.source)} still has ${fmtVersion(mine)}. ${fmtVersion(newest)} is on ${ahead.join(' and ')}.';
-    } else if (ahead.length < _versions.length) {
-      final behind = [for (final s in widget.sources) if (_versions[s.source] case final v? when isClearlyNewer(newest, v)) '${siteName(s.source)} (${fmtVersion(v)})'];
-      text = 'Only ${ahead.join(' and ')} ${ahead.length == 1 ? 'has' : 'have'} ${fmtVersion(newest)} so far. Behind: ${behind.join(', ')}.';
-    } else {
-      return null;
-    }
-    final warn = mine != null && isClearlyNewer(newest, mine);
+    final note = behindNote(_source, widget.sources, _versions);
+    if (note == null) return null;
+    final (:text, :warn) = note;
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Row(
@@ -303,7 +202,7 @@ class _GetSheetState extends ConsumerState<_GetSheet> {
           value: _source,
           options: [
             for (final s in widget.sources)
-              (s, _versions[s.source] == null ? siteName(s.source) : '${siteName(s.source)}  ${fmtVersion(_versions[s.source]!)}'),
+              (s, siteChoice(s, _versions)),
           ],
           onChanged: (s) => setState(() {
             _source = s;
@@ -372,43 +271,15 @@ class _GetSheetState extends ConsumerState<_GetSheet> {
         if (_otherChapter)
           Padding(
             padding: const EdgeInsets.only(bottom: 6),
-            child: Text(
-              'This looks like a different chapter from ${fmtVersion(installed.versionStr)}. Games that ship each chapter '
-              'separately often need the earlier chapter and its saves, so it stays unless you choose otherwise.',
-              style: AppText.meta(color: AppColors.warning),
-            ),
+            child: Text(otherChapterNote(installed), style: AppText.meta(color: AppColors.warning)),
           ),
-        _Radio(
-            label: 'Keep ${fmtVersion(installed.versionStr)} too',
-            on: _keepOld,
-            onTap: () => setState(() => _keepOld = true)),
-        _Radio(
-            label: 'Remove ${fmtVersion(installed.versionStr)}',
-            on: !_keepOld && !_keepDownload,
-            onTap: () => setState(() {
-                  _keepOld = false;
-                  _keepDownload = false;
-                })),
-        if (widget.group != null && archiveForVersion(widget.group!, installed) != null)
-          _Radio(
-              label: 'Remove ${fmtVersion(installed.versionStr)}, keep its download',
-              on: !_keepOld && _keepDownload,
-              onTap: () => setState(() {
-                    _keepOld = false;
-                    _keepDownload = true;
-                  })),
+        for (final (choice, label) in oldVersionChoices(widget.group!, installed))
+          _Radio(label: label, on: _old == choice, onTap: () => setState(() => _old = choice)),
         const SizedBox(height: 4),
-        Text(
-          'Removing it deletes that folder once the new version is in. Its saves move to the new version first '
-          "for Ren'Py, which also keeps them in AppData, and for engines whose save folders the app knows; "
-          "other games' saves inside the folder go with it. Keeping its download puts the archive aside, so "
-          'the game page can restore that version later.',
-          style: AppText.meta(color: AppColors.textMuted),
-        ),
+        Text(oldVersionHelp, style: AppText.meta(color: AppColors.textMuted)),
       ],
       const SizedBox(height: 18),
-      Text('The file goes to your library folder, then Pathfinder extracts it and adds it to your library.',
-          style: AppText.meta(color: AppColors.textMuted)),
+      Text(getFooter, style: AppText.meta(color: AppColors.textMuted)),
     ];
 
     return ListView(padding: const EdgeInsets.all(16), children: sections);
@@ -416,8 +287,7 @@ class _GetSheetState extends ConsumerState<_GetSheet> {
 
   List<Widget> _noLinks(Widget Function(String) heading) => [
         heading('Download'),
-        Text("Pathfinder couldn't read the links in this thread. You can get them from the thread itself.",
-            style: AppText.meta(color: AppColors.textMuted)),
+        Text(noLinksNote, style: AppText.meta(color: AppColors.textMuted)),
         const SizedBox(height: 10),
         Align(
           alignment: Alignment.centerLeft,

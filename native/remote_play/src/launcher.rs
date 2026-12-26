@@ -75,6 +75,19 @@ pub enum FromPage {
     /// A card was opened and wants its full page (#82). Passed on as it came;
     /// the app answers with `page`.
     Page { id: String },
+    /// The download choices for an id, or another site's. Passed on as it
+    /// came: `{"t":"get","id",["site"]}`; the app answers with `get`.
+    Get(serde_json::Value),
+    /// A phone picked a download: `{"t":"get_open","id","site","key","keep",
+    /// "view":{"w","h"}}`. Passed on as it came; the app opens that site's
+    /// real page in its own window, which the host streams like a game.
+    GetOpen(serde_json::Value),
+    /// The download page's own buttons: `{"t":"site_do","do":"back|reload|
+    /// anyway|dismiss|close"}`. Passed on as it came.
+    SiteDo(serde_json::Value),
+    /// A download job's buttons: `{"t":"download_do","id","do":"cancel|yes|
+    /// no|dismiss"}`. Passed on as it came.
+    DownloadDo(serde_json::Value),
 }
 
 #[derive(Default)]
@@ -95,6 +108,11 @@ pub struct Launcher {
     feed: Mutex<Option<Arc<String>>>,
     /// The last full page from the app, as the message phones get (#82).
     page: Mutex<Option<Arc<String>>>,
+    /// The last download jobs from the app, as the message phones get.
+    downloads: Mutex<Option<Arc<String>>>,
+    /// The last download-page window message from the app, minus its hwnd,
+    /// which only the director uses.
+    site: Mutex<Option<Arc<String>>>,
     covers: Mutex<Covers>,
     next_id: AtomicU32,
     jobs: mpsc::Sender<(String, String)>,
@@ -107,6 +125,8 @@ impl Launcher {
             library: Mutex::new(None),
             feed: Mutex::new(None),
             page: Mutex::new(None),
+            downloads: Mutex::new(None),
+            site: Mutex::new(None),
             covers: Mutex::new(Covers::default()),
             next_id: AtomicU32::new(1),
             jobs,
@@ -137,6 +157,15 @@ impl Launcher {
             FromPage::Library => {
                 if let Some(list) = self.library.lock().clone() {
                     self.send(channel, &list);
+                }
+                // Downloads and the download page: kept, and sent to a phone
+                // that asks — either may have changed while this phone was
+                // away.
+                if let Some(d) = self.downloads.lock().clone() {
+                    self.send(channel, &d);
+                }
+                if let Some(s) = self.site.lock().clone() {
+                    self.send(channel, &s);
                 }
                 // Fresh from the app either way; it also starts following changes.
                 control::send(&control::ToApp::LibraryWanted);
@@ -194,6 +223,10 @@ impl Launcher {
                 }
                 control::send(&control::ToApp::Page { id });
             }
+            FromPage::Get(v) => control::send(&control::ToApp::Get(v)),
+            FromPage::GetOpen(v) => control::send(&control::ToApp::GetOpen(v)),
+            FromPage::SiteDo(v) => control::send(&control::ToApp::SiteDo(v)),
+            FromPage::DownloadDo(v) => control::send(&control::ToApp::DownloadDo(v)),
         }
     }
 
@@ -224,6 +257,38 @@ impl Launcher {
     pub fn set_page(&self, msg: serde_json::Value, channels: &[Channel]) {
         let msg = Arc::new(msg.to_string());
         *self.page.lock() = Some(msg.clone());
+        for c in channels {
+            self.send(c, &msg);
+        }
+    }
+
+    /// The app's download choices for an id: `{"t":"get",…}` as the message
+    /// phones get, untouched. Not kept: they change with the settings, what's
+    /// running and the site picked.
+    pub fn send_get(&self, msg: serde_json::Value, channels: &[Channel]) {
+        let msg = msg.to_string();
+        for c in channels {
+            self.send(c, &msg);
+        }
+    }
+
+    /// The app's download jobs: `{"t":"downloads",…}` as the message phones
+    /// get, untouched. Kept — a phone gets it when it asks for the library —
+    /// and sent on as the jobs change.
+    pub fn set_downloads(&self, msg: serde_json::Value, channels: &[Channel]) {
+        let msg = Arc::new(msg.to_string());
+        *self.downloads.lock() = Some(msg.clone());
+        for c in channels {
+            self.send(c, &msg);
+        }
+    }
+
+    /// The app's download-page window: `{"t":"site",…}` as the message phones
+    /// get, minus its hwnd, which only the director uses. Kept, for the
+    /// phones that connect later.
+    pub fn set_site(&self, msg: serde_json::Value, channels: &[Channel]) {
+        let msg = Arc::new(phone_site(msg).to_string());
+        *self.site.lock() = Some(msg.clone());
         for c in channels {
             self.send(c, &msg);
         }
@@ -302,6 +367,15 @@ impl Launcher {
             }
         }
     }
+}
+
+/// The download-page message as phones get it: the hwnd goes to the director
+/// and is never sent to a phone.
+fn phone_site(mut msg: serde_json::Value) -> serde_json::Value {
+    if let Some(o) = msg.as_object_mut() {
+        o.remove("hwnd");
+    }
+    msg
 }
 
 /// The cover message: the picture in base64 with its type, or none.
@@ -423,6 +497,56 @@ mod tests {
         // nothing in it, without panicking.
         launcher.from_page(FromPage::Page { id: "g1".into() }, &channel);
         launcher.from_page(FromPage::Page { id: "g2".into() }, &channel);
+    }
+
+    #[test]
+    fn download_messages_parse() {
+        assert!(matches!(serde_json::from_str::<FromPage>(r#"{"t":"get","id":"g0"}"#), Ok(FromPage::Get(_))));
+        // Switching site rides along in the same message.
+        let get: FromPage = serde_json::from_str(r#"{"t":"get","id":"g0","site":"azc"}"#).unwrap();
+        match get {
+            FromPage::Get(v) => assert_eq!(v["site"], "azc"),
+            _ => panic!("expected a get"),
+        }
+        let open: FromPage = serde_json::from_str(r#"{"t":"get_open","id":"g0","site":"f95zone","key":"win","keep":null,"view":{"w":360,"h":640}}"#).unwrap();
+        match open {
+            FromPage::GetOpen(v) => {
+                assert_eq!(v["key"], "win");
+                assert_eq!(v["view"]["w"], 360);
+            }
+            _ => panic!("expected a get_open"),
+        }
+        assert!(matches!(serde_json::from_str::<FromPage>(r#"{"t":"site_do","do":"reload"}"#), Ok(FromPage::SiteDo(_))));
+        let job: FromPage = serde_json::from_str(r#"{"t":"download_do","id":3,"do":"cancel"}"#).unwrap();
+        match job {
+            FromPage::DownloadDo(v) => assert_eq!(v["id"], 3),
+            _ => panic!("expected a download_do"),
+        }
+    }
+
+    #[test]
+    fn downloads_and_the_page_are_kept_for_a_phone_that_asks() {
+        let launcher = Launcher::new();
+        let channel: Channel = Arc::new(Mutex::new(None));
+        // A phone asking before anything arrived gets nothing, and no error.
+        launcher.from_page(FromPage::Library, &channel);
+        launcher.from_page(FromPage::Get(serde_json::json!({ "id": "g0" })), &channel);
+        launcher.set_downloads(serde_json::json!({ "t": "downloads", "jobs": [] }), &[]);
+        launcher.send_get(serde_json::json!({ "t": "get", "id": "g0" }), &[]);
+        launcher.set_site(serde_json::json!({ "t": "site", "open": false }), &[]);
+        // Kept: asking again, on a channel with nothing in it, doesn't panic.
+        launcher.from_page(FromPage::Library, &channel);
+        launcher.from_page(FromPage::Get(serde_json::json!({ "id": "g0" })), &channel);
+        launcher.from_page(FromPage::Get(serde_json::json!({ "id": "other" })), &channel);
+    }
+
+    #[test]
+    fn the_site_window_goes_only_to_the_director() {
+        // The hwnd never reaches a phone: the kept message has none.
+        let kept = phone_site(serde_json::json!({ "t": "site", "open": true, "hwnd": 42, "title": "t" }));
+        assert!(kept.get("hwnd").is_none());
+        assert_eq!(kept["open"], true);
+        assert_eq!(kept["title"], "t");
     }
 
     #[test]

@@ -65,7 +65,9 @@ class WebviewWindowsPlugin : public flutter::Plugin {
 
   bool InitPlatform();
 
+  // [window]: {"width", "height", "title"} gives the page a window of its own.
   void CreateWebviewInstance(
+      const flutter::EncodableMap* window,
       std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>);
   // Called when a method is called on this plugin's channel from Dart.
   void HandleMethodCall(
@@ -160,7 +162,9 @@ void WebviewWindowsPlugin::HandleMethodCall(
   }
 
   if (method_call.method_name().compare(kMethodInitialize) == 0) {
-    return CreateWebviewInstance(std::move(result));
+    return CreateWebviewInstance(
+        std::get_if<flutter::EncodableMap>(method_call.arguments()),
+        std::move(result));
   }
 
   if (method_call.method_name().compare(kMethodDispose) == 0) {
@@ -178,6 +182,7 @@ void WebviewWindowsPlugin::HandleMethodCall(
 }
 
 void WebviewWindowsPlugin::CreateWebviewInstance(
+    const flutter::EncodableMap* window,
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
   if (!InitPlatform()) {
     return result->Error(kErrorUnsupportedPlatform,
@@ -192,14 +197,28 @@ void WebviewWindowsPlugin::CreateWebviewInstance(
     }
   }
 
-  auto hwnd = CreateWindowEx(0, window_class_.lpszClassName, L"", 0, CW_DEFAULT,
+  HWND page_window = nullptr;
+  float scale = 1.0f;
+  if (window) {
+    page_window = Webview::CreatePageWindow(
+        GetOptionalValue<double>(*window, "width").value_or(0),
+        GetOptionalValue<double>(*window, "height").value_or(0),
+        util::Utf16FromUtf8(
+            GetOptionalValue<std::string>(*window, "title").value_or("")),
+        &scale);
+    if (!page_window) {
+      return result->Error(kErrorCodeWebviewCreationFailed,
+                           "Creating the page's window failed.");
+    }
+  }
+
+  auto hwnd = page_window ? page_window : CreateWindowEx(0, window_class_.lpszClassName, L"", 0, CW_DEFAULT,
                              CW_DEFAULT, 0, 0, HWND_MESSAGE, nullptr,
                              window_class_.hInstance, nullptr);
 
   std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>>
       shared_result = std::move(result);
-  webview_host_->CreateWebview(
-      hwnd, true, true,
+  auto created =
       [shared_result, this](std::unique_ptr<Webview> webview,
                             std::unique_ptr<WebviewCreationError> error) {
         if (!webview) {
@@ -214,6 +233,9 @@ void WebviewWindowsPlugin::CreateWebviewInstance(
                                       "Creating the webview failed.");
         }
 
+        const int64_t page_handle =
+            webview->IsWindowed() ? reinterpret_cast<int64_t>(webview->window())
+                                  : 0;
         auto bridge = std::make_unique<WebviewBridge>(
             messenger_, textures_, platform_->graphics_context(),
             std::move(webview));
@@ -223,10 +245,17 @@ void WebviewWindowsPlugin::CreateWebviewInstance(
         auto response = flutter::EncodableValue(flutter::EncodableMap{
             {flutter::EncodableValue("textureId"),
              flutter::EncodableValue(texture_id)},
+            {flutter::EncodableValue("window"),
+             flutter::EncodableValue(page_handle)},
         });
 
         shared_result->Success(response);
-      });
+      };
+  if (page_window) {
+    webview_host_->CreateWindowedWebview(page_window, scale, created);
+  } else {
+    webview_host_->CreateWebview(hwnd, true, true, created);
+  }
 }
 
 bool WebviewWindowsPlugin::InitPlatform() {

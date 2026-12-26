@@ -17,7 +17,7 @@ import 'redirect_guard.dart';
 /// last download has finished.
 class SiteBrowser extends ChangeNotifier {
   WebviewController? _controller;
-  StreamSubscription? _urlSub, _loadingSub, _downloadSub, _historySub, _titleSub, _popupSub;
+  StreamSubscription? _urlSub, _loadingSub, _downloadSub, _historySub, _titleSub, _popupSub, _closedSub;
   List<String> _stayOn = const [];
 
   String url = '';
@@ -46,7 +46,24 @@ class SiteBrowser extends ChangeNotifier {
 
   WebviewController? get controller => _controller;
 
-  Future<void> open(String address, {required String downloadFolder}) async {
+  /// The page's own window, while it's on screen (see [open]'s pageSize).
+  int? get window => _shown ? _controller?.window : null;
+  bool _shown = false;
+
+  /// Called when someone at the PC closes that window.
+  void Function()? onWindowClosed;
+
+  /// Takes the page's own window off the screen. Downloads carry on.
+  void hideWindow() {
+    if (!_shown) return;
+    _shown = false;
+    _controller?.setWindowVisible(false);
+    notifyListeners();
+  }
+
+  /// Goes to [address]. With [pageSize], in CSS pixels, the page is in a
+  /// window of its own of that shape, not in the app.
+  Future<void> open(String address, {required String downloadFolder, Size? pageSize}) async {
     error = null;
     url = address;
     _guard.reset(address);
@@ -58,7 +75,8 @@ class SiteBrowser extends ChangeNotifier {
       var c = _controller;
       if (c == null) {
         c = WebviewController();
-        await c.initialize();
+        await c.initialize(pageSize: pageSize, windowTitle: 'Download page');
+        _closedSub = c.windowClosed.listen((_) => onWindowClosed?.call());
         await c.setBackgroundColor(const Color(0xFFFFFFFF));
         // Ads that open in a new tab, or in place of the host's page, go to
         // hidden tabs; a download one of them starts still lands here.
@@ -99,6 +117,12 @@ class SiteBrowser extends ChangeNotifier {
       await c.setDownloadFolder(downloadFolder);
       await _syncStayOn();
       await c.loadUrl(address);
+      if (c.window != null) {
+        // Unless it was shut down while the page was opening.
+        if (_controller != c) return;
+        _shown = true;
+        await c.setWindowVisible(true);
+      }
     } catch (e) {
       debugPrint('Site browser: $e');
       error = 'The in-app browser could not start. Is the WebView2 Runtime installed?';
@@ -204,6 +228,8 @@ class SiteBrowser extends ChangeNotifier {
     await _titleSub?.cancel();
     await _downloadSub?.cancel();
     await _popupSub?.cancel();
+    await _closedSub?.cancel();
+    _shown = false;
     _stayOn = const [];
     url = '';
     loading = false;

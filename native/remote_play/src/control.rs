@@ -28,6 +28,17 @@
 //!                                        token, …)
 //!   {"t":"page","id","loading",           the full page of a card (#82): kept
 //!    "sections":[…]}                     and sent on untouched, like the feed
+//!   {"t":"get","id","title","version",    the download choices for an id:
+//!    "sites":[…],"site","note","warn",   kept and sent on untouched, like
+//!    "text","platforms":[…],             the feed, whatever fields the app
+//!    "installed":{…}|null,"footer",      adds
+//!    "error","loading"}
+//!   {"t":"downloads","jobs":[…]}         the download jobs: kept, sent to a
+//!                                         phone when it asks for the library,
+//!                                         and on as they change
+//!   {"t":"site","open":bool,"hwnd":i,     the download page's window on the
+//!    "title","host","loading","back",     PC: kept and sent on, minus the
+//!    "blocked":<site>|null,"error"}       hwnd, which only the director uses
 //!   {"t":"art","id","path"}                  where a game's cover is (null: none)
 //!   {"t":"launched","id","error"}            a phone's Play: started, or why not
 //! To the app:
@@ -45,6 +56,14 @@
 //!                                            what changed, passed on as it came
 //!   {"t":"feed_search"}                       … pressed the Feed's search button
 //!   {"t":"page","id"}                          … and opened a card's full page
+//!   {"t":"get","id",["site"]}                … wants the download choices for
+//!                                            an id, or a different site's
+//!   {"t":"get_open","id","site","key",       … picked a download: opens that
+//!    "keep","view":{"w","h"}}               site's real page in its own window
+//!   {"t":"site_do","do":                    … the download page's own buttons
+//!    "back|reload|anyway|dismiss|close"}
+//!   {"t":"download_do","id","do":           … a download job's buttons
+//!    "cancel|yes|no|dismiss"}
 //!   {"t":"art_wanted","id"}                  ... and this game's cover
 //!   {"t":"launch","id"}                      ... and pressed Play on this game
 //!   {"t":"error","message"}
@@ -102,6 +121,16 @@ pub enum FromApp {
     /// kept and sent on untouched, like the feed. The app may answer again
     /// as more sections arrive.
     Page(serde_json::Value),
+    /// The download choices for an id: `{"t":"get","id","title","version",…}`,
+    /// kept and sent on untouched, like the feed.
+    Get(serde_json::Value),
+    /// The download jobs: `{"t":"downloads","jobs":[…]}`. Kept, sent to a
+    /// phone when it asks for the library, and on as they change.
+    Downloads(serde_json::Value),
+    /// The download page's window on the PC: `{"t":"site","open","hwnd",…}`.
+    /// Kept and sent on untouched, minus the hwnd, which only the director
+    /// uses to stream it.
+    Site(serde_json::Value),
     Art { id: String, path: Option<String> },
     Launched {
         id: String,
@@ -134,6 +163,19 @@ pub enum ToApp<'a> {
     /// A phone opened a card and wants its full page (#82). Passed on as it
     /// came; the app answers with `page`.
     Page { id: String },
+    /// A phone wants the download choices for an id, or another site's
+    /// (#82's downloads). Passed on as it came: `{"t":"get","id",["site"]}`.
+    Get(serde_json::Value),
+    /// A phone picked a download: `{"t":"get_open","id","site","key","keep",
+    /// "view":{"w","h"}}`. Passed on as it came; the app opens that site's
+    /// real page in its own window.
+    GetOpen(serde_json::Value),
+    /// The download page's own buttons: `{"t":"site_do","do":"back|reload|
+    /// anyway|dismiss|close"}`. Passed on as it came.
+    SiteDo(serde_json::Value),
+    /// A download job's buttons: `{"t":"download_do","id","do":"cancel|yes|
+    /// no|dismiss"}`. Passed on as it came.
+    DownloadDo(serde_json::Value),
     ArtWanted { id: &'a str },
     Launch { id: &'a str },
 }
@@ -277,5 +319,48 @@ mod tests {
     fn pages_and_search_go_to_the_app() {
         assert_eq!(serde_json::to_string(&ToApp::Page { id: "g1".to_string() }).unwrap(), r#"{"t":"page","id":"g1"}"#);
         assert_eq!(serde_json::to_string(&ToApp::FeedSearch).unwrap(), r#"{"t":"feed_search"}"#);
+    }
+
+    #[test]
+    fn reads_download_orders() {
+        let msg: FromApp = serde_json::from_str(r#"{"t":"get","id":"g0","title":"Glass Garden 0","version":"0.5","sites":[{"id":"f95zone","label":"F95Zone"}]}"#).unwrap();
+        match msg {
+            // The whole message, untouched: the tag serde consumes, main.rs
+            // and the launcher put back or serde re-adds.
+            FromApp::Get(v) => {
+                assert!(v.get("t").is_none());
+                assert_eq!(v["id"], "g0");
+                assert_eq!(v["version"], "0.5");
+                assert_eq!(v["sites"].as_array().map(|s| s.len()), Some(1));
+            }
+            _ => panic!("expected a get order"),
+        }
+        let msg: FromApp = serde_json::from_str(r#"{"t":"downloads","jobs":[{"id":1,"title":"Glass Garden 0","status":"Downloading","progress":0.4,"active":true,"cancel":true}]}"#).unwrap();
+        match msg {
+            FromApp::Downloads(v) => assert_eq!(v["jobs"].as_array().map(|j| j.len()), Some(1)),
+            _ => panic!("expected a downloads order"),
+        }
+        let msg: FromApp = serde_json::from_str(r#"{"t":"site","open":true,"hwnd":42,"title":"t","host":"h","loading":false,"back":true,"blocked":null,"error":""}"#).unwrap();
+        match msg {
+            FromApp::Site(v) => {
+                assert_eq!(v["open"], true);
+                assert_eq!(v["hwnd"], 42);
+            }
+            _ => panic!("expected a site order"),
+        }
+    }
+
+    #[test]
+    fn download_messages_go_on_untouched() {
+        // The tag serde re-adds (it writes the tag first, then the fields
+        // sorted); the rest goes on exactly as the page wrote it.
+        let out = serde_json::to_string(&ToApp::Get(serde_json::json!({ "id": "g0", "site": "azc" }))).unwrap();
+        assert_eq!(out, r#"{"t":"get","id":"g0","site":"azc"}"#);
+        let out = serde_json::to_string(&ToApp::GetOpen(serde_json::json!({ "id": "g0", "key": "win", "view": { "w": 360, "h": 640 } }))).unwrap();
+        assert_eq!(out, r#"{"t":"get_open","id":"g0","key":"win","view":{"h":640,"w":360}}"#);
+        let out = serde_json::to_string(&ToApp::SiteDo(serde_json::json!({ "do": "back" }))).unwrap();
+        assert_eq!(out, r#"{"t":"site_do","do":"back"}"#);
+        let out = serde_json::to_string(&ToApp::DownloadDo(serde_json::json!({ "id": 3, "do": "cancel" }))).unwrap();
+        assert_eq!(out, r#"{"t":"download_do","do":"cancel","id":3}"#);
     }
 }

@@ -34,7 +34,9 @@ pub enum Msg {
     /// buttons the game lights up under the mouse light up.
     Move { x: f64, y: f64 },
     /// Mouse wheel at a point; positive is up (Ren'Py rolls back on wheel up).
-    Wheel { x: f64, y: f64, dy: i32 },
+    /// `dy` is in wheel notches and may be fractional, so a page's smooth
+    /// drag scrolls one-to-one: 1.0 is one notch (120).
+    Wheel { x: f64, y: f64, dy: f64 },
     /// A key by Windows virtual-key code, pressed or released.
     Key { vk: u16, down: bool },
     /// Typed text, for games that ask for a name.
@@ -144,7 +146,7 @@ fn handle(hwnd: isize, data: &[u8], epoch: u64) {
         }
         Msg::Wheel { x, y, dy } => {
             if point_at(hwnd, x, y) {
-                send(&[mouse(MOUSEEVENTF_WHEEL, dy * 120)]);
+                send(&[mouse(MOUSEEVENTF_WHEEL, (dy * 120.0).round() as i32)]);
             }
         }
         Msg::Key { vk, down } => {

@@ -552,6 +552,29 @@ fn on_order(app: &App, msg: control::FromApp) {
             let channels = app.director.channels.lock().clone();
             app.launcher.set_page(msg, &channels);
         }
+        Get(msg) => {
+            let mut msg = msg;
+            msg["t"] = serde_json::json!("get");
+            let channels = app.director.channels.lock().clone();
+            app.launcher.send_get(msg, &channels);
+        }
+        Downloads(msg) => {
+            let mut msg = msg;
+            msg["t"] = serde_json::json!("downloads");
+            let channels = app.director.channels.lock().clone();
+            app.launcher.set_downloads(msg, &channels);
+        }
+        Site(msg) => {
+            // The window goes to the director, which streams it only while it
+            // belongs to the app's own process; the phones get it without it.
+            let hwnd = msg.get("hwnd").and_then(|h| h.as_i64()).unwrap_or(0) as isize;
+            let open = msg.get("open").and_then(|o| o.as_bool()).unwrap_or(false);
+            let _ = app.commands.lock().send(director::Cmd::Site { hwnd, open });
+            let mut msg = msg;
+            msg["t"] = serde_json::json!("site");
+            let channels = app.director.channels.lock().clone();
+            app.launcher.set_site(msg, &channels);
+        }
         Art { id, path } => app.launcher.art_placed(id, path),
         Launched { id, error } => {
             let channels = app.director.channels.lock().clone();
@@ -705,7 +728,11 @@ async fn answer(app: &App, offer: Offer, device: String) -> anyhow::Result<Strin
                         log::info!("viewer screen: {screen}");
                         Some(director::Cmd::Hello)
                     }
-                    Ok(Control::Show { what }) => Some(director::Cmd::Show(what == "game")),
+                    Ok(Control::Show { what }) => match what.as_str() {
+                        "game" => Some(director::Cmd::Show(true)),
+                        "site" => Some(director::Cmd::ShowSite),
+                        _ => Some(director::Cmd::Show(false)),
+                    },
                     Ok(Control::Launcher) => Some(director::Cmd::Launcher),
                     Ok(Control::Quit) => Some(director::Cmd::Quit),
                     Ok(Control::Close) => Some(director::Cmd::Close),

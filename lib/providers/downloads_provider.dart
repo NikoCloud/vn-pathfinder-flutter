@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:webview_windows/webview_windows.dart';
+import '../models/feed_item.dart';
+import '../models/game_group.dart';
 import '../services/archive_cards.dart';
 import '../services/metadata_service.dart';
 import '../services/scraping_service.dart';
@@ -15,6 +17,7 @@ import '../services/old_versions.dart';
 import '../services/update_record.dart';
 import '../services/extraction_log.dart';
 import '../services/screenshots.dart';
+import '../utils/formatters.dart';
 import '../services/safe_remove.dart';
 import 'notification_provider.dart';
 
@@ -125,6 +128,29 @@ class DownloadJob {
       );
 }
 
+/// How a download is doing, in a few words.
+String downloadStatus(DownloadJob job) {
+  final version = job.version.isEmpty ? 'It' : fmtVersion(job.version);
+  final amount = job.progress == null ? fmtBytes(job.received) : '${(job.progress! * 100).round()}%';
+  return switch (job.stage) {
+    JobStage.asking => 'This is a program, not a game archive. Download it?',
+    JobStage.downloading => job.tries > 1 ? 'Connection dropped. Try ${job.tries}, $amount' : 'Downloading $amount',
+    JobStage.waiting => 'Waiting to extract',
+    JobStage.extracting => 'Extracting to your library',
+    JobStage.ready => '$version is ready to play',
+    JobStage.saved => job.message,
+    JobStage.failed => job.message,
+  };
+}
+
+/// The library's game a download is for, once it's installed.
+GameGroup? gameOfJob(DownloadJob job, List<GameGroup> groups) {
+  final key = feedTitleKey(job.title);
+  return groups
+      .where((g) => g.versions.isNotEmpty && (g.baseKey == job.baseKey || feedTitleKey(g.effectiveTitle) == key))
+      .firstOrNull;
+}
+
 /// Where an extraction stands, by archive path. Written by the Archive tab,
 /// which owns the extraction queue.
 /// Why a download stopped, from WebView2's COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON.
@@ -168,6 +194,11 @@ final extractRequestsProvider = StateProvider<List<String>>((ref) => const []);
 
 final siteBrowserProvider = ChangeNotifierProvider<SiteBrowser>((ref) => SiteBrowser());
 
+/// The one a phone downloads with (#82): its page has a window of its own, for
+/// remote play to stream. Apart from the PC's, so neither gets in the way of a
+/// page or a download the other has open.
+final phoneBrowserProvider = ChangeNotifierProvider<SiteBrowser>((ref) => SiteBrowser());
+
 /// Files still arriving, as canonical paths. They carry their final name from
 /// the start, so nothing should treat one as a finished archive.
 final downloadingPathsProvider = Provider<Set<String>>((ref) {
@@ -202,29 +233,48 @@ class DownloadIntent {
   });
 }
 
-class DownloadsNotifier extends StateNotifier<List<DownloadJob>> {
-  final Ref _ref;
-  DownloadIntent? intent;
-  StreamSubscription? _sub;
+/// One of the browsers downloads come from.
+class _Lane {
+  final SiteBrowser Function() browser;
+  _Lane(this.browser);
 
-  /// Cards saved for downloads in progress, by download.
-  final _cards = <int, ArchiveCard>{};
+  DownloadIntent? intent;
+
+  /// Its page is on screen.
+  bool open = false;
 
   /// The browser numbers its downloads from 1 again every time it's
   /// recreated, so a new download can share a number with a finished one.
   /// Each download gets its own number for the session instead, and the
   /// browser's numbers are translated to it while the download runs.
+  final jobOf = <int, int>{};
+}
+
+class DownloadsNotifier extends StateNotifier<List<DownloadJob>> {
+  final Ref _ref;
+  late final _pc = _Lane(() => _ref.read(siteBrowserProvider));
+  late final _phone = _Lane(() => _ref.read(phoneBrowserProvider));
+  final _subs = <StreamSubscription>[];
+
+  /// What the next download from the PC's panel is.
+  set intent(DownloadIntent? i) => _pc.intent = i;
+
+  /// Cards saved for downloads in progress, by download.
+  final _cards = <int, ArchiveCard>{};
+
   int _nextJobId = 1;
-  final _jobOf = <int, int>{};
 
   DownloadsNotifier(this._ref, {Stream<WebviewDownload>? downloads}) : super(const []) {
-    _sub = (downloads ?? _ref.read(siteBrowserProvider).downloads).listen(_onDownload);
+    _subs.add((downloads ?? _pc.browser().downloads).listen((d) => _onDownload(_pc, d)));
+    _subs.add(_phone.browser().downloads.listen((d) => _onDownload(_phone, d)));
     _ref.listen(extractionStatusProvider, (_, next) => _onExtraction(next));
   }
 
   @override
   void dispose() {
-    _sub?.cancel();
+    for (final s in _subs) {
+      s.cancel();
+    }
     super.dispose();
   }
 
@@ -232,20 +282,20 @@ class DownloadsNotifier extends StateNotifier<List<DownloadJob>> {
     state = [for (final j in state) j.id == id ? change(j) : j];
   }
 
-  void _onDownload(WebviewDownload d) {
+  void _onDownload(_Lane lane, WebviewDownload d) {
     if (d.state == WebviewDownloadState.started) {
-      _jobOf[d.id] = _nextJobId++;
+      lane.jobOf[d.id] = _nextJobId++;
     }
-    final id = _jobOf[d.id];
+    final id = lane.jobOf[d.id];
     if (id == null) return; // not one this dock saw start
     if (d.state == WebviewDownloadState.completed || d.state == WebviewDownloadState.interrupted) {
-      _jobOf.remove(d.id);
+      lane.jobOf.remove(d.id);
     }
     switch (d.state) {
       case WebviewDownloadState.started:
-        final i = intent;
+        final i = lane.intent;
         final asking = isProgramFile(d.path);
-        if (asking) _ref.read(siteBrowserProvider).pauseDownload(d.id);
+        if (asking) lane.browser().pauseDownload(d.id);
         state = [
           ...state,
           DownloadJob(
@@ -273,10 +323,10 @@ class DownloadsNotifier extends StateNotifier<List<DownloadJob>> {
         _cards.remove(id)?.delete();
         _ref.read(archiveCardsEpochProvider.notifier).update((n) => n + 1);
         _discardPartial(d.path);
-        _releaseBrowser();
+        _releaseBrowser(lane);
       case WebviewDownloadState.completed:
         _finished(id, d);
-        _releaseBrowser();
+        _releaseBrowser(lane);
     }
   }
 
@@ -425,29 +475,47 @@ class DownloadsNotifier extends StateNotifier<List<DownloadJob>> {
     });
   }
 
-  void _releaseBrowser() {
-    final browser = _ref.read(siteBrowserProvider);
-    if (!browserPanelOpen && !state.any((j) => j.stage == JobStage.downloading || j.stage == JobStage.asking)) {
-      browser.shutDown();
-    }
+  /// Ends a browser nobody looks at once its last download is done.
+  void _releaseBrowser(_Lane lane) {
+    if (!lane.open && lane.jobOf.isEmpty) lane.browser().shutDown();
   }
 
   /// Set by the site panel while it's on screen.
-  bool browserPanelOpen = false;
+  set browserPanelOpen(bool open) => _pc.open = open;
 
   /// Program files that finished before they could be paused, still waiting
   /// for the user's answer.
   final _doneWhileAsking = <int>{};
 
   void panelClosed() {
-    browserPanelOpen = false;
-    _releaseBrowser();
+    _pc.open = false;
+    _releaseBrowser(_pc);
+  }
+
+  /// A phone opened a page to download [i] from.
+  void phonePageOpened(DownloadIntent i) {
+    _phone.intent = i;
+    _phone.open = true;
+  }
+
+  /// The phone's page is gone from the screen. Its downloads carry on.
+  void phonePageClosed() {
+    _phone.open = false;
+    _releaseBrowser(_phone);
+  }
+
+  /// The browser downloading [job] and its number there.
+  (SiteBrowser, int)? _browserOf(DownloadJob job) {
+    for (final lane in [_pc, _phone]) {
+      for (final e in lane.jobOf.entries) {
+        if (e.value == job.id) return (lane.browser(), e.key);
+      }
+    }
+    return null;
   }
 
   void cancel(DownloadJob job) {
-    for (final e in _jobOf.entries) {
-      if (e.value == job.id) return _ref.read(siteBrowserProvider).cancelDownload(e.key);
-    }
+    if (_browserOf(job) case (final browser, final id)?) browser.cancelDownload(id);
   }
 
   /// The user's answer for a program file: download it after all, or not.
@@ -466,9 +534,7 @@ class DownloadsNotifier extends StateNotifier<List<DownloadJob>> {
       return;
     }
     if (!download) return cancel(job);
-    for (final e in _jobOf.entries) {
-      if (e.value == job.id) _ref.read(siteBrowserProvider).resumeDownload(e.key);
-    }
+    if (_browserOf(job) case (final browser, final id)?) browser.resumeDownload(id);
     _update(job.id, (j) => j.copyWith(stage: JobStage.downloading));
   }
 

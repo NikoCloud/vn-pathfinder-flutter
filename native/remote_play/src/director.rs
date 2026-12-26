@@ -25,8 +25,8 @@ use windows::Win32::System::Diagnostics::ToolHelp::{
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GW_OWNER, GWL_EXSTYLE, GetWindow, GetWindowLongPtrW, GetWindowPlacement, GetWindowRect,
-    GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, PostMessageW, SW_RESTORE, SW_SHOW, ShowWindow,
-    WINDOWPLACEMENT, WM_CLOSE, WS_EX_TOOLWINDOW,
+    GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, PostMessageW, SW_RESTORE, SW_SHOW,
+    ShowWindow, WINDOWPLACEMENT, WM_CLOSE, WS_EX_TOOLWINDOW,
 };
 use windows::core::BOOL;
 use windows_capture::window::Window;
@@ -37,7 +37,14 @@ use crate::capture::{self, Capture, Last, Stats};
 pub enum Cmd {
     /// Show the game (true) or the app (false; only with PC view on).
     Show(bool),
-    /// Back to the launcher: stop showing the app.
+    /// Show the download page (the app's site window).
+    ShowSite,
+    /// The download page's window on the PC, as the app follows it. Open
+    /// with an hwnd: show it at once, unless a game wins over it. Closed
+    /// (or an hwnd of 0): stop showing it.
+    Site { hwnd: isize, open: bool },
+    /// Back to the launcher: stop showing the app. The download page stays
+    /// open on the PC; the middle tab then reads "Page" and goes back to it.
     Launcher,
     /// Ask the game to close, as its window's close button does.
     Quit,
@@ -57,8 +64,8 @@ pub enum Cmd {
 #[derive(Serialize, Clone, PartialEq)]
 struct State {
     t: &'static str,
-    /// "game", "home" (the app, with PC view), "launcher" (nothing streamed)
-    /// or "none" (the app's window isn't open).
+    /// "game", "site" (the download page), "home" (the app, with PC view),
+    /// "launcher" (nothing streamed) or "none" (the app's window isn't open).
     showing: &'static str,
     home: Option<String>,
     game: Option<String>,
@@ -95,6 +102,8 @@ struct Inner {
     want_game: bool,
     /// The viewer asked for the app's window (honoured only with PC view on).
     want_home: bool,
+    /// The viewer asked for the download page (the app's site window).
+    want_site: bool,
     pc_view: bool,
     capture: Option<Capture>,
     showing: isize,
@@ -104,6 +113,9 @@ struct Inner {
     /// The game's processes the app last sent.
     from_app: HashSet<u32>,
     game: Option<Game>,
+    /// The download page's window, as the app last said (0: none).
+    site_hwnd: isize,
+    site_open: bool,
     sent: Option<State>,
 }
 
@@ -127,6 +139,7 @@ impl Director {
         let mut inner = Inner {
             want_game: false,
             want_home: false,
+            want_site: false,
             pc_view: false,
             capture: None,
             showing: 0,
@@ -134,6 +147,8 @@ impl Director {
             started: HashSet::new(),
             from_app: HashSet::new(),
             game: None,
+            site_hwnd: 0,
+            site_open: false,
             sent: None,
         };
         loop {
@@ -143,9 +158,23 @@ impl Director {
                     inner.want_game = game;
                     inner.want_home = !game;
                 }
+                Ok(Cmd::ShowSite) => {
+                    inner.want_site = true;
+                    inner.want_game = false;
+                    inner.want_home = false;
+                }
+                Ok(Cmd::Site { hwnd, open }) => {
+                    // A new page is shown at once; a game wins over it. Later
+                    // news of the same page (it loaded, it moved on) doesn't
+                    // bring back a viewer who went to the library.
+                    inner.want_site = open && (inner.want_site || !inner.site_open || hwnd != inner.site_hwnd);
+                    inner.site_hwnd = hwnd;
+                    inner.site_open = open;
+                }
                 Ok(Cmd::Launcher) => {
                     inner.want_game = false;
                     inner.want_home = false;
+                    inner.want_site = false;
                 }
                 Ok(Cmd::PcView(on)) => {
                     inner.pc_view = on;
@@ -182,10 +211,13 @@ impl Director {
     fn tick(&self, inner: &mut Inner, force_send: bool) {
         let windows = top_windows(false);
         // The app may be minimised or hidden in the tray, so look at every window.
+        // The download page's window belongs to the app's process too, but it
+        // isn't the app itself: never treat it as the home window.
+        let site_hwnd = inner.site_hwnd;
         let home = match self.home_process {
             // Its main window: the one titled VN Pathfinder, else its biggest.
             Some(pid) => {
-                let mine: Vec<TopWindow> = top_windows(true).into_iter().filter(|w| w.pid == pid).collect();
+                let mine: Vec<TopWindow> = top_windows(true).into_iter().filter(|w| w.pid == pid && w.hwnd != site_hwnd).collect();
                 mine.iter().find(|w| w.title.starts_with("VN Pathfinder")).cloned().or_else(|| mine.into_iter().max_by_key(|w| w.area))
             }
             None => top_windows(true).into_iter().find(|w| self.is_home(&w.title)),
@@ -240,8 +272,22 @@ impl Director {
         }
         inner.game = game;
 
+        // The download page: the app's own window, streamed like a game.
+        // Only while it belongs to the app's process and is still there.
+        let site_ok = inner.site_open
+            && inner.site_hwnd != 0
+            && unsafe { IsWindow(Some(HWND(inner.site_hwnd as *mut _))).as_bool() }
+            && {
+                let mut pid = 0u32;
+                unsafe { GetWindowThreadProcessId(HWND(inner.site_hwnd as *mut _), Some(&mut pid)) };
+                pid != 0 && home.as_ref().is_some_and(|h| h.pid == pid)
+            };
+
         let (target, showing) = match (&inner.game, &home) {
             (Some(g), _) if inner.want_game => (g.hwnd, "game"),
+            // The download page: a game wins over it; the page wins over
+            // the app's window and the launcher.
+            _ if site_ok && inner.want_site => (inner.site_hwnd, "site"),
             (_, Some(h)) if inner.want_home && inner.pc_view => (h.hwnd, "home"),
             (_, Some(_)) => (0, "launcher"),
             _ => (0, "none"),

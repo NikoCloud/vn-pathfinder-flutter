@@ -2,6 +2,7 @@
 
 #include <wrl.h>
 
+#include <algorithm>
 #include <format>
 #include <memory>
 #include <iostream>
@@ -76,6 +77,39 @@ Webview::Webview(
   webview_controller_->put_ShouldDetectMonitorScaleChanges(FALSE);
   webview_controller_->put_RasterizationScale(1.0);
 
+  Setup();
+
+  is_valid_ = CreateSurface(host->compositor(), hwnd, offscreen_only);
+}
+
+Webview::Webview(wil::com_ptr<ICoreWebView2Controller> controller,
+                 WebviewHost* host, HWND hwnd, float scale)
+    : host_(host), hwnd_(hwnd), owns_window_(true), scale_factor_(scale) {
+  webview_controller_ = controller.try_query<ICoreWebView2Controller3>();
+
+  if (!webview_controller_ ||
+      FAILED(webview_controller_->get_CoreWebView2(webview_.put()))) {
+    return;
+  }
+
+  webview_controller_->put_BoundsMode(COREWEBVIEW2_BOUNDS_MODE_USE_RAW_PIXELS);
+  webview_controller_->put_ShouldDetectMonitorScaleChanges(FALSE);
+  webview_controller_->put_RasterizationScale(scale);
+  RECT bounds;
+  GetClientRect(hwnd_, &bounds);
+  webview_controller_->put_Bounds(bounds);
+
+  wil::com_ptr<ICoreWebView2Settings> settings;
+  if (SUCCEEDED(webview_->get_Settings(settings.put()))) {
+    settings->put_AreDevToolsEnabled(FALSE);
+  }
+
+  Setup();
+  SetWindowLongPtr(hwnd_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
+  is_valid_ = true;
+}
+
+void Webview::Setup() {
   wil::com_ptr<ICoreWebView2Settings> settings;
   if (SUCCEEDED(webview_->get_Settings(settings.put()))) {
     settings2_ = settings.try_query<ICoreWebView2Settings2>();
@@ -86,13 +120,94 @@ Webview::Webview(
 
   EnableSecurityUpdates();
   RegisterEventHandlers();
+}
 
-  is_valid_ = CreateSurface(host->compositor(), hwnd, offscreen_only);
+HWND Webview::CreatePageWindow(double width, double height,
+                               const std::wstring& title, float* scale) {
+  static const wchar_t* kClass = L"VnPathfinderPage";
+  static const bool registered = [] {
+    WNDCLASS wc = {};
+    wc.lpszClassName = kClass;
+    wc.lpfnWndProc = &Webview::PageWindowProc;
+    wc.hInstance = GetModuleHandle(nullptr);
+    wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+    wc.hbrBackground = static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH));
+    return RegisterClass(&wc) != 0;
+  }();
+  if (!registered || width <= 0 || height <= 0) {
+    return nullptr;
+  }
+  MONITORINFO monitor = {sizeof(MONITORINFO)};
+  if (!GetMonitorInfo(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY),
+                      &monitor)) {
+    return nullptr;
+  }
+  const RECT& work = monitor.rcWork;
+  const double room_w = work.right - work.left;
+  const double room_h = work.bottom - work.top;
+  // More than this is sharper than a phone shows, and slower to stream.
+  constexpr double kMaxScale = 2.5;
+  const double fit =
+      (std::min)({room_w / width, room_h / height, kMaxScale});
+  // Even, as video sizes have to be.
+  const int w = static_cast<int>(width * fit) & ~1;
+  const int h = static_cast<int>(height * fit) & ~1;
+  *scale = static_cast<float>(fit);
+  return CreateWindowEx(
+      WS_EX_APPWINDOW, kClass, title.c_str(), WS_POPUP | WS_CLIPCHILDREN,
+      work.left + static_cast<int>((room_w - w) / 2),
+      work.top + static_cast<int>((room_h - h) / 2), w, h, nullptr, nullptr,
+      GetModuleHandle(nullptr), nullptr);
+}
+
+LRESULT CALLBACK Webview::PageWindowProc(HWND hwnd, UINT message,
+                                         WPARAM wparam, LPARAM lparam) {
+  auto* self =
+      reinterpret_cast<Webview*>(GetWindowLongPtr(hwnd, GWLP_USERDATA));
+  if (self) {
+    switch (message) {
+      case WM_CLOSE:
+        if (self->window_closed_callback_) {
+          self->window_closed_callback_();
+        }
+        return 0;
+      case WM_SIZE: {
+        RECT bounds;
+        GetClientRect(hwnd, &bounds);
+        if (bounds.right > 0 && bounds.bottom > 0) {
+          self->webview_controller_->put_Bounds(bounds);
+        }
+        return 0;
+      }
+      case WM_MOVE:
+        self->webview_controller_->NotifyParentWindowPositionChanged();
+        return 0;
+      case WM_SETFOCUS:
+        self->webview_controller_->MoveFocus(
+            COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+        return 0;
+    }
+  }
+  return DefWindowProc(hwnd, message, wparam, lparam);
+}
+
+void Webview::SetWindowVisible(bool visible) {
+  if (!IsValid() || !IsWindowed()) {
+    return;
+  }
+  webview_controller_->put_IsVisible(visible);
+  // Without taking the keyboard from whoever is at the PC: input from the
+  // phone brings it to the front by itself.
+  ShowWindow(hwnd_, visible ? SW_SHOWNOACTIVATE : SW_HIDE);
 }
 
 Webview::~Webview() {
   *alive_ = false;
   SweepSinks(true);
+  if (IsWindowed() && webview_controller_) {
+    SetWindowLongPtr(hwnd_, GWLP_USERDATA, 0);
+    webview_controller_->Close();
+  }
   if (owns_window_) {
     DestroyWindow(hwnd_);
   }
@@ -736,7 +851,7 @@ void Webview::RegisterEventHandlers() {
           .Get(),
       &event_registrations_.document_title_changed_token_);
 
-  composition_controller_->add_CursorChanged(
+  if (composition_controller_) composition_controller_->add_CursorChanged(
       Callback<ICoreWebView2CursorChangedEventHandler>(
           [this](ICoreWebView2CompositionController* sender,
                  IUnknown* args) -> HRESULT {
@@ -989,7 +1104,7 @@ bool Webview::SetZoomFactor(double factor) {
 }
 
 void Webview::SetCursorPos(double x, double y) {
-  if (!IsValid()) {
+  if (!IsValid() || IsWindowed()) {
     return;
   }
 
@@ -1007,7 +1122,7 @@ void Webview::SetCursorPos(double x, double y) {
 void Webview::SetPointerUpdate(int32_t pointer,
                                WebviewPointerEventKind eventKind, double x,
                                double y, double size, double pressure) {
-  if (!IsValid()) {
+  if (!IsValid() || IsWindowed()) {
     return;
   }
 
@@ -1072,7 +1187,7 @@ void Webview::SetPointerUpdate(int32_t pointer,
 }
 
 void Webview::SetPointerButtonState(WebviewPointerButton button, bool is_down) {
-  if (!IsValid()) {
+  if (!IsValid() || IsWindowed()) {
     return;
   }
 
@@ -1123,7 +1238,7 @@ void Webview::SendScroll(double delta, bool horizontal) {
 }
 
 void Webview::SetScrollDelta(double delta_x, double delta_y) {
-  if (!IsValid()) {
+  if (!IsValid() || IsWindowed()) {
     return;
   }
 
