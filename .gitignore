@@ -30,6 +30,7 @@ windows/flutter/generated_plugins.cmake
 windows/flutter/generated_plugin_register.cc
 
 # Linux
+linux/flutter/ephemeral/
 linux/flutter/generated_plugins.cmake
 linux/flutter/generated_plugin_register.cc
 

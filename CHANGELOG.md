@@ -4,7 +4,7 @@ What's in each version of VN Pathfinder 2.0, newest first.
 
 Downloads are on the [Releases](https://github.com/NikoCloud/vn-pathfinder-flutter/releases) page. `0.9.0` is a source snapshot with no download.
 
-## Unreleased
+## 2.0.0-beta.4.2 - 2026-12-26
 
 ### Added
 
@@ -30,7 +30,6 @@ Downloads are on the [Releases](https://github.com/NikoCloud/vn-pathfinder-flutt
 - **Remote play: one way to quit a game.** **Quit game** asks the game to close and shows it, in case it asks you something. If it's still open a few seconds later, the button offers to force it. Close game is gone.
 - **Finding a tag in the Library's filters.** The tag boxes only opened one long list to scroll. Now you type to narrow it, with the number of games beside each tag; Enter or a click adds one, and the box stays ready for the next. Spellings of the same tag ("Slow Burn", "slow-burn") are one entry and match every game that has any of them.
 - **Downloading from a site that's behind.** If the site you picked still had an older version, the download was saved under the newest one. It now gets that site's version.
-
 - **F95Zone's tags in the Feed had the wrong names.** F95Zone's list gives tags as numbers, and the app's own table of what they mean was wrong for some and missing many. The app now reads the names from F95Zone itself. The first refresh after updating reads the last ten days of F95Zone's list again to put them right.
 - **Tags on Azkosel's Corner's releases.** Its public feed has none, so the app reads them from the thread, along with the banner. Releases already in the Feed fill in over the next few refreshes.
 - **One card, every site's tags.** When several sites have the same game, its card, the tag filter and the game page use all of their tags. A game page opened from the Feed used to show only the tags saved in your library, which could be VNDB's.

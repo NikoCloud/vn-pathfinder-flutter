@@ -47,30 +47,30 @@ class WhatsNewItem {
 
 /// The current version's screen.
 const currentWhatsNew = WhatsNew(
-  id: '2.0.0-beta.4.1.2',
-  version: 'beta.4.1.2',
-  headline: 'Your library on your phone',
-  pitch: 'Remote play now opens to your library: covers, what you were playing, search and '
-      'filters. Tap Play and the game starts on this PC and comes up on the phone.',
+  id: '2.0.0-beta.4.2',
+  version: 'beta.4.2',
+  headline: 'The Feed on your phone',
+  pitch: 'Remote play now has the Feed too: browse new releases, search online and download from '
+      'your phone. The game lands in the library on this PC, ready to play.',
   actionLabel: 'Set up remote play',
   action: WhatsNewAction.remotePlaySettings,
   items: [
-    WhatsNewItem(Icons.auto_fix_high_outlined, 'Fill in from game files',
-        "In the Library's ⋯ menu: reads every Ren'Py game's own files for its name, version and "
-            'cover, in the background. It never overwrites your own edits, and every change can be undone.'),
-    WhatsNewItem(Icons.swap_horiz, 'Library and back',
-        'In a game, the Library tab at the top opens your library. While the game runs, the '
-            'Game tab in the same spot takes you straight back.'),
-    WhatsNewItem(Icons.touch_app_outlined, 'A trackpad',
-        "Turn it on from the phone's ⋯ drawer for small buttons and mini games. Taps on the "
-            'picture still click where you touch.'),
-    WhatsNewItem(Icons.zoom_in, 'Pinch to zoom',
-        "Zoom into the game with two fingers. While zoomed, the view follows the trackpad's cursor."),
-    WhatsNewItem(Icons.install_mobile_outlined, 'Install it on the phone',
-        "Over Tailscale's secure link the page installs as an app, with its own icon, full screen."),
-    WhatsNewItem(Icons.sports_esports_outlined, 'Controllers',
-        'A controller paired with the phone moves around the library and starts games.'),
-    WhatsNewItem(Icons.explore_outlined, 'A new icon',
-        'VN Pathfinder has its own compass icon, on the PC and on the phone.'),
+    WhatsNewItem(Icons.download_outlined, 'Download from the phone',
+        "Pick the site and host, and the host's page opens on this PC and shows on the phone, so "
+            'you can get through its waits and checks there.'),
+    WhatsNewItem(Icons.article_outlined, 'Full game pages',
+        "Swipe a game's card up on the phone for its screenshots, what's new, tags and links."),
+    WhatsNewItem(Icons.menu_open_outlined, 'A menu that stays out of the way',
+        'Over a game, the phone menu tucks into a small handle. Tap it or pull it down to open '
+            'it, or hold it to move it to a corner.'),
+    WhatsNewItem(Icons.travel_explore_outlined, 'Search that finds more',
+        "The Feed's search covers your library and older releases too. Search online sources "
+            'asks the sites, only when you press it.'),
+    WhatsNewItem(Icons.history_outlined, 'Earlier releases',
+        "Releases older than ten days stay listed below the Feed's cards, by month."),
+    WhatsNewItem(Icons.sell_outlined, 'Easier tag filters',
+        "Type to find a tag. Tags on the Feed now come from the sites themselves, under the right names."),
+    WhatsNewItem(Icons.healing_outlined, 'Fewer crashes',
+        'Fixed crashes after the PC slept and when closing the app.'),
   ],
 );
