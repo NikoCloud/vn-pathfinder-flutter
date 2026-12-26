@@ -12,7 +12,9 @@ import '../models/user_data.dart';
 /// stamp changes when the cover does and the host makes it again.
 Map<String, dynamic> remoteGame(GameGroup g, UserData ud, {bool update = false, bool running = false, int artEpoch = 0}) {
   final status = effectiveGameStatus(g, ud);
-  final last = DateTime.tryParse(ud.lastPlayed[g.baseKey] ?? '');
+  // As Home on the PC has it: a game started outside the app counts by its
+  // newest save.
+  final last = gameLastPlayedAt(g, ud);
   return {
     'id': g.baseKey,
     'title': g.effectiveTitle,
@@ -31,7 +33,8 @@ Map<String, dynamic> remoteGame(GameGroup g, UserData ud, {bool update = false, 
   };
 }
 
-/// Every game in the library, as [remoteGame] has it.
+/// The library as the PC shows it, without hidden games (unless one is
+/// running), each as [remoteGame] has it.
 List<Map<String, dynamic>> remoteLibrary(
   List<GameGroup> groups,
   UserData ud, {
@@ -41,5 +44,6 @@ List<Map<String, dynamic>> remoteLibrary(
 }) =>
     [
       for (final g in groups)
-        remoteGame(g, ud, update: updates.contains(g.baseKey), running: g.baseKey == running, artEpoch: artEpoch),
+        if (g.versions.isNotEmpty && (!ud.hidden.contains(g.baseKey) || g.baseKey == running))
+          remoteGame(g, ud, update: updates.contains(g.baseKey), running: g.baseKey == running, artEpoch: artEpoch),
     ];

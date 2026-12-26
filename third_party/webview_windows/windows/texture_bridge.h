@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <optional>
 
@@ -22,7 +23,7 @@ class TextureBridge {
   typedef std::function<void(Size size)> SurfaceSizeChangedCallback;
   typedef std::chrono::duration<double, std::milli> FrameDuration;
 
-  TextureBridge(GraphicsContext* graphics_context,
+  TextureBridge(std::shared_ptr<GraphicsContext> graphics_context,
                 ABI::Windows::UI::Composition::IVisual* visual);
   virtual ~TextureBridge();
 
@@ -43,7 +44,7 @@ class TextureBridge {
  protected:
   bool is_running_ = false;
 
-  const GraphicsContext* graphics_context_;
+  const std::shared_ptr<GraphicsContext> graphics_context_;
   std::mutex mutex_;
   std::optional<FrameDuration> frame_duration_ = std::nullopt;
 
@@ -65,6 +66,7 @@ class TextureBridge {
   EventRegistrationToken on_frame_arrived_token_ = {};
 
   virtual void StopInternal();
+  void CloseCapture();
   void OnFrameArrived();
   bool ShouldDropFrame();
 

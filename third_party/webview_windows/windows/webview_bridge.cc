@@ -147,7 +147,7 @@ static const std::string& GetCursorName(const HCURSOR cursor) {
 
 WebviewBridge::WebviewBridge(flutter::BinaryMessenger* messenger,
                              flutter::TextureRegistrar* texture_registrar,
-                             GraphicsContext* graphics_context,
+                             std::shared_ptr<GraphicsContext> graphics_context,
                              std::unique_ptr<Webview> webview)
     : webview_(std::move(webview)), texture_registrar_(texture_registrar) {
   if (webview_->IsWindowed()) {
@@ -229,6 +229,9 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger* messenger,
 }
 
 WebviewBridge::~WebviewBridge() {
+  if (engine_gone_) {
+    return;
+  }
   method_channel_->SetMethodCallHandler(nullptr);
   texture_registrar_->UnregisterTexture(texture_id_);
 }

@@ -59,9 +59,21 @@ void WebviewHost::CreateWebview(HWND hwnd, bool offscreen_only,
                                 bool owns_window,
                                 WebviewCreationCallback callback) {
   CreateWebViewCompositionController(
-      hwnd, [=, self = this](
+      hwnd, [=, self = this, alive = std::weak_ptr<bool>(alive_)](
                 wil::com_ptr<ICoreWebView2CompositionController> controller,
                 std::unique_ptr<WebviewCreationError> error) {
+        // The app closed meanwhile: nothing is left to give it to.
+        if (alive.expired()) {
+          if (auto base = controller
+                              ? controller.try_query<ICoreWebView2Controller>()
+                              : nullptr) {
+            base->Close();
+          }
+          if (owns_window) {
+            DestroyWindow(hwnd);
+          }
+          return;
+        }
         if (controller) {
           std::unique_ptr<Webview> webview(new Webview(
               std::move(controller), self, hwnd, owns_window, offscreen_only));
@@ -77,8 +89,15 @@ void WebviewHost::CreateWindowedWebview(HWND hwnd, float scale,
   auto hr = webview_env_->CreateCoreWebView2Controller(
       hwnd,
       Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
-          [this, hwnd, scale, callback](
+          [this, alive = std::weak_ptr<bool>(alive_), hwnd, scale, callback](
               HRESULT hr, ICoreWebView2Controller* controller) -> HRESULT {
+            if (alive.expired()) {
+              if (controller) {
+                controller->Close();
+              }
+              DestroyWindow(hwnd);
+              return S_OK;
+            }
             if (SUCCEEDED(hr) && controller) {
               std::unique_ptr<Webview> webview(new Webview(
                   wil::com_ptr<ICoreWebView2Controller>(controller), this, hwnd,

@@ -54,5 +54,19 @@ popups go through the same code as before.
 - `WebviewController.initialize(pageSize:, windowTitle:)`, `window`,
   `setWindowVisible` and `windowClosed` in `lib/src/webview.dart`.
 
-Nothing changes unless a download folder is set, the `background` policy is chosen or a page asks for its own window. Everything else is the upstream
+The upstream package makes one graphics device and keeps it. Windows can take it
+away (sleep, a driver update), and the next webview then crashed on a capture
+that couldn't be made. It also crashed when the app closed with a webview open,
+or still opening.
+
+- `GraphicsContext::IsLost` and `WebviewPlatform::graphics_context`, which makes
+  a new device when the last one is gone. Each webview shares ownership of the
+  one it was made with.
+- `TextureBridge` and its two kinds check what they create, and give no picture
+  rather than crash. `CloseCapture` also cleans up a start that failed halfway.
+- `WebviewBridge::DetachFromEngine`: closing the app doesn't unregister from an
+  engine that has shut down.
+- `WebviewHost::alive_`: a webview that arrives after the host is gone is closed.
+
+Those fixes always apply. Otherwise, nothing changes unless a download folder is set, the `background` policy is chosen or a page asks for its own window. Everything else is the upstream
 package, under its own licence in `LICENSE`.

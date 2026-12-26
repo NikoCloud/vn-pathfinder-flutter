@@ -59,6 +59,8 @@ class WebviewHost {
 
  private:
   winrt::com_ptr<ABI::Windows::UI::Composition::ICompositor> compositor_;
+  // Gone with the host, so a webview that arrives afterwards can tell.
+  std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
   wil::com_ptr<ICoreWebView2Environment3> webview_env_;
 
   WebviewHost(WebviewPlatform* platform,

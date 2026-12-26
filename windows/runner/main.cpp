@@ -193,6 +193,11 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     ::DispatchMessage(&msg);
   }
 
+  // Quit from the tray ends the loop with the window still there. Left to its
+  // destructor, the engine's shutdown sends the window messages that are passed
+  // on to the half-destroyed engine, which crashed. Browsers also need COM to
+  // close.
+  window.Destroy();
   ::CoUninitialize();
   // A normal exit: this run doesn't need reporting.
   if (logs) ::DeleteFileW(g_marker_file);

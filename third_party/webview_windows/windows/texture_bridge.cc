@@ -13,12 +13,16 @@ namespace {
 const int kNumBuffers = 1;
 }  // namespace
 
-TextureBridge::TextureBridge(GraphicsContext* graphics_context,
+TextureBridge::TextureBridge(std::shared_ptr<GraphicsContext> graphics_context,
                              ABI::Windows::UI::Composition::IVisual* visual)
-    : graphics_context_(graphics_context) {
+    : graphics_context_(std::move(graphics_context)) {
   capture_item_ =
       graphics_context_->CreateGraphicsCaptureItemFromVisual(visual);
-  assert(capture_item_);
+  // No picture then, but the page itself still works.
+  if (!capture_item_) {
+    std::cerr << "Creating the capture item failed." << std::endl;
+    return;
+  }
 
   capture_item_->add_Closed(
       Microsoft::WRL::Callback<ABI::Windows::Foundation::ITypedEventHandler<
@@ -47,15 +51,21 @@ bool TextureBridge::Start() {
     return false;
   }
 
-  ABI::Windows::Graphics::SizeInt32 size;
-  capture_item_->get_Size(&size);
+  ABI::Windows::Graphics::SizeInt32 size = {};
+  if (FAILED(capture_item_->get_Size(&size))) {
+    return false;
+  }
 
   frame_pool_ = graphics_context_->CreateCaptureFramePool(
       graphics_context_->device(),
       static_cast<ABI::Windows::Graphics::DirectX::DirectXPixelFormat>(
           kPixelFormat),
       kNumBuffers, size);
-  assert(frame_pool_);
+  // Fails when the graphics device is gone, as after sleep.
+  if (!frame_pool_) {
+    std::cerr << "Creating the frame pool failed." << std::endl;
+    return false;
+  }
 
   frame_pool_->add_FrameArrived(
       Microsoft::WRL::Callback<ABI::Windows::Foundation::ITypedEventHandler<
@@ -73,6 +83,7 @@ bool TextureBridge::Start() {
   if (FAILED(frame_pool_->CreateCaptureSession(capture_item_.get(),
                                                capture_session_.put()))) {
     std::cerr << "Creating capture session failed." << std::endl;
+    CloseCapture();
     return false;
   }
 
@@ -81,6 +92,7 @@ bool TextureBridge::Start() {
     return true;
   }
 
+  CloseCapture();
   return false;
 }
 
@@ -92,11 +104,20 @@ void TextureBridge::Stop() {
 void TextureBridge::StopInternal() {
   if (is_running_) {
     is_running_ = false;
+    CloseCapture();
+  }
+}
+
+// Also after a start that failed halfway: the frame handler points here.
+void TextureBridge::CloseCapture() {
+  if (frame_pool_) {
     frame_pool_->remove_FrameArrived(on_frame_arrived_token_);
-    auto closable =
-        capture_session_.try_as<ABI::Windows::Foundation::IClosable>();
-    assert(closable);
-    closable->Close();
+  }
+  if (capture_session_) {
+    if (auto closable =
+            capture_session_.try_as<ABI::Windows::Foundation::IClosable>()) {
+      closable->Close();
+    }
     capture_session_ = nullptr;
   }
 }

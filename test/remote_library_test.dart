@@ -6,7 +6,7 @@ import 'package:vn_pathfinder/models/game_version.dart';
 import 'package:vn_pathfinder/models/user_data.dart';
 import 'package:vn_pathfinder/services/remote_library.dart';
 
-GameGroup game(String key, List<String> versions, {bool exe = true}) => GameGroup(
+GameGroup game(String key, List<String> versions, {bool exe = true, DateTime? saved}) => GameGroup(
       baseKey: key,
       displayName: key,
       versions: [
@@ -19,11 +19,32 @@ GameGroup game(String key, List<String> versions, {bool exe = true}) => GameGrou
             displayName: key,
             exePath: exe ? File('$key-$v/$key.exe') : null,
             localSaveDir: Directory('saves'),
+            saves: SaveInfo(lastSaveAt: saved),
           ),
       ],
     );
 
 void main() {
+  test('last played is the PC\'s: a newer save counts, started from the app or not', () {
+    final ud = UserData(lastPlayed: const {'glass': '2026-12-01T20:00:00Z', 'tide': '2026-12-10T20:00:00Z'});
+    final saved = DateTime.utc(2026, 12, 20, 21);
+    final list = remoteLibrary([
+      game('glass', ['0.5'], saved: saved),
+      game('cranes', ['1.0'], saved: DateTime.utc(2026, 12, 15)),
+      game('tide', ['1.0'], saved: DateTime.utc(2026, 12, 2)),
+    ], ud);
+    expect(list[0]['last_played'], saved.millisecondsSinceEpoch);
+    expect(list[1]['last_played'], DateTime.utc(2026, 12, 15).millisecondsSinceEpoch);
+    expect(list[2]['last_played'], DateTime.utc(2026, 12, 10, 20).millisecondsSinceEpoch);
+  });
+
+  test('hidden games stay off the phone, unless one is running', () {
+    final ud = UserData(hidden: const {'glass'});
+    final games = [game('glass', ['0.5']), game('cranes', ['1.0'])];
+    expect([for (final g in remoteLibrary(games, ud)) g['id']], ['cranes']);
+    expect([for (final g in remoteLibrary(games, ud, running: 'glass')) g['id']], ['glass', 'cranes']);
+  });
+
   test('the phone list carries what the launcher shows, and no paths', () {
     final ud = UserData(
       playtime: const {'glass': 5400},

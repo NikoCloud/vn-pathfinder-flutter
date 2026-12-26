@@ -66,17 +66,24 @@ class ScrapingService {
   Future<void> initialize() async {
     if (_isInitialized || _isInitializing) return;
     _isInitializing = true;
+    final controller = _controller;
     try {
-      await _controller.initialize();
-      await _controller.setBackgroundColor(const Color(0x00000000));
+      await controller.initialize();
+      await controller.setBackgroundColor(const Color(0x00000000));
+      // Closed while it was opening: this browser belongs to nobody.
+      if (!identical(controller, _controller)) {
+        controller.dispose();
+        return;
+      }
       _isInitialized = true;
       if (!_initCompleter.isCompleted) _initCompleter.complete();
       debugPrint('ScrapingService initialized.');
     } catch (e) {
       debugPrint('Failed to initialize ScrapingService: $e');
+      if (!identical(controller, _controller)) return;
       if (!_initCompleter.isCompleted) _initCompleter.completeError(e);
     } finally {
-      _isInitializing = false;
+      if (identical(controller, _controller)) _isInitializing = false;
     }
   }
 

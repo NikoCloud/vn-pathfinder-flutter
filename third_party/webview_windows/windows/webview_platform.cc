@@ -26,9 +26,20 @@ WebviewPlatform::WebviewPlatform()
       return;
     }
 
-    graphics_context_ = std::make_unique<GraphicsContext>(rohelper_.get());
+    graphics_context_ = std::make_shared<GraphicsContext>(rohelper_.get());
     valid_ = graphics_context_->IsValid();
   }
+}
+
+std::shared_ptr<GraphicsContext> WebviewPlatform::graphics_context() {
+  if (graphics_context_ && graphics_context_->IsLost()) {
+    auto fresh = std::make_shared<GraphicsContext>(rohelper_.get());
+    // None to be had yet (still waking up): the next webview tries again.
+    if (fresh->IsValid()) {
+      graphics_context_ = std::move(fresh);
+    }
+  }
+  return graphics_context_;
 }
 
 bool WebviewPlatform::IsGraphicsCaptureSessionSupported() {

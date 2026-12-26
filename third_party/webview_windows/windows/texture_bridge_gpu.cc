@@ -5,9 +5,9 @@
 #include "util/direct3d11.interop.h"
 
 TextureBridgeGpu::TextureBridgeGpu(
-    GraphicsContext* graphics_context,
+    std::shared_ptr<GraphicsContext> graphics_context,
     ABI::Windows::UI::Composition::IVisual* visual)
-    : TextureBridge(graphics_context, visual) {
+    : TextureBridge(std::move(graphics_context), visual) {
   surface_descriptor_.struct_size = sizeof(FlutterDesktopGpuSurfaceDescriptor);
   surface_descriptor_.format =
       kFlutterDesktopPixelFormatNone;  // no format required for DXGI surfaces
@@ -22,6 +22,9 @@ void TextureBridgeGpu::ProcessFrame(
   const auto height = desc.Height;
 
   EnsureSurface(width, height);
+  if (!surface_) {
+    return;
+  }
 
   auto device_context = graphics_context_->d3d_device_context();
 
@@ -52,10 +55,13 @@ void TextureBridgeGpu::EnsureSurface(uint32_t width, uint32_t height) {
       return;
     }
 
-    HANDLE shared_handle;
-    surface_.try_as(dxgi_surface_);
-    assert(dxgi_surface_);
-    dxgi_surface_->GetSharedHandle(&shared_handle);
+    HANDLE shared_handle = nullptr;
+    dxgi_surface_ = surface_.try_as<IDXGIResource>();
+    if (!dxgi_surface_ ||
+        FAILED(dxgi_surface_->GetSharedHandle(&shared_handle))) {
+      surface_ = nullptr;
+      return;
+    }
 
     surface_descriptor_.handle = shared_handle;
     surface_descriptor_.width = surface_descriptor_.visible_width = width;
@@ -82,10 +88,12 @@ TextureBridgeGpu::GetSurfaceDescriptor(size_t width, size_t height) {
     ProcessFrame(last_frame_);
   }
 
-  if (surface_) {
-    // Gets released in the SurfaceDescriptor's release callback.
-    surface_->AddRef();
+  if (!surface_) {
+    return nullptr;
   }
+
+  // Gets released in the SurfaceDescriptor's release callback.
+  surface_->AddRef();
 
   return &surface_descriptor_;
 }

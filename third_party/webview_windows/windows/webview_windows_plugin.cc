@@ -103,6 +103,10 @@ WebviewWindowsPlugin::WebviewWindowsPlugin(flutter::TextureRegistrar* textures,
 }
 
 WebviewWindowsPlugin::~WebviewWindowsPlugin() {
+  // Only happens when the engine shuts down.
+  for (auto& [id, bridge] : instances_) {
+    bridge->DetachFromEngine();
+  }
   instances_.clear();
   UnregisterClass(window_class_.lpszClassName, nullptr);
 }

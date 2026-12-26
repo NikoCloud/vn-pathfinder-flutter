@@ -13,6 +13,12 @@ class GraphicsContext {
 
   inline bool IsValid() const { return valid_; }
 
+  // Windows took the graphics device away: sleep, a driver update or reset.
+  // It never comes back; a new context is needed.
+  bool IsLost() const {
+    return !device_ || device_->GetDeviceRemovedReason() != S_OK;
+  }
+
   ABI::Windows::Graphics::DirectX::Direct3D11::IDirect3DDevice* device() const {
     return device_winrt_.get();
   }

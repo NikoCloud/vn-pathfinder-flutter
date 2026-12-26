@@ -24,6 +24,10 @@ Downloads are on the [Releases](https://github.com/NikoCloud/vn-pathfinder-flutt
 
 ### Fixed
 
+- **A crash after the PC slept.** Sleep can take away the graphics device the built-in browser draws with, and the next Feed refresh then crashed the app. It now gets a new one.
+- **Crashes when closing the app.** Quit in the tray menu crashed while closing, and so did closing the app while its browser was in use, such as during a Feed refresh.
+- **Remote play: Jump back in shows what you last played.** It only knew games started from the app or the phone. It now goes by the newest save too, as Home does, so both show the same games. Hidden games no longer show on the phone.
+- **Remote play: one way to quit a game.** **Quit game** asks the game to close and shows it, in case it asks you something. If it's still open a few seconds later, the button offers to force it. Close game is gone.
 - **Finding a tag in the Library's filters.** The tag boxes only opened one long list to scroll. Now you type to narrow it, with the number of games beside each tag; Enter or a click adds one, and the box stays ready for the next. Spellings of the same tag ("Slow Burn", "slow-burn") are one entry and match every game that has any of them.
 - **Downloading from a site that's behind.** If the site you picked still had an older version, the download was saved under the newest one. It now gets that site's version.
 

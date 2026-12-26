@@ -57,9 +57,8 @@
   #drawer button { text-align: left; padding: 12px; }
   /* What can't work is greyed with one short line saying why, never hidden. */
   #drawer .why { display: none; }
-  #drawer button[disabled] { color: #7d8494; }
+  #drawer button[disabled], #drawer button.on[disabled] { color: #7d8494; background: #222; border-color: #333; }
   #drawer button[disabled] .why { display: block; font-size: 11px; line-height: 1.35; color: #6a7080; font-weight: 400; margin-top: 3px; }
-  #closeGame { color: #f88; }
   /* Short screens (phones in landscape): two columns, so it all fits. */
   @media (max-height: 520px) {
     #drawer { width: 360px; display: grid; grid-template-columns: 1fr 1fr; align-content: start; }
@@ -99,6 +98,8 @@
      the launcher's header always starts below it. */
   body:not(.pcview) #switch { display: none !important; }
   #quitGame { color: #fc8; }
+  #quitGame.force { color: #f88; }
+  #quitGame.force .why { display: block; font-size: 11px; line-height: 1.35; color: #b99; font-weight: 400; margin-top: 3px; }
 
   /* Trackpad: a square the size of a big button. A touch has to start on it,
      then the finger can go anywhere on the screen, and the cursor moves by
@@ -517,8 +518,7 @@ body.discreet #launcher #limg{filter:blur(40px) brightness(.45)}
  <button id="padBtn" title="A small trackpad for small things on screen"><span class="lbl">Trackpad</span><small class="why"></small></button>
  <button id="fullBtn"><span class="lbl">Full screen</span><small class="why"></small></button>
  <button id="disconnectBtn" title="Stop streaming; the page stays open"><span class="lbl">Disconnect</span><small class="why"></small></button>
- <button id="quitGame" title="Ask the game to close, like its close button"><span class="lbl">Quit game</span><small class="why"></small></button>
- <button id="closeGame" title="Force-close the game"><span class="lbl">Close game</span><small class="why"></small></button>
+ <button id="quitGame" title="Close the game on the PC"><span class="lbl">Quit game</span><small class="why"></small></button>
 </div>
 <script>
 const video = document.getElementById('v');
@@ -1032,8 +1032,14 @@ function renderDrawer() {
   document.querySelector('#disconnectBtn .lbl').textContent = off ? 'Connect' : 'Disconnect';
   grey('disconnectBtn', true, '');
   grey('quitGame', game, off ? 'Not connected.' : 'No game is running on the PC.');
-  grey('closeGame', game, off ? 'Not connected.' : 'No game is running on the PC.');
+  const force = game && !off && quitStuck;
+  const quit = document.getElementById('quitGame');
+  quit.classList.toggle('force', force);
+  quit.querySelector('.lbl').textContent = force ? 'Force quit' : 'Quit game';
+  if (force) quit.querySelector('.why').textContent = "It's still open. Answer its question on screen, or force it to quit.";
 }
+let quitTimer = 0, quitStuck = false;
+function quitDone() { clearTimeout(quitTimer); quitStuck = false; updateChrome(); }
 function updateChrome() { renderTopMenu(); renderDrawer(); }
 
 // The toast is page-level: it shows over the stream and the download page
@@ -1177,6 +1183,7 @@ function onState(st) {
   document.body.classList.toggle('app', showing === 'home');
   document.body.classList.toggle('site', showing === 'site');
   document.body.classList.toggle('hasgame', !!st.game);
+  if (!st.game) { clearTimeout(quitTimer); quitStuck = false; }
   document.body.classList.toggle('pcview', !!st.pc_view);
   chooseLayout();
   LAUNCHER.onState(st);
@@ -1191,9 +1198,27 @@ document.getElementById('tmMid').onclick = () => {
   if (!document.body.classList.contains('hasgame')) toast('No game window on the PC yet. It shows here as soon as one opens.');
   send({ t: 'show', what: 'game' });
 };
-document.getElementById('quitGame').onclick = () => send({ t: 'quit' });
-document.getElementById('closeGame').onclick = () => {
-  if (confirm('Force-close the game? Anything not saved is lost.')) send({ t: 'close' });
+// One way out: the game is asked to close, as its own close button does, and
+// shown, since it may ask whether to quit. Still open a while later, the same
+// button offers to force it.
+document.getElementById('quitGame').onclick = () => {
+  if (quitStuck) {
+    if (!confirm('Force the game to quit? Anything not saved is lost.')) return;
+    send({ t: 'close' });
+    quitDone();
+  } else {
+    send({ t: 'show', what: 'game' });
+    send({ t: 'quit' });
+    clearTimeout(quitTimer);
+    quitTimer = setTimeout(() => {
+      if (!document.body.classList.contains('hasgame')) return;
+      quitStuck = true;
+      updateChrome();
+      toast('The game is still open. If it won\'t close, ⋯ can force it.');
+      // Kept playing after all: back to asking first.
+      quitTimer = setTimeout(quitDone, 60000);
+    }, 5000);
+  }
 };
 
 // Messages from the host. Big ones (the game list, covers) come in parts:
@@ -1571,7 +1596,7 @@ function renderHome() {
   const shelf = (title, list, more) => list.length ? `<section class="shelf"><div class="sh"><h3>${title}<small>${list.length}</small></h3>${more ? `<button class="f" data-more="${more}">See all</button>` : ''}</div><div class="row">${list.slice(0, 24).map(card).join('')}</div></section>` : '';
   const rest = games.filter(x => x.id !== g.id);
   $('shelves').innerHTML = shelf('Updates waiting', rest.filter(x => x.update), 'updates')
-    + shelf('Jump back in', rest.filter(x => x.last_played && x.status !== 'completed').sort(SORTS[0][1]).slice(0, 8))
+    + shelf('Jump back in', rest.filter(x => x.last_played).sort(SORTS[0][1]).slice(0, 8))
     + shelf('Favorites', rest.filter(x => x.favorite), 'fav')
     + shelf('Not started', rest.filter(x => x.status === 'unplayed'), 'unplayed');
   const n = games.filter(x => x.update).length; document.querySelector('#launcher [data-tab=library] span:last-child').innerHTML = 'Library' + (n ? `<span class="n">${n}</span>` : '');

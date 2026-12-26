@@ -6,9 +6,9 @@
 #include "util/swizzle.h"
 
 TextureBridgeFallback::TextureBridgeFallback(
-    GraphicsContext* graphics_context,
+    std::shared_ptr<GraphicsContext> graphics_context,
     ABI::Windows::UI::Composition::IVisual* visual)
-    : TextureBridge(graphics_context, visual) {}
+    : TextureBridge(std::move(graphics_context), visual) {}
 
 TextureBridgeFallback::~TextureBridgeFallback() {
   const std::lock_guard<std::mutex> lock(buffer_mutex_);
@@ -27,6 +27,9 @@ void TextureBridgeFallback::ProcessFrame(
 
   auto device_context = graphics_context_->d3d_device_context();
   auto staging_texture = staging_texture_.get();
+  if (!staging_texture) {
+    return;
+  }
 
   if (is_exact_size) {
     device_context->CopyResource(staging_texture, src_texture.get());

@@ -15,15 +15,23 @@ class WebviewBridge {
  public:
   WebviewBridge(flutter::BinaryMessenger* messenger,
                 flutter::TextureRegistrar* texture_registrar,
-                GraphicsContext* graphics_context,
+                std::shared_ptr<GraphicsContext> graphics_context,
                 std::unique_ptr<Webview> webview);
   ~WebviewBridge();
+
+  // The app is closing and the engine has shut down: its channels and textures
+  // are gone, and unregistering from them would crash.
+  void DetachFromEngine() {
+    engine_gone_ = true;
+    event_sink_ = nullptr;
+  }
 
   TextureBridge* texture_bridge() const { return texture_bridge_.get(); }
 
   int64_t texture_id() const { return texture_id_; }
 
  private:
+  bool engine_gone_ = false;
   std::unique_ptr<flutter::TextureVariant> flutter_texture_;
   std::unique_ptr<TextureBridge> texture_bridge_;
   std::unique_ptr<Webview> webview_;

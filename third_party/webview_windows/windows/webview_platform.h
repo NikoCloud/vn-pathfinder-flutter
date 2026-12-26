@@ -15,9 +15,9 @@ class WebviewPlatform {
   bool IsSupported() { return valid_; }
   std::optional<std::wstring> GetDefaultDataDirectory();
   bool IsGraphicsCaptureSessionSupported();
-  GraphicsContext* graphics_context() const {
-    return graphics_context_.get();
-  };
+  // The graphics device to draw with, made anew if the last one was lost.
+  // Shared: a webview made before that keeps the one it was made with.
+  std::shared_ptr<GraphicsContext> graphics_context();
 
   rx::RoHelper* rohelper() const { return rohelper_.get(); }
 
@@ -25,6 +25,6 @@ class WebviewPlatform {
   std::unique_ptr<rx::RoHelper> rohelper_;
   winrt::com_ptr<ABI::Windows::System::IDispatcherQueueController>
       dispatcher_queue_controller_;
-  std::unique_ptr<GraphicsContext> graphics_context_;
+  std::shared_ptr<GraphicsContext> graphics_context_;
   bool valid_ = false;
 };
