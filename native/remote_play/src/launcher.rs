@@ -40,6 +40,8 @@ pub type Channel = Arc<Mutex<Option<DataChannel>>>;
 const PART: usize = 16 * 1024;
 /// Covers at most this wide or tall on the phone.
 const ART_SIZE: u32 = 512;
+/// "full:" pictures — a shot seen full screen — go this big (#82).
+const FULL_SIZE: u32 = 1600;
 const ART_QUALITY: u8 = 78;
 /// Covers kept in memory; past this the oldest go.
 const ART_KEEP: usize = 800;
@@ -68,6 +70,11 @@ pub enum FromPage {
     /// Change the feed's filter (#82): `change` holds only what changed,
     /// `token` tells the phone which change it is. Passed on as it came.
     FeedSet { change: serde_json::Value, token: serde_json::Value },
+    /// Press the Feed's search button (#82). Passed on as it came.
+    FeedSearch,
+    /// A card was opened and wants its full page (#82). Passed on as it came;
+    /// the app answers with `page`.
+    Page { id: String },
 }
 
 #[derive(Default)]
@@ -86,6 +93,8 @@ pub struct Launcher {
     library: Mutex<Option<Arc<String>>>,
     /// The last feed from the app, as the message phones get (#82).
     feed: Mutex<Option<Arc<String>>>,
+    /// The last full page from the app, as the message phones get (#82).
+    page: Mutex<Option<Arc<String>>>,
     covers: Mutex<Covers>,
     next_id: AtomicU32,
     jobs: mpsc::Sender<(String, String)>,
@@ -97,6 +106,7 @@ impl Launcher {
         let launcher = Arc::new(Self {
             library: Mutex::new(None),
             feed: Mutex::new(None),
+            page: Mutex::new(None),
             covers: Mutex::new(Covers::default()),
             next_id: AtomicU32::new(1),
             jobs,
@@ -107,7 +117,7 @@ impl Launcher {
             .name("covers".into())
             .spawn(move || {
                 for (id, path) in rx {
-                    let msg = match small_cover(&path) {
+                    let msg = match small_cover(&path, cover_max(&id)) {
                         Ok((bytes, mime)) => cover_message(&id, Some((&bytes, mime))),
                         Err(e) => {
                             log::info!("no cover for a game: {e:#}");
@@ -166,6 +176,24 @@ impl Launcher {
                 // the phones agree on it, the host only carries it.
                 control::send(&control::ToApp::FeedSet { change, token });
             }
+            FromPage::FeedSearch => {
+                control::send(&control::ToApp::FeedSearch);
+            }
+            FromPage::Page { id } => {
+                // A card opened again gets its last page at once, like the
+                // feed; fresh from the app either way.
+                if let Some(p) = self.page.lock().clone() {
+                    let same = serde_json::from_str::<serde_json::Value>(&p)
+                        .ok()
+                        .and_then(|v| v.get("id").cloned())
+                        .and_then(|v| v.as_str().map(String::from))
+                        == Some(id.clone());
+                    if same {
+                        self.send(channel, &p);
+                    }
+                }
+                control::send(&control::ToApp::Page { id });
+            }
         }
     }
 
@@ -185,6 +213,17 @@ impl Launcher {
     pub fn set_feed(&self, msg: serde_json::Value, channels: &[Channel]) {
         let msg = Arc::new(msg.to_string());
         *self.feed.lock() = Some(msg.clone());
+        for c in channels {
+            self.send(c, &msg);
+        }
+    }
+
+    /// The app's full page of a card (#82): `{"t":"page",…}` as the message
+    /// phones get, untouched. Kept, and sent at once when a phone opens that
+    /// card again, like the feed.
+    pub fn set_page(&self, msg: serde_json::Value, channels: &[Channel]) {
+        let msg = Arc::new(msg.to_string());
+        *self.page.lock() = Some(msg.clone());
         for c in channels {
             self.send(c, &msg);
         }
@@ -210,18 +249,23 @@ impl Launcher {
 
     fn cover_ready(&self, id: String, msg: String) {
         let msg = Arc::new(msg);
+        // "full:" pictures are big and only seen one at a time: they go out,
+        // but aren't kept in the cover cache.
+        let keep = !id.starts_with("full:");
         let waiting = {
             let mut covers = self.covers.lock();
             let waiting = covers.waiting.remove(&id).unwrap_or_default();
-            for (v, _) in &waiting {
-                let key = (id.clone(), v.clone());
-                if covers.done.insert(key.clone(), msg.clone()).is_none() {
-                    covers.order.push(key);
+            if keep {
+                for (v, _) in &waiting {
+                    let key = (id.clone(), v.clone());
+                    if covers.done.insert(key.clone(), msg.clone()).is_none() {
+                        covers.order.push(key);
+                    }
                 }
-            }
-            while covers.order.len() > ART_KEEP {
-                let old = covers.order.remove(0);
-                covers.done.remove(&old);
+                while covers.order.len() > ART_KEEP {
+                    let old = covers.order.remove(0);
+                    covers.done.remove(&old);
+                }
             }
             waiting
         };
@@ -275,17 +319,23 @@ fn cover_message(id: &str, picture: Option<(&[u8], &str)>) -> String {
 /// Largest AVIF cover sent as it is.
 const AVIF_MAX: usize = 2 * 1024 * 1024;
 
+/// How big a picture of this id goes: "full:" pictures are seen full screen
+/// (#82), covers sit at phone size.
+fn cover_max(id: &str) -> u32 {
+    if id.starts_with("full:") { FULL_SIZE } else { ART_SIZE }
+}
+
 /// A cover at phone size, as JPEG, with its type. Many covers saved from the
 /// forums are AVIF whatever their name says. The host can't read AVIF, but
 /// every phone browser can, so those go as they are when they aren't huge.
-fn small_cover(path: &str) -> anyhow::Result<(Vec<u8>, &'static str)> {
+fn small_cover(path: &str, max: u32) -> anyhow::Result<(Vec<u8>, &'static str)> {
     let bytes = std::fs::read(path)?;
     if is_avif(&bytes) {
         anyhow::ensure!(bytes.len() <= AVIF_MAX, "AVIF cover too big to send ({} bytes)", bytes.len());
         return Ok((bytes, "image/avif"));
     }
     let img = image::ImageReader::new(Cursor::new(&bytes)).with_guessed_format()?.decode()?;
-    let img = if img.width() > ART_SIZE || img.height() > ART_SIZE { img.thumbnail(ART_SIZE, ART_SIZE) } else { img };
+    let img = if img.width() > max || img.height() > max { img.thumbnail(max, max) } else { img };
     let mut out = Cursor::new(Vec::new());
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, ART_QUALITY).encode_image(&img.to_rgb8())?;
     Ok((out.into_inner(), "image/jpeg"))
@@ -362,15 +412,37 @@ mod tests {
     }
 
     #[test]
+    fn pages_and_search_go_on_like_the_feed() {
+        let launcher = Launcher::new();
+        let channel: Channel = Arc::new(Mutex::new(None));
+        // A phone asking before anything arrived gets nothing, and no error.
+        launcher.from_page(FromPage::Page { id: "g1".into() }, &channel);
+        launcher.from_page(FromPage::FeedSearch, &channel);
+        launcher.set_page(serde_json::json!({ "t": "page", "id": "g1", "sections": [] }), &[]);
+        // Kept: a card opened again gets its last page, on a channel with
+        // nothing in it, without panicking.
+        launcher.from_page(FromPage::Page { id: "g1".into() }, &channel);
+        launcher.from_page(FromPage::Page { id: "g2".into() }, &channel);
+    }
+
+    #[test]
     fn makes_a_small_jpeg() {
         let dir = std::env::temp_dir().join(format!("vnpf-cover-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("cover.png");
         image::RgbImage::from_pixel(1280, 720, image::Rgb([200, 120, 80])).save(&path).unwrap();
-        let (jpeg, mime) = small_cover(path.to_str().unwrap()).unwrap();
+        let (jpeg, mime) = small_cover(path.to_str().unwrap(), ART_SIZE).unwrap();
         assert_eq!(mime, "image/jpeg");
         let back = image::load_from_memory(&jpeg).unwrap();
         assert_eq!((back.width(), back.height()), (512, 288));
+        // "full:" pictures go the big size (#82), not the cover's.
+        assert_eq!(cover_max("full:shot1"), FULL_SIZE);
+        assert_eq!(cover_max("shot:shot1"), ART_SIZE);
+        assert_eq!(cover_max("feed:ab12"), ART_SIZE);
+        let (jpeg, mime) = small_cover(path.to_str().unwrap(), cover_max("full:cover")).unwrap();
+        assert_eq!(mime, "image/jpeg");
+        let back = image::load_from_memory(&jpeg).unwrap();
+        assert!(back.width() <= FULL_SIZE && back.height() <= FULL_SIZE);
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -382,8 +454,9 @@ mod tests {
         let path = dir.join("cover.png");
         let fake = [&[0, 0, 0, 0x1c][..], b"ftypavif", &[0u8; 32]].concat();
         std::fs::write(&path, &fake).unwrap();
-        let (bytes, mime) = small_cover(path.to_str().unwrap()).unwrap();
-        assert_eq!((bytes, mime), (fake, "image/avif"));
+        let (bytes, mime) = small_cover(path.to_str().unwrap(), ART_SIZE).unwrap();
+        assert_eq!(mime, "image/avif");
+        assert_eq!(bytes, &fake[..]);
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -395,7 +468,7 @@ mod tests {
         image::RgbImage::from_pixel(64, 64, image::Rgb([10, 20, 30]))
             .save_with_format(&path, image::ImageFormat::Gif)
             .unwrap();
-        assert_eq!(small_cover(path.to_str().unwrap()).unwrap().1, "image/jpeg");
+        assert_eq!(small_cover(path.to_str().unwrap(), ART_SIZE).unwrap().1, "image/jpeg");
         std::fs::remove_dir_all(&dir).ok();
     }
 }

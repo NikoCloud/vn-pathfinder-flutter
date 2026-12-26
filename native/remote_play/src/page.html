@@ -216,6 +216,44 @@
 #launcher .fsearch{padding:6px 16px 2px}
 #launcher .fsearch input{width:100%;height:44px;background:var(--card);border:1px solid var(--line);border-radius:14px;color:var(--ink);padding:0 14px;font:15px var(--sans);outline:0}
 #launcher .fsearch input:focus{border-color:var(--acc)}
+/* The Feed's online search button (#82): the app decides, the phone draws */
+#launcher .fcta{display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 16px 2px}
+#launcher .fcta .play{flex:none;width:min(100%,420px)}
+#launcher .fcta svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;animation:spin 1s linear infinite}
+#launcher .fcta-note{margin:0;font-size:14px;color:var(--ink2);text-align:center}
+#launcher .fcta-warn{margin:0;font-size:13px;color:var(--amber);text-align:center}
+#launcher .frows{display:flex;flex-direction:column;gap:6px;padding:0 16px}
+#launcher .frow{display:flex;flex-direction:column;gap:2px;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+#launcher .frow-t{font-weight:600}
+#launcher .frow-m{font-size:13px;color:var(--mute)}
+/* The full game page (#82): sections under the card, and the hint to go full */
+/* At half height the card is just the card: the details come with full screen */
+#launcher .psect{margin-top:6px;display:none}
+#launcher #sheet.full .psect{display:block}
+#launcher .psect-h{font:600 17px/1.2 var(--serif);margin:16px 0 6px}
+#launcher .psect-p{white-space:pre-line;overflow-wrap:anywhere;margin:6px 0;color:var(--ink2);line-height:1.45}
+#launcher .psect-list{margin:6px 0;padding-left:20px;color:var(--ink2);line-height:1.5}
+#launcher .psect-facts div{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid var(--line)}
+#launcher .psect-facts span{flex:none;color:var(--mute)}
+#launcher .psect-facts b{font-weight:500;text-align:right;overflow-wrap:anywhere}
+#launcher .psect-tags{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+#launcher .psect-tags .chip{height:32px;font-size:13px}
+#launcher .psect-links{display:flex;flex-direction:column;gap:8px;margin:8px 0}
+#launcher .psect-links a{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;color:var(--acc);text-decoration:none}
+#launcher .psect-shots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:8px 0}
+#launcher .pload{display:flex;align-items:center;gap:8px;color:var(--mute);font-size:14px;margin:14px 0}
+#launcher .pload svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;animation:spin 1s linear infinite}
+#launcher .shint{flex:none;touch-action:none;cursor:grab;text-align:center;font-size:12px;color:var(--mute);padding:0 12px 8px}
+#launcher .shint[hidden]{display:none}
+#launcher #sheet.full{top:0;max-height:100%;border-radius:0;padding-top:env(safe-area-inset-top)}
+/* A shot seen full screen (#82): the big picture, swiped left and right */
+#launcher #shotview{position:absolute;inset:0;z-index:10;background:#000;display:none;align-items:center;justify-content:center;touch-action:none}
+#launcher #shotview.open{display:flex}
+#launcher #shotImg{max-width:100%;max-height:100%;object-fit:contain}
+#launcher #shotClose{position:absolute;top:max(10px,env(safe-area-inset-top));right:12px;width:44px;height:44px;border-radius:50%;background:#ffffff22;color:#fff;font-size:20px}
+#launcher #shotCount{position:absolute;bottom:max(16px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);color:var(--ink2);font-size:13px}
+#launcher #shotLoad{color:var(--mute);font-size:14px}
+body.discreet #launcher #shotImg{filter:blur(18px)}
 /* Pressed feel (touch) and focus (controller / keys) */
 #launcher .f:active{transform:scale(.97)}
 body.pad #launcher .f:focus{outline:3px solid var(--acc);outline-offset:3px;border-radius:16px}
@@ -237,7 +275,7 @@ body.ps #launcher .g.a,body.ps #launcher .g.b,body.ps #launcher .g.x,body.ps #la
 /* Layers */
 #launcher .scrim{position:absolute;inset:0;background:#000a;opacity:0;visibility:hidden;transition:.25s;z-index:5}
 #launcher .scrim.on{opacity:1;visibility:visible}
-#launcher #sheet,#launcher #fsheet{position:absolute;left:0;right:0;bottom:0;max-height:90%;z-index:6;background:var(--card);border-radius:26px 26px 0 0;transform:translateY(105%);transition:transform .3s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;overflow:hidden}
+#launcher #sheet,#launcher #fsheet{position:absolute;left:0;right:0;bottom:0;max-height:90%;z-index:6;background:var(--card);border-radius:26px 26px 0 0;transform:translateY(105%);transition:transform .3s cubic-bezier(.2,.8,.2,1),inset .3s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;overflow:hidden}
 #launcher #sheet.open,#launcher #fsheet.open{transform:none}
 #launcher .grab{height:26px;display:grid;place-items:center;flex:none;touch-action:none;cursor:grab}
 #launcher .grab::before{content:"";width:44px;height:5px;border-radius:3px;background:var(--act)}
@@ -313,6 +351,8 @@ body.ps #launcher .g.a,body.ps #launcher .g.b,body.ps #launcher .g.x,body.ps #la
 #launcher #sheet,#launcher #fsheet{left:auto;top:0;width:min(470px,58%);max-height:none;border-radius:26px 0 0 26px;transform:translateX(105%)}
 #launcher #sheet.open,#launcher #fsheet.open{transform:none}
 #launcher .grab{display:none}
+#launcher .shint{display:none}
+#launcher .psect{display:block}
 #launcher .sbody{padding-top:18px}
 #launcher .sbody .cv{max-height:44cqh;aspect-ratio:16/9}
 }
@@ -382,9 +422,13 @@ body.discreet #launcher #limg{filter:blur(40px) brightness(.45)}
         <div class="lhead"><h2>Feed</h2></div>
         <div class="chips" id="fchips"></div>
         <div class="fsearch"><input id="fquery" class="f" type="search" enterkeyhint="search" placeholder="Search the Feed" autocomplete="off" aria-label="Search the Feed"></div>
+        <div id="fsearchcta"></div>
         <div class="lbar"><span id="fcount"></span><span class="fbtns"><button class="f" id="ffilters" title="Filter the Feed by site and tag"><svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16l-6.2 7.4V18l-3.6 2.2v-7.8z"/></svg><span>Filters</span><span class="n" id="ffn" hidden></span></button><button class="f" id="frefresh" title="Check the sites again"><svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></svg><span id="frefreshLbl">Refresh</span></button></span></div>
         <div class="fnotes" id="fnotes"></div>
+        <div id="fsearchfound"></div>
         <div class="grid" id="fgrid"></div>
+        <div id="fsearchlib"></div>
+        <div id="fsearchearlier"></div>
       </section>
     </main>
     <div class="hints" id="hints"></div>
@@ -395,10 +439,11 @@ body.discreet #launcher #limg{filter:blur(40px) brightness(.45)}
     </nav>
   </div>
   <div class="scrim" id="scrim"></div>
-  <aside id="sheet" aria-label="Game details"><div class="grab" id="grab"></div><div class="sbody" id="sbody"></div></aside>
+  <aside id="sheet" aria-label="Game details"><div class="grab" id="grab"></div><div class="shint" id="shint" hidden>Swipe up for the full page</div><div class="sbody" id="sbody"></div></aside>
  <aside id="fsheet" aria-label="Feed filters"><div class="grab" id="fgrab"></div><div class="fphead"><h3>Filters</h3><button class="f" id="fclose" aria-label="Close the filters">✕</button></div><div class="fp" id="fbody"></div></aside>
   <div id="search" aria-label="Search"><div class="sfield"><label><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" class="f" type="search" placeholder="Search your library" autocomplete="off" aria-label="Search your library"></label><button class="ghost f" id="closeSearch" style="height:48px;background:none">Cancel</button></div><div id="sres"></div></div>
   <div id="launch"><img id="limg" alt=""><div class="cv done" id="lcv"></div><h2 id="ltitle"></h2><div id="lstep"></div><div class="bar"><i></i></div><button class="ghost f" id="lcancel">Cancel</button></div>
+  <div id="shotview" aria-label="Picture"><img id="shotImg" alt=""><div id="shotLoad" hidden>Loading…</div><button class="f" id="shotClose" aria-label="Close the picture">✕</button><div id="shotCount"></div></div>
   <div id="modal"><div class="box"><h3 id="mt"></h3><p id="mp"></p><div class="acts"><button class="ghost f" id="mno" style="background:var(--card2)">Not now</button><button class="play f" id="myes" style="font-size:16px"></button></div></div></div>
   <div id="toast"></div>
   <div id="install" role="dialog" aria-label="Install VN Pathfinder"><img src="/icon-192.png" alt=""><div class="t"><b>Install VN Pathfinder</b><span id="installText">Full screen, from your home screen.</span></div><div class="acts"><button class="f" id="installNo">Not now</button><button class="f" id="installYes">Install</button></div></div>
@@ -1304,26 +1349,43 @@ let fTok = Date.now(), fTokAt = 0, // from the clock, so a reloaded page's token
    fShowAsked = 0, fQueryTimer = 0;
 let fSig = '', fMoreEl = null; // what a drawn Feed shows, so an identical update doesn't redraw it
 const FDRAW = 60; // releases the app sends at once; scrolling asks for more
+// ── The full game page (#82): the card that's open, and the app's sections
+// for it. A card opened again sends {"t":"page","id"}; answers for a card
+// that's no longer open are ignored.
+let pageId = null, pageData = null;
+// A shot seen full screen (#82): the shots of the section it was tapped in.
+let shotList = [], shotI = 0;
 const S = {tab:'home', filter:'all', fAsked:false, fIncQ:'', fExcQ:'', sort:0, running:null, loaded:false, layers:[], visible:false, pcView:false, launching:null, pending:null};
 const SORTS = [['Recently played',(a,b)=>(b.last_played||0)-(a.last_played||0)],['A to Z',(a,b)=>a.title.localeCompare(b.title)],['Most played',(a,b)=>b.playtime-a.playtime]];
 const FILTERS = [['all','All'],['updates','Updates'],['fav','Favorites'],['playing','Playing'],['unplayed','Unplayed'],['completed','Completed'],['on-hold','On hold']];
 const byId = id => games.find(g => g.id === id);
-const frel = id => ((feed && feed.releases) || []).find(r => r.id === id);
+// A release of the Feed, of the online search's finds, or of its earlier
+// releases — whichever list the id came from.
+const fsrel = id => {
+  const sr = feed && feed.search;
+  for (const l of [(feed && feed.releases) || [], sr && sr.found, sr && sr.earlier]) {
+    if (Array.isArray(l)) { const r = l.find(x => x && x.id === id); if (r) return r; }
+  }
+  return null;
+};
 const siteName = id => { const s = ((feed && feed.sites) || []).find(x => x.id === id); return (s && s.name) || id || '—'; };
 const pcName = () => { const h = location.hostname; return /^[\d.:[\]]+$/.test(h) || h === 'localhost' ? 'your PC' : h.split('.')[0]; };
 
-// ── Covers: asked for when they come into view, one reply each.
+// ── Covers: asked for when they come into view, one reply each. Shots ask
+// for themselves, without a stamp (#82).
 const covers = {}, coverV = {}, asked = new Set();
 const seen = new IntersectionObserver(entries => {
   for (const e of entries) {
     if (!e.isIntersecting) continue;
     seen.unobserve(e.target);
-    const g = byId(e.target.dataset.cover) || frel(e.target.dataset.cover);
-    if (!g || g.id in covers) continue;
-    const key = g.id + '\n' + g.art;
+    const id = e.target.dataset.cover;
+    const g = byId(id) || fsrel(id);
+    const shot = /^(shot|full):/.test(id);
+    if ((!g && !shot) || id in covers) continue;
+    const key = id + '\n' + (g ? g.art : '');
     if (asked.has(key)) continue;
     asked.add(key);
-    send({ t: 'art', id: g.id, v: g.art });
+    send({ t: 'art', id, v: g ? g.art : '' });
   }
 }, { rootMargin: '300px' });
 function watchCovers() {
@@ -1333,6 +1395,7 @@ function gotArt(m) {
   const g = byId(m.id);
   covers[m.id] = m.data ? 'data:' + (m.type || 'image/jpeg') + ';base64,' + m.data : null;
   if (g) coverV[m.id] = g.art;
+  if (top() === $('shotview')) renderShotview(); // the big picture may be this one
   if (!covers[m.id]) {
     document.querySelectorAll(`#launcher [data-cover="${CSS.escape(m.id)}"]`).forEach(el => el.classList.add('done'));
     return;
@@ -1477,6 +1540,19 @@ function renderFeed() {
   $('fnotes').innerHTML = notes;
   const when = feed && feed.refreshed ? ' · updated ' + ago(feed.refreshed).toLowerCase() : '';
   $('fcount').textContent = !feed ? 'Loading…' : `${total} ${total === 1 ? 'release' : 'releases'}${when}`;
+  // The Feed's online search (#82): the app decides, the phone draws. The
+  // button sits above the results, with its note and warning; empty sections
+  // are skipped, and nothing was found is only said when all are empty.
+  const sr = feed && feed.search ? feed.search : null;
+  const found = sr && Array.isArray(sr.found) ? sr.found : [];
+  const libGames = sr && Array.isArray(sr.library) ? sr.library.map(byId).filter(Boolean) : [];
+  const earlier = sr && Array.isArray(sr.earlier) ? sr.earlier : [];
+  const anySearch = !!(found.length || releases.length || libGames.length || earlier.length);
+  const fsec = (title, n, inner) => `<section class="shelf fsec"><div class="sh"><h3>${title}<small>${n}</small></h3></div>${inner}</section>`;
+  $('fsearchcta').innerHTML = sr ? `<div class="fcta"><button class="play f" data-fsearch="1" ${sr.can ? '' : 'disabled'}>${sr.busy ? '<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9"/></svg>' : ''}<span>${esc(sr.label || 'Search online')}</span></button>${sr.note ? `<p class="fcta-note">${esc(sr.note)}</p>` : ''}${sr.warning ? `<p class="fcta-warn">${esc(sr.warning)}</p>` : ''}</div>` : '';
+  $('fsearchfound').innerHTML = found.length ? fsec('Found online', found.length, `<div class="grid">${found.map(fcard).join('')}</div>`) : '';
+  $('fsearchlib').innerHTML = libGames.length ? fsec('In your library', libGames.length, `<div class="grid">${libGames.map(card).join('')}</div>`) : '';
+  $('fsearchearlier').innerHTML = earlier.length ? fsec('Earlier releases', earlier.length, `<div class="frows">${earlier.map(e => `<button class="frow f" data-fopen="${esc(e.id)}"><span class="frow-t">${esc(e.title)}</span><span class="frow-m">${[e.dev, e.version, e.date ? ago(e.date) : '', e.sites].filter(Boolean).map(esc).join(' · ')}</span></button>`).join('')}</div>`) : '';
   // The app sends the first "show" of its matches; draw them as they came,
   // and put the scroll and the focus back: an update must not move the list
   // under the reader's thumb.
@@ -1485,8 +1561,11 @@ function renderFeed() {
   const focId = foc && foc.dataset && foc.dataset.fopen;
   const narrowed = !!(FF.hidden.length || FF.wanted.length || FF.unwanted.length || FF.query ||
     (shelves.length > 1 && FF.shelf && FF.shelf !== shelves[0].id));
-  $('fgrid').innerHTML = releases.length ? releases.map(fcard).join('') + (releases.length < total ? '<div id="fmore"></div>' : '')
-    : `<div class="empty" style="grid-column:1/-1">${!feed ? 'Loading the feed…' : feed.off ? 'The Feed is turned off on the PC.' : narrowed ? 'Nothing here. Try another filter.' : 'Nothing new right now.'}</div>`;
+  let gridHtml;
+  if (releases.length) gridHtml = releases.map(fcard).join('') + (releases.length < total ? '<div id="fmore"></div>' : '');
+  else if (sr && anySearch) gridHtml = ''; // the Feed's own section is skipped; the others carry it
+  else gridHtml = `<div class="empty" style="grid-column:1/-1">${!feed ? 'Loading the feed…' : feed.off ? 'The Feed is turned off on the PC.' : sr ? 'Nothing found.' : narrowed ? 'Nothing here. Try another filter.' : 'Nothing new right now.'}</div>`;
+  $('fgrid').innerHTML = gridHtml;
   $('feed').scrollTop = sc;
   if (focId) $('fgrid').querySelector(`[data-fopen="${CSS.escape(focId)}"]`)?.focus({ preventScroll: true });
   armMore();
@@ -1576,49 +1655,150 @@ function tab(t, focus) {
 }
 // ── Layers (sheet, search, launch, modal): B / Esc closes the top one
 function openLayer(el) { S.layers = S.layers.filter(x => x !== el); S.layers.push(el); el.classList.add('open'); if (el === $('sheet') || el === $('fsheet')) $('scrim').classList.add('on'); }
-function closeLayer(el) { el.classList.remove('open'); S.layers = S.layers.filter(x => x !== el); if (el === $('sheet') || el === $('fsheet')) { if (!S.layers.some(x => x === $('sheet') || x === $('fsheet'))) $('scrim').classList.remove('on'); el.style.transform = ''; } }
+function closeLayer(el) { el.classList.remove('open'); S.layers = S.layers.filter(x => x !== el); if (el === $('sheet') || el === $('fsheet')) { if (!S.layers.some(x => x === $('sheet') || x === $('fsheet'))) $('scrim').classList.remove('on'); el.style.transform = ''; if (el === $('sheet')) { el.classList.remove('full'); pageId = null; pageData = null; for (const id in covers) if (id.startsWith('full:')) delete covers[id]; } } }
 const top = () => S.layers[S.layers.length - 1];
 let lastFocus = null;
 function openSheet(id) {
   const g = byId(id); if (!g) return; lastFocus = document.activeElement;
   const run = S.running === id;
+  pageId = id; pageData = null; send({ t: 'page', id }); // the app answers with the full page
   $('sbody').innerHTML = `${cover(g)}<h2>${esc(g.title)}</h2><div class="dev">${esc(g.dev)}</div>
     <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><span class="status">${sdot(g)}${esc(g.status_label)}</span>${g.favorite ? '<span class="status">♥ Favorite</span>' : ''}</div>
     <div class="facts"><div><b>${esc(g.version)}</b><span>${g.versions > 1 ? g.versions + ' versions' : 'Version'}</span></div><div><b>${g.playtime ? dur(g.playtime) : '—'}</b><span>Played</span></div><div><b>${esc(ago(g.last_played))}</b><span>Last played</span></div></div>
     ${g.update ? `<div class="note">★ <span>A newer version is out. You'll play ${esc(g.version)}, the one on your PC.</span></div>` : ''}
     ${g.playable || run ? '' : `<div class="note bad">! <span>VN Pathfinder can't find this game's start file on the PC. Fix it in the game's Properties on the PC.</span></div>`}
     <button class="play f" data-play="${esc(g.id)}" ${g.playable || run ? '' : 'disabled'}>${PLAYI}${run ? 'Resume on phone' : g.last_played ? 'Continue' : 'Play'}</button>
-    <p style="font-size:13px;color:var(--mute);text-align:center;margin:10px 0 0">${run ? 'Already running on your PC.' : 'Starts on your PC and streams here.'}</p>`;
-  openLayer($('sheet')); watchCovers();
+    <p style="font-size:13px;color:var(--mute);text-align:center;margin:10px 0 0">${run ? 'Already running on your PC.' : 'Starts on your PC and streams here.'}</p>
+    <div class="psect" id="psect"></div>`;
+  openLayer($('sheet')); watchCovers(); renderSheetHint();
   setTimeout(() => $('sbody').querySelector('.play:not(:disabled)')?.focus({preventScroll:true}) || firstIn($('sheet')), 60);
 }
 function closeSheet() { closeLayer($('sheet')); if (lastFocus && document.body.classList.contains('pad')) lastFocus.focus({preventScroll:true}); }
 // A feed release's sheet: no Play (nothing downloads from the phone); the
-// library game, when there is one, opens from here.
+// library game, when there is one, opens from here. Releases of the online
+// search's finds and earlier releases open here too.
 function openFSheet(id) {
-  const r = frel(id); if (!r) return; lastFocus = document.activeElement;
+  const r = fsrel(id); if (!r) return; lastFocus = document.activeElement;
+  pageId = id; pageData = null; send({ t: 'page', id });
   const g = r.game_id ? byId(r.game_id) : null;
+  const site = r.site_name || r.sites || siteName(r.site);
   $('sbody').innerHTML = `${cover(r)}<h2>${esc(r.title)}</h2>${r.dev ? `<div class="dev">${esc(r.dev)}</div>` : ''}
     <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><span class="status">${esc(r.kind_label || r.kind || 'Release')}</span>${r.fresh ? '<span class="status">✦ Fresh</span>' : ''}${r.watching ? '<span class="status">♥ Watching</span>' : ''}${r.in_library ? '<span class="status">In your library</span>' : ''}</div>
-    <div class="facts"><div><b>${esc(r.version || '—')}</b><span>Version</span></div><div><b>${esc(r.site_name || siteName(r.site))}</b><span>Site</span></div><div><b>${r.date ? esc(ago(r.date)) : '—'}</b><span>Released</span></div></div>
+    <div class="facts"><div><b>${esc(r.version || '—')}</b><span>Version</span></div><div><b>${esc(site)}</b><span>Site</span></div><div><b>${r.date ? esc(ago(r.date)) : '—'}</b><span>Released</span></div></div>
     ${r.newer ? `<div class="note">★ <span>Newer than the copy on your PC${g ? ` (${esc(g.version)})` : ''}.</span></div>` : ''}
     ${g ? `<button class="play f" data-fgame="${esc(g.id)}">${PLAYI}Open ${esc(g.title)}</button>` : ''}
-    <p style="font-size:13px;color:var(--mute);text-align:center;margin:10px 0 0">${g ? 'Opens the game in your library.' : 'Nothing downloads from the phone: releases are read here, played on the PC.'}</p>`;
-  openLayer($('sheet')); watchCovers();
+    <p style="font-size:13px;color:var(--mute);text-align:center;margin:10px 0 0">${g ? 'Opens the game in your library.' : 'Nothing downloads from the phone: releases are read here, played on the PC.'}</p>
+    <div class="psect" id="psect"></div>`;
+  openLayer($('sheet')); watchCovers(); renderSheetHint();
   setTimeout(() => $('sbody').querySelector('.play:not(:disabled)')?.focus({preventScroll:true}) || firstIn($('sheet')), 60);
 }
-// Swipe the sheet down to close it
-{ let y0 = null, dy = 0; const sh = $('sheet');
-  $('grab').addEventListener('pointerdown', e => { y0 = e.clientY; dy = 0; sh.style.transition = 'none'; $('grab').setPointerCapture(e.pointerId); });
-  $('grab').addEventListener('pointermove', e => { if (y0 === null) return; dy = Math.max(0, e.clientY - y0); sh.style.transform = `translateY(${dy}px)`; });
-  const end = () => { if (y0 === null) return; y0 = null; sh.style.transition = ''; if (dy > 90) closeSheet(); else sh.style.transform = ''; };
-  $('grab').addEventListener('pointerup', end); $('grab').addEventListener('pointercancel', end); }
+
+// ── The full game page (#82): the app's sections, drawn in order under what
+// the card has now. Answers may come again as more arrives; an update must
+// not move the scroll, and a card that's no longer open ignores its answers.
+function sectionHtml(s) {
+  const title = s.title ? `<h4 class="psect-h">${esc(s.title)}</h4>` : '';
+  let body = '';
+  if (s.type === 'text') body = `<p class="psect-p">${esc(s.text || '')}</p>`;
+  else if (s.type === 'list') body = `<ul class="psect-list">${(s.items || []).map(i => `<li>${esc(i)}</li>`).join('')}</ul>`;
+  else if (s.type === 'tags') body = `<div class="psect-tags">${(s.tags || []).map(t => `<span class="chip">${esc(t)}</span>`).join('')}</div>`;
+  else if (s.type === 'facts') body = `<div class="psect-facts">${(s.rows || []).map(r => `<div><span>${esc(r.label)}</span><b>${esc(r.value)}</b></div>`).join('')}</div>`;
+  else if (s.type === 'links') body = `<div class="psect-links">${(s.links || []).filter(l => /^https?:\/\//i.test(l.url || '')).map(l => `<a class="f" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label || l.url)}</a>`).join('')}</div>`;
+  else if (s.type === 'shots') body = `<div class="psect-shots">${(s.shots || []).map((id, i) => `<button class="card f" data-shot="${esc(id)}" aria-label="Picture ${i + 1}">${cover({ id, title: '' })}</button>`).join('')}</div>`;
+  else if (s.type === 'note') body = `<div class="note">! <span>${esc(s.text || '')}</span></div>`;
+  return title + body;
+}
+function renderPage() {
+  if (!S.layers.includes($('sheet'))) return;
+  const box = $('psect');
+  if (!box) return;
+  const sc = $('sbody').scrollTop; // an update must not move the scroll
+  const p = pageData && pageData.id === pageId ? pageData : null;
+  let html = '';
+  for (const s of (p && Array.isArray(p.sections)) ? p.sections : []) html += sectionHtml(s);
+  if (p && p.loading) html += '<div class="pload"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9"/></svg>Loading…</div>';
+  if (box.dataset.sig === html) return;
+  const at = [...box.querySelectorAll('.f')].indexOf(document.activeElement);
+  box.innerHTML = html;
+  box.dataset.sig = html;
+  if (at >= 0) box.querySelectorAll('.f')[at]?.focus({ preventScroll: true });
+  $('sbody').scrollTop = sc;
+  watchCovers();
+}
+// At half height, a hint that the sheet goes full screen and there's more.
+function renderSheetHint() {
+  const hint = $('shint');
+  if (!hint) return;
+  hint.hidden = !(S.layers.includes($('sheet')) && !$('sheet').classList.contains('full') && pageId);
+}
+function setSheetFull(on) {
+  const sh = $('sheet'), from = sh.getBoundingClientRect().top;
+  if (sh.classList.contains('full') === on) return;
+  sh.classList.toggle('full', on);
+  if (!on) $('sbody').scrollTop = 0;
+  renderSheetHint();
+  watchCovers(); // its pictures can be seen now
+  // Slides up from where it was.
+  if (on && !matchMedia('(prefers-reduced-motion: reduce)').matches) sh.animate([{ transform: `translateY(${from}px)` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
+}
+
+// ── A shot seen full screen (#82): the big "full:" picture of the shot,
+// asked for when tapped, swiped left and right, with a way out.
+function openShotview(id) {
+  const p = pageData && pageData.id === pageId ? pageData : null;
+  const sec = p && (p.sections || []).find(s => s.type === 'shots' && Array.isArray(s.shots) && s.shots.includes(id));
+  shotList = sec ? sec.shots.slice() : [id];
+  shotI = Math.max(0, shotList.indexOf(id));
+  openLayer($('shotview'));
+  renderShotview();
+  setTimeout(() => $('shotClose').focus({ preventScroll: true }), 60);
+}
+function closeShotview() { closeLayer($('shotview')); }
+function shotStep(d) {
+  if (!shotList.length) return;
+  shotI = (shotI + d + shotList.length) % shotList.length;
+  renderShotview();
+}
+function renderShotview() {
+  const id = shotList[shotI];
+  if (!id) return closeShotview();
+  const big = id.replace(/^shot:/, 'full:'); // the same picture, big
+  const src = covers[big];
+  $('shotImg').src = src || '';
+  $('shotImg').style.display = src ? '' : 'none';
+  $('shotLoad').hidden = !!src;
+  $('shotLoad').textContent = big in covers ? "Couldn't load this picture." : 'Loading…';
+  $('shotCount').textContent = shotList.length > 1 ? (shotI + 1) + ' / ' + shotList.length : '';
+  if (!src && !(big in covers)) send({ t: 'art', id: big, v: '' });
+}
+// Swipe the sheet's handle: swipe up, or tap it, for the full page; swipe
+// down goes back to half, then closes.
+{ let y0 = null, dy = 0, t0 = 0; const sh = $('sheet');
+  const end = () => {
+    if (y0 === null) return;
+    y0 = null; sh.style.transition = ''; sh.style.transform = '';
+    const full = sh.classList.contains('full');
+    if (dy < -40) setSheetFull(true); // up: the full page
+    else if (dy > 90) { if (full) setSheetFull(false); else closeSheet(); } // down: full → half, half → closed
+    else if (Math.abs(dy) < 10 && performance.now() - t0 < 350) setSheetFull(!full); // a tap: the other height
+  };
+  for (const h of [$('grab'), $('shint')]) {
+    h.addEventListener('pointerdown', e => { y0 = e.clientY; dy = 0; t0 = performance.now(); sh.style.transition = 'none'; h.setPointerCapture(e.pointerId); });
+    h.addEventListener('pointermove', e => { if (y0 === null) return; dy = e.clientY - y0; sh.style.transform = `translateY(${Math.max(0, dy)}px)`; });
+    h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end); } }
 // Swipe the filters panel down to close it
 { let y0 = null, dy = 0; const sh = $('fsheet');
   $('fgrab').addEventListener('pointerdown', e => { y0 = e.clientY; dy = 0; sh.style.transition = 'none'; $('fgrab').setPointerCapture(e.pointerId); });
   $('fgrab').addEventListener('pointermove', e => { if (y0 === null) return; dy = Math.max(0, e.clientY - y0); sh.style.transform = `translateY(${dy}px)`; });
   const end = () => { if (y0 === null) return; y0 = null; sh.style.transition = ''; if (dy > 90) closeFPanel(); else sh.style.transform = ''; };
   $('fgrab').addEventListener('pointerup', end); $('fgrab').addEventListener('pointercancel', end); }
+// Swipe a picture left or right for the next or the one before
+{ let x0 = null, dx = 0; const v = $('shotview');
+  v.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; x0 = e.clientX; dx = 0; try { v.setPointerCapture(e.pointerId); } catch (_) {} });
+  v.addEventListener('pointermove', e => { if (x0 === null) return; dx = e.clientX - x0; });
+  const end = () => { if (x0 === null) return; x0 = null; if (dx < -60) shotStep(1); else if (dx > 60) shotStep(-1); };
+  v.addEventListener('pointerup', end); v.addEventListener('pointercancel', end); }
+$('shotClose').onclick = closeShotview;
 // ── Search
 function openSearch() { $('q').value = ''; renderSearch(); openLayer($('search')); setTimeout(() => $('q').focus(), 60); }
 function renderSearch() {
@@ -1671,6 +1851,9 @@ $('launcher').addEventListener('click', e => {
   if (t.dataset.play) return play(t.dataset.play);
   if (t.dataset.open) { if (S.layers.includes($('search'))) closeLayer($('search')); return openSheet(t.dataset.open); }
   if (t.dataset.fopen) { if (S.layers.includes($('search'))) closeLayer($('search')); return openFSheet(t.dataset.fopen); }
+  // The Feed's search button: any typed text still waiting goes first.
+  if (t.dataset.fsearch) { if (fQueryTimer) sendQuery(); return send({ t: 'feed_search' }); }
+  if (t.dataset.shot) return openShotview(t.dataset.shot);
   if (t.dataset.fgame) {
     closeSheet();
     tab('library', true);
@@ -1740,6 +1923,7 @@ function back() {
   const l = top();
   if (l === $('modal')) return closeLayer(l);
   if (l === $('launch')) return cancelLaunch();
+  if (l === $('shotview')) return closeShotview();
   if (l === $('search')) return closeLayer(l);
   if (l === $('fsheet')) return closeFPanel();
   if (l === $('sheet')) return closeSheet();
@@ -1776,6 +1960,8 @@ addEventListener('keydown', e => {
   if (e.target === $('fincq') || e.target === $('fexcq')) { if (e.key === 'Escape') { e.preventDefault(); back(); } return; }
   if (e.target === $('q') && !['ArrowDown','ArrowUp','Escape','Enter'].includes(e.key)) return;
   const k = e.key, map = {ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down'};
+  // A picture open: left and right change the picture.
+  if (top() === $('shotview') && (k === 'ArrowLeft' || k === 'ArrowRight')) { e.preventDefault(); return shotStep(k === 'ArrowRight' ? 1 : -1); }
   if (map[k]) { e.preventDefault(); setPad(true); return move(map[k]); }
   if (k === 'Escape' || (k === 'Backspace' && e.target !== $('q'))) { e.preventDefault(); return back(); }
   if (e.target === $('q')) { if (k === 'Enter') { e.preventDefault(); setPad(true); firstIn($('sres')); } return; }
@@ -1854,6 +2040,17 @@ return {
       renderFeed(); watchCovers();
       return true;
     }
+    if (m.t === 'page') {
+      // The full page of a card (#82): drawn under the card, until that card
+      // is no longer the open one.
+      if (!pageId || m.id !== pageId) return true;
+      // Asked again after a dropped connection: the full answer stays up
+      // until the next one.
+      if (m.loading && pageData && !pageData.loading) return true;
+      pageData = m;
+      renderPage();
+      return true;
+    }
     if (m.t === 'art') { gotArt(m); return true; }
     if (m.t === 'launched') {
       if (m.id !== S.launching) return true;
@@ -1864,8 +2061,8 @@ return {
     return false;
   },
   // The Feed is asked for only once its tab has been opened; a reconnect
-  // asks again when it has.
-  onOpen() { send({ t: 'library' }); if (S.fAsked) send({ t: 'feed' }); },
+  // asks again when it has. An open card asks for its page again too.
+  onOpen() { send({ t: 'library' }); if (S.fAsked) send({ t: 'feed' }); if (pageId) send({ t: 'page', id: pageId }); },
   onConnection(text, kind) {
     $('pcstate').textContent = text;
     $('pcdot').classList.toggle('off', kind === 'off');

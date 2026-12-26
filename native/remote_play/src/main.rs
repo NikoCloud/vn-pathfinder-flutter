@@ -544,6 +544,14 @@ fn on_order(app: &App, msg: control::FromApp) {
             let channels = app.director.channels.lock().clone();
             app.launcher.set_feed(msg, &channels);
         }
+        Page(msg) => {
+            // The app's message, untouched but for the tag serde consumed,
+            // like the feed: the phones get it as the app wrote it.
+            let mut msg = msg;
+            msg["t"] = serde_json::json!("page");
+            let channels = app.director.channels.lock().clone();
+            app.launcher.set_page(msg, &channels);
+        }
         Art { id, path } => app.launcher.art_placed(id, path),
         Launched { id, error } => {
             let channels = app.director.channels.lock().clone();

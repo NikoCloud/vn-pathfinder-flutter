@@ -26,6 +26,8 @@
 //!                                        untouched, whatever fields the app
 //!                                        adds (filter, shelves, tags, total,
 //!                                        token, …)
+//!   {"t":"page","id","loading",           the full page of a card (#82): kept
+//!    "sections":[…]}                     and sent on untouched, like the feed
 //!   {"t":"art","id","path"}                  where a game's cover is (null: none)
 //!   {"t":"launched","id","error"}            a phone's Play: started, or why not
 //! To the app:
@@ -41,6 +43,8 @@
 //!   {"t":"feed_refresh"}                     … wants it refreshed
 //!   {"t":"feed_set","change":{…},"token"}    … changed the feed's filter: only
 //!                                            what changed, passed on as it came
+//!   {"t":"feed_search"}                       … pressed the Feed's search button
+//!   {"t":"page","id"}                          … and opened a card's full page
 //!   {"t":"art_wanted","id"}                  ... and this game's cover
 //!   {"t":"launch","id"}                      ... and pressed Play on this game
 //!   {"t":"error","message"}
@@ -94,6 +98,10 @@ pub enum FromApp {
     /// host change. A phone asks for it with `feed`, the app refreshes it
     /// with `feed_refresh`, and a phone changes its filter with `feed_set`.
     Feed(serde_json::Value),
+    /// The full page of a card (#82): `{"t":"page","id","loading","sections"}`,
+    /// kept and sent on untouched, like the feed. The app may answer again
+    /// as more sections arrive.
+    Page(serde_json::Value),
     Art { id: String, path: Option<String> },
     Launched {
         id: String,
@@ -121,6 +129,11 @@ pub enum ToApp<'a> {
     /// A phone changed the feed's filter (#82): `change` holds only what
     /// changed, `token` says which change it is. Passed on as it came.
     FeedSet { change: serde_json::Value, token: serde_json::Value },
+    /// A phone pressed the Feed's search button (#82). Passed on as it came.
+    FeedSearch,
+    /// A phone opened a card and wants its full page (#82). Passed on as it
+    /// came; the app answers with `page`.
+    Page { id: String },
     ArtWanted { id: &'a str },
     Launch { id: &'a str },
 }
@@ -238,5 +251,31 @@ mod tests {
         })
         .unwrap();
         assert_eq!(out, r#"{"t":"feed_set","change":{"any":false,"query":"tide"},"token":7}"#);
+    }
+
+    #[test]
+    fn reads_a_page_order() {
+        let msg: FromApp = serde_json::from_str(concat!(
+            r#"{"t":"page","id":"g1","loading":true,"sections":[{"type":"text","text":"hi"}],"#,
+            r#""brand_new":true}"#,
+        ))
+        .unwrap();
+        match msg {
+            // Untouched, like the feed: fields the host doesn't know of go on.
+            FromApp::Page(v) => {
+                assert!(v.get("t").is_none()); // the tag serde consumes; main puts it back
+                assert_eq!(v["id"], "g1");
+                assert_eq!(v["loading"], true);
+                assert_eq!(v["sections"].as_array().map(|s| s.len()), Some(1));
+                assert_eq!(v["brand_new"], true);
+            }
+            _ => panic!("expected a page order"),
+        }
+    }
+
+    #[test]
+    fn pages_and_search_go_to_the_app() {
+        assert_eq!(serde_json::to_string(&ToApp::Page { id: "g1".to_string() }).unwrap(), r#"{"t":"page","id":"g1"}"#);
+        assert_eq!(serde_json::to_string(&ToApp::FeedSearch).unwrap(), r#"{"t":"feed_search"}"#);
     }
 }
