@@ -11,6 +11,7 @@ import 'library_provider.dart';
 import 'release_history_provider.dart';
 import 'settings_provider.dart';
 import 'update_provider.dart';
+import '../widgets/game/game_actions.dart' show siteName;
 import 'filter_provider.dart' show groupTags;
 import '../services/fetch_merge.dart' show mergeTags, tagKey, tagsPass;
 
@@ -422,3 +423,73 @@ final currentSiteSearchRowsProvider = Provider<List<FeedRow>>((ref) {
   if (query.isEmpty || !search.done || !search.isFor(query, ref.watch(siteSearchSitesProvider))) return const [];
   return ref.watch(siteSearchRowsProvider);
 });
+
+/// [entry] as a Feed item, so its game page and Get work from its thread.
+RawFeedItem earlierItem(ReleaseEntry entry) {
+  final first = entry.earliest;
+  final site = first?.key ?? '', url = first?.value.url ?? '';
+  return RawFeedItem(
+    id: '$site::$url',
+    source: site,
+    sourceLabel: siteName(site),
+    title: entry.title,
+    rawBody: [
+      if (entry.version.isNotEmpty) 'Version: ${entry.version}',
+      if (entry.kind == FeedKind.complete) 'Kind: complete',
+    ].join('\n'),
+    url: url,
+    publishedAt: entry.releasedAt,
+    author: entry.developer,
+  );
+}
+
+/// The Feed's online search as its button shows it, on the PC and on the
+/// phone (#82): what it says, whether it can be pressed, and how it's going.
+typedef SiteSearchPrompt = ({String label, bool can, bool busy, String note, String? warning});
+
+final siteSearchPromptProvider = Provider<SiteSearchPrompt>((ref) {
+  final query = ref.watch(feedFilterProvider.select((f) => f.query)).trim();
+  final sites = ref.watch(siteSearchSitesProvider);
+  final locked = ref.watch(settingsProvider.select((s) => s.lockdown));
+  final search = ref.watch(siteSearchProvider);
+  final current = search.isFor(query, sites);
+  final busy = current && search.busy;
+  final done = current && search.done;
+  final found = ref.watch(currentSiteSearchRowsProvider).length;
+  final filtered = ref.watch(feedFilterProvider
+      .select((f) => f.shelf != FeedShelf.all || f.wanted.isNotEmpty || f.unwanted.isNotEmpty));
+  final names = [for (final s in sites) siteName(s)];
+  final where = names.length < 2 ? names.join() : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
+  return (
+    label: busy ? 'Searching online' : done ? 'Search online again' : 'Search online sources',
+    can: query.isNotEmpty && !locked && sites.isNotEmpty && !busy,
+    busy: busy,
+    note: locked
+        ? "You're offline. Go online to search the sites."
+        : names.isEmpty
+            ? 'No site is ticked in the filters.'
+            : busy
+                ? 'Asking $where for "$query".'
+                : done && found == 0 && search.items.isNotEmpty && filtered
+                    ? 'The sites answered, but nothing more passes your filters.'
+                    : done && found == 0
+                        ? "Nothing more on $where beyond what's here."
+                        : done
+                            ? 'Releases from the last ten days join the Feed, and every one is kept in the release history.'
+                            : 'Looks for "$query" on $where.',
+    warning: done && search.failed.isNotEmpty
+        ? "${[for (final s in search.failed) siteName(s)].join(' and ')} didn't answer."
+        : null,
+  );
+});
+
+/// Asks the sites for what's in the search box, unless they can't be asked or
+/// already have been.
+void searchFeedOnline(T Function<T>(ProviderListenable<T>) read) {
+  final query = read(feedFilterProvider).query.trim();
+  final sites = read(siteSearchSitesProvider);
+  if (query.isEmpty || sites.isEmpty || read(settingsProvider).lockdown) return;
+  final search = read(siteSearchProvider);
+  if (search.isFor(query, sites) && (search.busy || search.done)) return;
+  read(siteSearchProvider.notifier).search(query, sites);
+}

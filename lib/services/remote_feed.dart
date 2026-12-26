@@ -80,3 +80,14 @@ FeedFilter changeFeedFilter(FeedFilter f, Map<String, dynamic> change) {
     anyWanted: any is bool ? any : null,
   );
 }
+
+/// An older release from the history, as a row under a search.
+Map<String, dynamic> remoteEarlier(FeedRow r, {required String sites}) => {
+  'id': remoteFeedId(r.item),
+  'title': r.game?.effectiveTitle ?? r.item.title,
+  'dev': r.item.developer,
+  'version': r.version,
+  'date': ?r.item.publishedAt?.toUtc().millisecondsSinceEpoch,
+  'sites': sites,
+  'game_id': ?r.game?.baseKey,
+};

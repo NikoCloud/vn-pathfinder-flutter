@@ -224,6 +224,20 @@ void main() {
     }
   });
 
+  test('the search button says the same on the PC and the phone', () {
+    final c = container();
+    expect(c.read(siteSearchPromptProvider).can, isFalse, reason: 'nothing typed');
+    c.read(feedFilterProvider.notifier).state = const FeedFilter(query: 'lantern');
+    final before = c.read(siteSearchPromptProvider);
+    expect((before.label, before.can, before.busy), ('Search online sources', true, false));
+    searchFeedOnline(c.read);
+    expect(search.asked, ['lantern']);
+    expect(c.read(siteSearchPromptProvider).label, 'Search online again');
+    expect(c.read(currentSiteSearchRowsProvider), isNotEmpty);
+    final row = c.read(feedEarlierMatchesProvider).firstOrNull;
+    if (row != null) expect(earlierItem(row).title, row.title);
+  });
+
   test("a phone's filter change is the PC's, field by field", () {
     const before = FeedFilter(query: 'lantern', hiddenSites: {'azc'}, wanted: {'romance'}, list: true);
     final after = changeFeedFilter(before, {

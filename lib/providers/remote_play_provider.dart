@@ -6,17 +6,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../services/remote_feed.dart';
 import '../services/remote_library.dart';
+import '../services/remote_page.dart';
 import '../services/remote_play_service.dart';
 import '../services/scanner_service.dart' show groupCarouselPaths;
 import '../services/upnp_service.dart';
+import '../models/feed_item.dart';
 import '../models/game_group.dart';
-import '../widgets/game/game_actions.dart' show siteName;
+import '../utils/formatters.dart' show fmtVersion;
+import '../widgets/game/game_actions.dart' show ageText, siteName;
+import '../widgets/game/screenshot_gallery.dart' show gameScreenshotsProvider;
 import 'feed_images_provider.dart';
 import 'feed_provider.dart';
 import 'feed_view_provider.dart';
+import 'game_details_provider.dart';
 import 'library_provider.dart';
 import 'play_tracker_provider.dart';
 import 'settings_provider.dart';
+import 'thread_provider.dart';
 import 'update_provider.dart';
 
 enum RemotePlayStatus { off, starting, running, failed }
@@ -145,8 +151,12 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
 
   /// The releases last sent, by their id on the phone, and how often each
   /// one's cover couldn't be had.
-  Map<String, FeedRow> _feedRows = {};
+  final _feedRows = <String, FeedRow>{};
   final _feedArtTries = <String, int>{};
+
+  /// Where the pictures on a phone's game page are, by [remoteShotKey]: a file
+  /// here, or an address.
+  final _shots = <String, String>{};
 
   /// How many releases phones get, more as one scrolls, and the last filter
   /// change's token, which tells a phone its tap has been counted.
@@ -175,7 +185,8 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
       _libraryChanged();
       _feedChanged();
     });
-    // Its Feed tab follows the Feed (#82), and shares its filters.
+    // Its Feed tab follows the Feed (#82), and shares its filters and search.
+    ref.listen(siteSearchProvider, (_, _) => _feedChanged(const Duration(milliseconds: 60)));
     ref.listen(feedFilterProvider, (_, _) => _feedChanged(const Duration(milliseconds: 60)));
     ref.listen(feedProvider, (_, _) => _feedChanged());
     ref.listen(libraryProvider.select((s) => s.groups), (_, _) => _feedChanged());
@@ -251,6 +262,8 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
     _libraryWanted = _feedWanted = false;
     _feedShow = _feedPage;
     _feedToken = null;
+    _feedRows.clear();
+    _shots.clear();
   }
 
   /// The Feed changed: send it again soon, if a phone wants it. Not put off
@@ -277,11 +290,46 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
       added: settings.feedAddedTags,
       picked: {...filter.wanted, ...filter.unwanted},
     );
-    _feedRows = {for (final r in rows) remoteFeedId(r.item): r};
+    // Kept while phones are connected: a card can stay open after its release
+    // has left the list.
+    void keep(Iterable<FeedRow> rows) {
+      for (final r in rows) {
+        _feedRows[remoteFeedId(r.item)] = r;
+      }
+    }
+
+    keep(rows);
+    final searching = settings.feedEnabled && filter.query.trim().isNotEmpty;
+    if (searching) {
+      ref.read(siteSearchProvider.notifier).recall(filter.query, ref.read(siteSearchSitesProvider));
+    }
+    final prompt = ref.read(siteSearchPromptProvider);
+    final found = searching ? ref.read(currentSiteSearchRowsProvider) : const <FeedRow>[];
+    final matcher = ref.read(feedMatcherProvider);
+    final earlier = [
+      if (searching)
+        for (final e in ref.read(feedEarlierMatchesProvider).take(_feedPage))
+          (FeedRow(item: earlierItem(e), version: e.version, game: matcher.match(earlierItem(e)).$1), e),
+    ];
+    keep(found);
+    keep(earlier.map((e) => e.$1));
     _send({
       't': 'feed',
       'releases': remoteFeed(rows, siteName: siteName, artTries: _feedArtTries),
       'total': all.length,
+      if (searching)
+        'search': {
+          'label': prompt.label,
+          'can': prompt.can,
+          'busy': prompt.busy,
+          'note': prompt.note,
+          'warning': ?prompt.warning,
+          'found': remoteFeed(found, siteName: siteName, artTries: _feedArtTries),
+          'library': [for (final g in ref.read(feedLibraryMatchesProvider).take(_feedPage)) g.baseKey],
+          'earlier': [
+            for (final (row, e) in earlier) remoteEarlier(row, sites: e.sites.keys.map(siteName).join(', ')),
+          ],
+        },
       'filter': remoteFeedFilter(filter),
       'token': ?_feedToken,
       'shelves': [for (final s in FeedShelf.values) {'id': s.name, 'label': s.label}],
@@ -327,6 +375,106 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
     _sendFeed();
   }
 
+  /// A phone opened a game's page: what the app's own page says, at once with
+  /// what's known here, then again when its thread has been read.
+  Future<void> _sendPage(String id) async {
+    final row = _feedRows[id];
+    final groups = ref.read(libraryProvider).groups;
+    final gameKey = isRemoteFeedId(id) ? row?.game?.baseKey : id;
+    final game = gameKey == null ? null : groups.where((g) => g.baseKey == gameKey).firstOrNull;
+    final title = game?.effectiveTitle ?? row?.item.title ?? '';
+    if (title.isEmpty) {
+      _send({'t': 'page', 'id': id, 'loading': false, 'sections': const []});
+      return;
+    }
+    final related = ref.read(feedForGameProvider(feedTitleKey(title)));
+    final item = row?.item ?? related.firstOrNull;
+    final sources = threadSourcesFrom(item, game, ref.read);
+    final settings = ref.read(settingsProvider);
+    final url = settings.lockdown ? '' : sources.firstOrNull?.url ?? '';
+
+    final waiting = <Future<void>>[];
+    ThreadInfo? thread;
+    var yours = const <String>[];
+    final read = url.isEmpty ? null : ref.read(threadProvider(url));
+    if (read != null) {
+      if (read.isLoading) {
+        waiting.add(ref.read(threadProvider(url).future).then((t) => thread = t));
+      } else {
+        thread = read.valueOrNull;
+      }
+    }
+    if (game != null) {
+      waiting.add(ref.read(gameScreenshotsProvider(game).future).then((s) => yours = [for (final e in s.take(30)) e.file.path]));
+    }
+    _sendPageNow(id, game, item, related, sources, thread, yours, loading: waiting.isNotEmpty);
+    if (waiting.isEmpty) return;
+    try {
+      await Future.wait(waiting).timeout(const Duration(minutes: 1));
+    } catch (_) {
+      // Shown with what there is.
+    }
+    if (mounted) _sendPageNow(id, game, item, related, sources, thread, yours);
+  }
+
+  void _sendPageNow(String id, GameGroup? game, RawFeedItem? item, List<RawFeedItem> related, List<ThreadSource> sources,
+      ThreadInfo? thread, List<String> yours, {bool loading = false}) {
+    final settings = ref.read(settingsProvider);
+    final ud = ref.read(userDataProvider);
+    final d = gameDetails(
+      group: game,
+      item: item,
+      related: related,
+      thread: thread,
+      update: game == null ? null : ref.read(availableUpdatesProvider)[game.baseKey]?.version,
+      art: game == null ? const [] : groupCarouselPaths(game, ud.customArt[game.baseKey]),
+    );
+    for (final s in [...d.shots, ...yours]) {
+      _shots[remoteShotKey(s)] = s;
+    }
+    final rating = [
+      if (game != null) ref.read(gameRatingsProvider)[game.baseKey] ?? 0.0,
+      d.rating,
+      item?.rating ?? 0.0,
+    ].firstWhere((r) => r > 0, orElse: () => 0);
+    final engine = game?.latestVersion?.engineName ?? '';
+    _send(remotePage(
+      id,
+      d,
+      loading: loading,
+      note: settings.lockdown && game == null
+          ? 'The PC is offline: Lockdown is on. Go online there to see screenshots and what changed.'
+          : '',
+      personal: game == null ? '' : ud.notes[game.baseKey] ?? '',
+      facts: [
+        if (d.latest.isNotEmpty) (label: 'Latest', value: fmtVersion(d.latest)),
+        (label: 'You have', value: game == null ? 'Not installed' : game.versions.map((v) => fmtVersion(v.versionStr)).join(', ')),
+        if (item?.publishedAt case final at?) (label: 'Updated', value: '${ageText(at)} ago'),
+        if (engine.isNotEmpty) (label: 'Engine', value: engine),
+        if (rating > 0) (label: 'Rating', value: '★ ${rating.toStringAsFixed(1)}'),
+        if (sources.isNotEmpty) (label: 'Available on', value: sources.map((s) => siteName(s.source)).join(', ')),
+      ],
+      // Shown when the PC's page shows them.
+      siteLinks: [
+        if (settings.allowDownloadLinks)
+          for (final s in sources) (label: 'Open on ${siteName(s.source)}', url: s.url),
+      ],
+      supportLinks: settings.lockdown ? const [] : d.supportLinks,
+      otherGames: [
+        if (!settings.lockdown)
+          for (final o in d.otherGames) (label: o.title, url: o.url),
+      ],
+      yourShots: yours,
+    ));
+  }
+
+  /// A picture on a game's page, small or big: the host makes the size.
+  Future<void> _sendShot(String id, String key) async {
+    final source = _shots[key];
+    final path = source == null || !source.startsWith('http') ? source : await feedImagePath(ref, source);
+    if (mounted) _send({'t': 'art', 'id': id, 'path': path});
+  }
+
   /// A release's cover: your copy's if you have the game, else the Feed's
   /// picture, fetched by this PC when it isn't saved yet.
   Future<void> _sendFeedArt(String id) async {
@@ -352,6 +500,10 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
   /// Where a game's cover is on this PC, for the host to send the phone a
   /// small copy. Null when it has none.
   void _sendArt(String id) {
+    if (shotKeyOf(id) case final key?) {
+      unawaited(_sendShot(id, key));
+      return;
+    }
     if (isRemoteFeedId(id)) {
       unawaited(_sendFeedArt(id));
       return;
@@ -491,6 +643,12 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
         _sendFeed();
       case 'feed_set':
         _setFeed(m);
+      case 'feed_search':
+        _feedWanted = true;
+        searchFeedOnline(ref.read);
+        _sendFeed();
+      case 'page':
+        if (m['id'] case final String id) unawaited(_sendPage(id));
       case 'feed_refresh':
         _refreshFeed();
       case 'art_wanted':

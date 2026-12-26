@@ -10,6 +10,7 @@ import '../../models/feed_item.dart';
 import '../../models/game_group.dart';
 import '../../providers/downloads_provider.dart';
 import '../../providers/feed_view_provider.dart';
+import '../../providers/game_details_provider.dart';
 import '../../providers/notification_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/thread_provider.dart';
@@ -101,37 +102,9 @@ Future<bool> _readyToDownload(WidgetRef ref) async {
   return true;
 }
 
-/// A thread a game can be got from, on one site.
-typedef ThreadSource = ({String source, String url});
-
-/// The threads for a game: where the Feed saw it first, then saved links, then
-/// any other site the Feed has it on.
-List<ThreadSource> threadSources(RawFeedItem? item, GameGroup? group, WidgetRef ref) {
-  final out = <ThreadSource>[];
-  void add(String source, String url) {
-    // Only forum threads: these open in the signed-in browser. Azkosel's
-    // Corner's RSS links arrive over http; the sheet stores and opens https.
-    url = forumUrl(url);
-    if (url.isNotEmpty && isForumUrl(url) && !out.any((s) => s.source == source)) out.add((source: source, url: url));
-  }
-
-  if (item != null) add(item.source, item.url);
-  if (group != null) {
-    add('f95zone', group.newestMeta((v) => v.metaF95Url));
-    // A thread found by title only when it's clearly this game (#46).
-    final f95Id = matchedTitleLink(ref.read(updateCheckProvider), group);
-    if (f95Id != null) add('f95zone', 'https://f95zone.to/threads/$f95Id/');
-    add('lewdcorner', group.newestMeta((v) => v.metaLcUrl));
-    add('azc', group.newestMeta((v) => v.metaAzcUrl));
-  }
-  final title = item?.title ?? group?.effectiveTitle;
-  if (title != null) {
-    for (final other in ref.read(feedForGameProvider(feedTitleKey(title)))) {
-      add(other.source, other.url);
-    }
-  }
-  return out;
-}
+/// The threads for a game, as [threadSourcesFrom] finds them.
+List<ThreadSource> threadSources(RawFeedItem? item, GameGroup? group, WidgetRef ref) =>
+    threadSourcesFrom(item, group, ref.read);
 
 /// The version each site has, as far as the app knows without asking: the
 /// newest release the Feed's history saw in that site's thread, and for

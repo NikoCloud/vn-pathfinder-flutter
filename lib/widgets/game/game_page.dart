@@ -15,6 +15,7 @@ import '../../models/version_path.dart';
 import '../../providers/feed_images_provider.dart';
 import '../../providers/feed_view_provider.dart';
 import '../../providers/filter_provider.dart';
+import '../../providers/game_details_provider.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/play_tracker_provider.dart';
 import '../../providers/settings_provider.dart';
@@ -136,36 +137,16 @@ class _GameViewState extends ConsumerState<GameView> {
       if (mounted) ref.read(ambientPageProvider.notifier).state = heroArt;
     });
 
-    final developer = [g?.effectiveDeveloper ?? '', item?.developer ?? '', details?.developer ?? '']
-        .firstWhere((d) => d.isNotEmpty, orElse: () => '');
-    final synopsis = [g?.newestMeta((v) => v.metaSynopsis) ?? '', details?.synopsis ?? '', item?.overview ?? '']
-        .firstWhere((s) => s.isNotEmpty, orElse: () => '');
-    // Every site's tags for the game, once each: the thread's, the Feed's,
-    // then the ones Fetch Metadata saved (which can include VNDB's).
-    final fetchedTags = [
-      for (final t in mergeTags([
-        ('thread', details?.tags ?? const []),
-        if (item != null) ('feed', withSharedTags([item], related).single.tags),
-        ('saved', g?.newestMetaTags ?? const []),
-      ]))
-        t.tag,
-    ];
-    final shots = carousel.length > 1
-        ? carousel.skip(1).map((f) => f.path).toList()
-        : details?.screenshotUrls ?? const <String>[];
-
-    final changes = thread?.downloads.changes ?? const <ThreadChange>[];
-    final installed = g?.versions.map((v) => v.versionStr).where((v) => v.isNotEmpty).toList() ?? const <String>[];
-    final fromSite = (item != null ? extractFeedVersion(item) : null) ??
-        (details != null && details.version.isNotEmpty ? details.version : null) ??
-        changes.firstOrNull?.version;
-    // For a game you have, a site's version is the latest only when it's
-    // clearly newer than the installed one: the forum may spell the same
-    // version differently ("Chapter 3.6.5 Patched" for "3.6.5") (#46).
-    final latest = update?.version ??
-        (installed.isEmpty
-            ? (fromSite ?? '')
-            : (fromSite != null && isClearlyNewer(fromSite, installed.last) ? fromSite : installed.last));
+    final info = gameDetails(
+      group: g,
+      item: item,
+      related: related,
+      thread: thread,
+      update: update?.version,
+      art: carousel,
+    );
+    final GameDetails(:developer, :synopsis, tags: fetchedTags, :shots, :changes, :latest) = info;
+    final installed = info.installed;
     final newer = g != null && update != null;
     final played = g == null ? '' : ud.lastPlayedVersion[g.baseKey] ?? '';
     final path = buildVersionPath(
@@ -256,17 +237,8 @@ class _GameViewState extends ConsumerState<GameView> {
         sources: sources,
         rating: details?.rating ?? 0,
         developer: developer,
-        supportLinks: supportLinksFromUrls([
-          ...?details?.supportLinks,
-          if (g != null) ...g.newestMetaSupportLinks,
-        ]),
-        otherGames: otherGameLinksFrom(
-          [
-            ...?details?.otherGames,
-            if (g != null) ...g.newestMetaOtherGames,
-          ],
-          excludeTitle: title,
-        ),
+        supportLinks: info.supportLinks,
+        otherGames: info.otherGames,
       ),
     ];
 

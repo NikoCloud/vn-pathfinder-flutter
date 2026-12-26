@@ -509,7 +509,7 @@ class _Shelves extends ConsumerWidget {
             value: filter.query,
             width: MediaQuery.sizeOf(context).width < 1100 ? 150 : 220,
             onChanged: (v) => set((f) => f.copyWith(query: v)),
-            onSubmitted: (_) => _searchOnline(ref),
+            onSubmitted: (_) => searchFeedOnline(ref.read),
           ),
           const SizedBox(width: 6),
           VpTool(label: 'Filters', icon: Icons.tune, on: panelOpen, count: filter.active, onTap: onPanel),
@@ -763,25 +763,6 @@ class FeedCard extends ConsumerWidget {
       ],
     );
   }
-}
-
-/// [entry] as a Feed item, so its game page and Get work from its thread.
-RawFeedItem earlierItem(ReleaseEntry entry) {
-  final first = entry.earliest;
-  final site = first?.key ?? '', url = first?.value.url ?? '';
-  return RawFeedItem(
-    id: '$site::$url',
-    source: site,
-    sourceLabel: siteName(site),
-    title: entry.title,
-    rawBody: [
-      if (entry.version.isNotEmpty) 'Version: ${entry.version}',
-      if (entry.kind == FeedKind.complete) 'Kind: complete',
-    ].join('\n'),
-    url: url,
-    publishedAt: entry.releasedAt,
-    author: entry.developer,
-  );
 }
 
 const _monthNames = [
@@ -1284,17 +1265,6 @@ String _span(Duration d) {
   return m == 0 ? '$h hr' : '$h hr $m min';
 }
 
-/// Asks the sites for what's in the search box, unless they can't be asked or
-/// already answered. Enter in the box does this too.
-void _searchOnline(WidgetRef ref) {
-  final query = ref.read(feedFilterProvider).query.trim();
-  final sites = ref.read(siteSearchSitesProvider);
-  if (query.isEmpty || sites.isEmpty || ref.read(lockdownProvider)) return;
-  final search = ref.read(siteSearchProvider);
-  if (search.isFor(query, sites) && (search.busy || search.done)) return;
-  ref.read(siteSearchProvider.notifier).search(query, sites);
-}
-
 /// "Search online sources", over the results while something is typed in the
 /// Feed's search box (#58). Nothing is asked until it's pressed; then the
 /// sites the filter has ticked are, and what they find that the Feed doesn't
@@ -1306,49 +1276,26 @@ class _SiteSearch extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final query = ref.watch(feedFilterProvider.select((f) => f.query)).trim();
     final sites = ref.watch(siteSearchSitesProvider);
-    final locked = ref.watch(lockdownProvider);
-    final search = ref.watch(siteSearchProvider);
     final notifier = ref.read(siteSearchProvider.notifier);
     WidgetsBinding.instance.addPostFrameCallback((_) => notifier.recall(query, sites));
-    final current = search.isFor(query, sites);
-    final busy = current && search.busy;
-    final done = current && search.done;
-    final found = ref.watch(currentSiteSearchRowsProvider).length;
-    final filtered = ref.watch(feedFilterProvider
-        .select((f) => f.shelf != FeedShelf.all || f.wanted.isNotEmpty || f.unwanted.isNotEmpty));
-    final names = [for (final s in sites) siteName(s)];
-    final where = names.length < 2 ? names.join() : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
-    final note = locked
-        ? "You're offline. Go online to search the sites."
-        : names.isEmpty
-            ? 'No site is ticked in the filters.'
-            : busy
-                ? 'Asking $where for "$query".'
-                : done && found == 0 && search.items.isNotEmpty && filtered
-                    ? 'The sites answered, but nothing more passes your filters.'
-                : done && found == 0
-                    ? "Nothing more on $where beyond what's here."
-                    : done
-                        ? 'Releases from the last ten days join the Feed, and every one is kept in the release history.'
-                        : 'Looks for "$query" on $where.';
+    final search = ref.watch(siteSearchPromptProvider);
 
     return Column(
       children: [
         VpButton(
-          label: busy ? 'Searching online' : done ? 'Search online again' : 'Search online sources',
+          label: search.label,
           icon: Icons.travel_explore,
           tone: VpTone.primary,
           large: true,
-          busy: busy,
-          onTap: locked || sites.isEmpty || busy ? null : () => notifier.search(query, sites),
+          busy: search.busy,
+          onTap: search.can ? () => notifier.search(query, sites) : null,
         ),
         const SizedBox(height: 8),
-        Text(note, textAlign: TextAlign.center, style: AppText.meta(color: AppColors.textMuted)),
-        if (done && search.failed.isNotEmpty)
+        Text(search.note, textAlign: TextAlign.center, style: AppText.meta(color: AppColors.textMuted)),
+        if (search.warning case final warning?)
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Text("${[for (final s in search.failed) siteName(s)].join(' and ')} didn't answer.",
-                textAlign: TextAlign.center, style: AppText.meta(color: AppColors.warning)),
+            child: Text(warning, textAlign: TextAlign.center, style: AppText.meta(color: AppColors.warning)),
           ),
         const SizedBox(height: 6),
       ],
