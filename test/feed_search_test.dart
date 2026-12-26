@@ -18,7 +18,6 @@ import 'package:vn_pathfinder/providers/feed_view_provider.dart';
 import 'package:vn_pathfinder/providers/library_provider.dart';
 import 'package:vn_pathfinder/providers/release_history_provider.dart';
 import 'package:vn_pathfinder/providers/settings_provider.dart';
-import 'package:vn_pathfinder/providers/shell_provider.dart';
 import 'package:vn_pathfinder/providers/update_provider.dart';
 import 'package:vn_pathfinder/screens/feed_screen.dart';
 import 'package:vn_pathfinder/services/release_history.dart';

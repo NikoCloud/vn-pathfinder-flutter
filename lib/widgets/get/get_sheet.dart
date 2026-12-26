@@ -24,7 +24,7 @@ import '../../services/thread_parser.dart';
 import '../../services/link_details.dart';
 import '../../providers/feed_provider.dart' show siteSearchProvider;
 import '../../providers/shell_provider.dart';
-import '../../services/redirect_guard.dart' show forumUrl, isForumUrl, siteOf;
+import '../../services/redirect_guard.dart' show siteOf;
 import '../../theme.dart';
 import '../../utils/formatters.dart';
 import '../common/art.dart';
