@@ -148,6 +148,12 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
   Map<String, FeedRow> _feedRows = {};
   final _feedArtTries = <String, int>{};
 
+  /// How many releases phones get, more as one scrolls, and the last filter
+  /// change's token, which tells a phone its tap has been counted.
+  static const _feedPage = 60;
+  int _feedShow = _feedPage;
+  String? _feedToken;
+
   RemotePlayNotifier(this.ref) : super(RemotePlayState(devices: loadPairedDevices())) {
     ref.listen<(bool, bool)>(
       settingsProvider.select((s) => (s.remotePlay, s.lockdown)),
@@ -169,7 +175,8 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
       _libraryChanged();
       _feedChanged();
     });
-    // Its Feed tab follows the Feed (#82).
+    // Its Feed tab follows the Feed (#82), and shares its filters.
+    ref.listen(feedFilterProvider, (_, _) => _feedChanged(const Duration(milliseconds: 60)));
     ref.listen(feedProvider, (_, _) => _feedChanged());
     ref.listen(libraryProvider.select((s) => s.groups), (_, _) => _feedChanged());
     ref.listen(userDataProvider.select((u) => (u.watching, u.muted, u.hidden)), (_, _) => _feedChanged());
@@ -239,11 +246,21 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
     });
   }
 
+  /// Nobody is connected: the next phone starts over.
+  void _forgetPhones() {
+    _libraryWanted = _feedWanted = false;
+    _feedShow = _feedPage;
+    _feedToken = null;
+  }
+
   /// The Feed changed: send it again soon, if a phone wants it. Not put off
   /// by more changes, so a long refresh shows its rows as they land.
-  void _feedChanged() {
+  void _feedChanged([Duration wait = const Duration(seconds: 1)]) {
     if (!_feedWanted || _host == null || state.connected.isEmpty) return;
-    _feedTimer ??= Timer(const Duration(seconds: 1), _sendFeed);
+    // A filter change doesn't wait for a slower one already on its way.
+    if (wait < const Duration(seconds: 1)) _feedTimer?.cancel();
+    if (_feedTimer?.isActive ?? false) return;
+    _feedTimer = Timer(wait, _sendFeed);
   }
 
   void _sendFeed() {
@@ -252,11 +269,23 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
     if (_host == null) return;
     final settings = ref.read(settingsProvider);
     final feed = ref.read(feedProvider);
-    final rows = settings.feedEnabled ? ref.read(feedPhoneRowsProvider) : const <FeedRow>[];
+    final filter = ref.read(feedFilterProvider);
+    final all = settings.feedEnabled ? ref.read(feedRowsProvider) : const <FeedRow>[];
+    final rows = all.take(_feedShow).toList();
+    final tags = feedTagList(
+      settings.feedEnabled ? ref.read(feedAllRowsProvider).map((r) => r.item) : const [],
+      added: settings.feedAddedTags,
+      picked: {...filter.wanted, ...filter.unwanted},
+    );
     _feedRows = {for (final r in rows) remoteFeedId(r.item): r};
     _send({
       't': 'feed',
-      'releases': remoteFeed(rows, siteName: siteName, items: feed.items, artTries: _feedArtTries),
+      'releases': remoteFeed(rows, siteName: siteName, artTries: _feedArtTries),
+      'total': all.length,
+      'filter': remoteFeedFilter(filter),
+      'token': ?_feedToken,
+      'shelves': [for (final s in FeedShelf.values) {'id': s.name, 'label': s.label}],
+      'tags': [for (final t in tags) {'key': t.key, 'label': t.label, 'count': t.count}],
       'sites': [
         // The ones turned on in Settings, as the PC's filters list them.
         for (final (on, id) in [
@@ -273,6 +302,18 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
       'problems': [for (final site in feed.problems.keys) siteName(site)],
       'discreet': settings.discreet,
     });
+  }
+
+  /// A phone changed a filter: it changes the Feed's own, so the PC shows the
+  /// same (#82). Answered at once, even when nothing changed.
+  void _setFeed(Map<String, dynamic> m) {
+    _feedWanted = true;
+    if (m['token'] case final String token) _feedToken = token;
+    if (m['change'] case final Map<String, dynamic> change) {
+      ref.read(feedFilterProvider.notifier).update((f) => changeFeedFilter(f, change));
+      if (change['show'] case final int show) _feedShow = show.clamp(_feedPage, 2000);
+    }
+    _sendFeed();
   }
 
   /// A phone pressed Refresh: the Feed's own, with its Lockdown rule. The
@@ -376,7 +417,7 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
     _libraryTimer?.cancel();
     _feedTimer?.cancel();
     _feedTimer = null;
-    _libraryWanted = _feedWanted = false;
+    _forgetPhones();
     unawaited(_closeRouter());
     if (proc != null) {
       // Closing its input ends it; kill in case it doesn't.
@@ -392,7 +433,7 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
   void _onExit(Process proc, int code) {
     if (_host != proc || !mounted) return; // stopped on purpose
     _host = null;
-    _libraryWanted = _feedWanted = false;
+    _forgetPhones();
     _certTimer?.cancel();
     _certTimer = null;
     _certFor = '';
@@ -437,7 +478,7 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
         state = state.copyWith(error: m['message'] as String? ?? 'Remote play failed');
       case 'connected':
         state = state.copyWith(connected: {for (final d in (m['devices'] as List? ?? const [])) d as String});
-        if (state.connected.isEmpty) _libraryWanted = _feedWanted = false;
+        if (state.connected.isEmpty) _forgetPhones();
       case 'library_wanted':
         _libraryWanted = true;
         // A game open since before the app was: the phone should offer it.
@@ -446,6 +487,8 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
       case 'feed_wanted':
         _feedWanted = true;
         _sendFeed();
+      case 'feed_set':
+        _setFeed(m);
       case 'feed_refresh':
         _refreshFeed();
       case 'art_wanted':

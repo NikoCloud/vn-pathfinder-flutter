@@ -235,21 +235,6 @@ final feedAllRowsProvider = Provider<List<FeedRow>>((ref) {
   );
 });
 
-/// Every release for the enabled sites, whatever the Feed tab is filtered to:
-/// the phone launcher has its own filters (#82).
-final feedPhoneRowsProvider = Provider<List<FeedRow>>((ref) {
-  final ud = ref.watch(userDataProvider);
-  return buildFeedRows(
-    items: ref.watch(feedProvider.select((f) => f.items)),
-    matcher: ref.watch(feedMatcherProvider),
-    hiddenSites: const {},
-    watching: ud.watching,
-    muted: ud.muted,
-    youHave: (g) => releasesYouHave(g, ud),
-    seenAt: DateTime.tryParse(ref.watch(settingsProvider.select((s) => s.feedSeenAt)) ?? ''),
-  );
-});
-
 /// What the Feed tab shows.
 final feedRowsProvider = Provider<List<FeedRow>>((ref) {
   final filter = ref.watch(feedFilterProvider);

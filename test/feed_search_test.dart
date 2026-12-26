@@ -224,21 +224,31 @@ void main() {
     }
   });
 
-  test("the phone gets every site's copy of a release", () {
-    final f95 = _item('Lantern Bay', '0.5', 1, ago(2)), lc = _item('Lantern Bay', '0.5', 8, ago(1), site: 'lewdcorner');
-    final alone = _item('Neon Parallel', '1.0', 2, ago(3));
-    final row = [for (final i in [f95, alone]) FeedRow(item: i, version: '')];
-    final list = remoteFeed(row, siteName: (s) => s, items: [lc, f95, alone]);
-    expect((list.first['others'] as List).single['site'], 'lewdcorner');
-    expect(list.last.containsKey('others'), isFalse);
+  test("a phone's filter change is the PC's, field by field", () {
+    const before = FeedFilter(query: 'lantern', hiddenSites: {'azc'}, wanted: {'romance'}, list: true);
+    final after = changeFeedFilter(before, {
+      'shelf': 'updates',
+      'hidden_sites': ['f95zone'],
+      'unwanted': ['Slow Burn', '!!'],
+      'any': true,
+      'wanted': 'not a list',
+    });
+    expect(after.shelf, FeedShelf.updates);
+    expect(after.query, 'lantern');
+    expect(after.hiddenSites, {'f95zone'});
+    expect(after.wanted, {'romance'});
+    expect(after.unwanted, {'slowburn'});
+    expect(after.anyWanted, isTrue);
+    expect(after.list, isTrue, reason: 'the PC keeps its own layout');
+    expect(remoteFeedFilter(changeFeedFilter(const FeedFilter(), remoteFeedFilter(after))), remoteFeedFilter(after));
+    expect(changeFeedFilter(before, {'shelf': 'nonsense'}).shelf, FeedShelf.all);
   });
 
   test('the phone gets releases without links or paths', () {
     final c = container();
-    c.read(feedFilterProvider.notifier).state = const FeedFilter(query: 'neon', hiddenSites: {'f95zone'});
-    final rows = c.read(feedPhoneRowsProvider);
+    final rows = c.read(feedRowsProvider);
     final list = remoteFeed(rows, siteName: (s) => 'Site $s');
-    expect([for (final r in list) r['title']], ['Lantern Bay', 'Neon Parallel'], reason: "the PC's filters aren't the phone's");
+    expect([for (final r in list) r['title']], ['Lantern Bay', 'Neon Parallel']);
     final bay = list.first;
     expect(isRemoteFeedId('${bay['id']}'), isTrue);
     expect(bay['game_id'], 'lantern');

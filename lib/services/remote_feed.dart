@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 
 import '../models/feed_item.dart';
-import '../providers/feed_view_provider.dart' show FeedRow;
-import 'feed_service.dart';
+import '../providers/feed_view_provider.dart' show FeedFilter, FeedRow, FeedShelf;
+import 'fetch_merge.dart' show tagKey;
 
 /// A release's id on the phone. Made from the Feed's own id, which holds the
 /// thread's address: the phone gets no links.
@@ -21,31 +21,15 @@ const _kinds = {FeedKind.newGame: 'New game', FeedKind.update: 'Update', FeedKin
 ///
 /// [artTries] goes into a release's `art` stamp, so a cover that couldn't be
 /// had is asked for again with the next list.
-///
-/// A row stands for a release on every site that has it. [items] are the
-/// Feed's own, one per site: a row's `others` are the other sites' copies,
-/// so with its site turned off on the phone the next one stands in, as on
-/// the PC.
 List<Map<String, dynamic>> remoteFeed(
   List<FeedRow> rows, {
   required String Function(String site) siteName,
-  List<RawFeedItem> items = const [],
   Map<String, int> artTries = const {},
 }) {
-  final byRelease = <String, List<RawFeedItem>>{};
-  for (final i in items) {
-    final key = FeedService.releaseKey(i);
-    if (key.isNotEmpty) byRelease.putIfAbsent(key, () => []).add(i);
-  }
-  int? ms(DateTime? at) => at?.toUtc().millisecondsSinceEpoch;
   return [
     for (final r in rows)
       () {
         final item = r.item, id = remoteFeedId(r.item);
-        final others = <String, RawFeedItem>{};
-        for (final o in byRelease[FeedService.releaseKey(item)] ?? const <RawFeedItem>[]) {
-          if (o.source != item.source) others.putIfAbsent(o.source, () => o);
-        }
         return {
           'id': id,
           'title': r.game?.effectiveTitle ?? item.title,
@@ -53,20 +37,7 @@ List<Map<String, dynamic>> remoteFeed(
           'version': r.version,
           'site': item.source,
           'site_name': siteName(item.source),
-          'date': ?ms(item.publishedAt),
-          if (others.isNotEmpty)
-            'others': [
-              // The earliest first: it's the one that stands in.
-                for (final o in others.values.toList()
-                  ..sort((a, b) => (a.publishedAt ?? DateTime(9999)).compareTo(b.publishedAt ?? DateTime(9999))))
-                {
-                  'site': o.source,
-                  'site_name': siteName(o.source),
-                  'date': ?ms(o.publishedAt),
-                  'kind': o.kind.name,
-                  'kind_label': _kinds[o.kind]!,
-                },
-            ],
+          'date': ?item.publishedAt?.toUtc().millisecondsSinceEpoch,
           'kind': item.kind.name,
           'kind_label': _kinds[item.kind]!,
           'tags': item.tags,
@@ -79,4 +50,33 @@ List<Map<String, dynamic>> remoteFeed(
         };
       }(),
   ];
+}
+
+/// The Feed's filters as the phone shows them: it mirrors the PC's.
+Map<String, dynamic> remoteFeedFilter(FeedFilter f) => {
+  'shelf': f.shelf.name,
+  'query': f.query,
+  'hidden_sites': [...f.hiddenSites],
+  'wanted': [...f.wanted],
+  'unwanted': [...f.unwanted],
+  'any': f.anyWanted,
+};
+
+/// [f] with what a phone changed. What isn't in [change], or isn't of the
+/// right kind, stays as it is.
+FeedFilter changeFeedFilter(FeedFilter f, Map<String, dynamic> change) {
+  Set<String>? strings(String key) => switch (change[key]) {
+    final List l => {for (final v in l.whereType<String>()) v},
+    _ => null,
+  };
+  Set<String>? tags(String key) => strings(key)?.map(tagKey).where((t) => t.isNotEmpty).toSet();
+  final shelf = change['shelf'], query = change['query'], any = change['any'];
+  return f.copyWith(
+    shelf: FeedShelf.values.where((s) => s.name == shelf).firstOrNull,
+    query: query is String ? query : null,
+    hiddenSites: strings('hidden_sites'),
+    wanted: tags('wanted'),
+    unwanted: tags('unwanted'),
+    anyWanted: any is bool ? any : null,
+  );
 }
