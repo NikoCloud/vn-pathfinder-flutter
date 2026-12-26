@@ -46,6 +46,37 @@
   #topmenu button + button { border-left: 1px solid #ffffff26; }
   #topmenu button.on { background: #4FD1A5; color: #05241a; }
   #topmenu #tmMore { font-size: 15px; line-height: 14px; padding: 0 12px; }
+  /* Over the stream the menu tucks away and leaves a handle: a round button
+     where there's no picture, a thin line where there is. It sits in one of
+     three spots along the top; the game's buttons have the rest. */
+  #topmenu { transition: transform .18s ease-out, visibility .18s; }
+  body.streaming.spot-left #topmenu { left: 0; transform: none; border-radius: 0 0 14px 0; padding-left: env(safe-area-inset-left); }
+  body.streaming.spot-right #topmenu { left: auto; right: 0; transform: none; border-radius: 0 0 0 14px; padding-right: env(safe-area-inset-right); }
+  body.streaming.tucked #topmenu { transform: translate(-50%, -110%); visibility: hidden; }
+  body.streaming.tucked.spot-left #topmenu, body.streaming.tucked.spot-right #topmenu { transform: translateY(-110%); }
+  #grip { position: fixed; z-index: 7; top: env(safe-area-inset-top); left: calc(50% - 42px); width: 84px; height: 24px; padding: 0; border: 0; border-radius: 0; background: none; touch-action: none; visibility: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  body.streaming.tucked #grip { visibility: visible; }
+  body.offline #grip, body.unpaired #grip { visibility: hidden !important; }
+  body.spot-left #grip { left: env(safe-area-inset-left); }
+  body.spot-right #grip { left: auto; right: env(safe-area-inset-right); }
+  #grip i { position: absolute; left: 20px; top: 5px; width: 44px; height: 4px; border-radius: 2px; background: #ffffffc0; box-shadow: 0 0 0 1.5px #0009; }
+  #grip b { display: none; }
+  #grip.dot { width: 48px; height: 48px; left: calc(50% - 24px); }
+  body.spot-left #grip.dot { left: env(safe-area-inset-left); }
+  body.spot-right #grip.dot { left: auto; right: env(safe-area-inset-right); }
+  #grip.dot i { left: 6px; top: 6px; width: 36px; height: 36px; border-radius: 50%; background: #333845; box-shadow: none; }
+  #grip.dot b { display: block; position: absolute; left: 6px; top: 6px; width: 36px; font-size: 17px; line-height: 35px; color: #dfe3ea; }
+  /* Moving it: the three spots light up, and it follows the finger. */
+  #grip.moving { opacity: .85; }
+  #spots { position: fixed; z-index: 6; top: env(safe-area-inset-top); left: 0; right: 0; height: 48px; display: none; justify-content: space-between; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); pointer-events: none; }
+  body.moving #spots { display: flex; }
+  #spots span { width: 84px; height: 40px; border: 2px dashed #ffffff70; border-top: 0; border-radius: 0 0 14px 14px; background: #0006; box-sizing: border-box; }
+  #spots span.near { border-color: #4FD1A5; background: #4FD1A540; }
+  body.streaming.spot-left #stats { top: 54px; }
+  /* Very short screens: the buttons beside the picture make room for it. */
+  @media (max-height: 300px) {
+    body.streaming.spot-left #railL, body.streaming.spot-right #railR { padding-top: 50px; }
+  }
   #scrim { position: fixed; inset: 0; background: #0006; display: none; z-index: 4; }
   /* The drawer's own dimmer, above the launcher (z6) and the top menu (z7). */
   #dscrim { position: fixed; inset: 0; background: #0006; display: none; z-index: 8; }
@@ -506,6 +537,8 @@ body.discreet #launcher #limg{filter:blur(40px) brightness(.45)}
   <button id="tmMid" aria-label="The game">Game</button>
   <button id="tmMore" aria-label="More controls">⋯</button>
   </div>
+  <div id="spots"><span></span><span></span><span></span></div>
+  <button id="grip" aria-label="Show the menu (hold to move it)"><i></i><b>⋯</b></button>
   <div id="blocked"><div class="box"><span id="blockedText"></span><div class="acts"><button id="blockedGo">Go there anyway</button><button id="blockedDismiss">Dismiss</button></div></div></div>
   <div id="toast"></div>
   <div id="dscrim"></div>
@@ -821,6 +854,7 @@ stage.addEventListener('pointercancel', e => { fingerUp(e); if (press) clearTime
 // browser for its box, so it all keeps working zoomed.
 const ZOOM_MAX = 5;
 let zoom = { z: 1, x: 0, y: 0 };
+let tuckReady = false; // the menu's handle is set up (further down)
 // The picture's place in the stage before zooming.
 function basePicture() {
   const W = stage.clientWidth, H = stage.clientHeight;
@@ -839,6 +873,7 @@ function applyZoom() {
   else { zoom.x = fit(zoom.x, b.w, b.left, b.W); zoom.y = fit(zoom.y, b.h, b.top, b.H); }
   video.style.transform = zoom.z === 1 ? '' : `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.z})`;
   document.body.classList.toggle('zoomed', zoom.z > 1);
+  if (tuckReady) placeGrip();
   if (document.body.classList.contains('trackpad')) drawCursor();
 }
 function fingerPair() {
@@ -1040,7 +1075,112 @@ function renderDrawer() {
 }
 let quitTimer = 0, quitStuck = false;
 function quitDone() { clearTimeout(quitTimer); quitStuck = false; updateChrome(); }
-function updateChrome() { renderTopMenu(); renderDrawer(); }
+function updateChrome() { renderTopMenu(); renderDrawer(); tuckForScreen(); }
+
+// Over the stream (the game, the download page, the PC view) the top menu
+// tucks away into a handle, so it doesn't cover the picture. Tap the handle or
+// pull it down for the menu; hold it to move it. The launcher has room for the
+// menu, so there it stays.
+const grip = document.getElementById('grip');
+const SPOTS = ['left', 'center', 'right'], TUCK_MS = 3000;
+const SPOT_KEY = 'vnp-menu-spot', TIP_KEY = 'vnp-menu-tip';
+let tuckTimer = 0, tuckScreen = '', gripHold = null;
+// One spot for upright and one for sideways: the black bars move.
+const spotKey = () => SPOT_KEY + (innerWidth > innerHeight ? '-wide' : '-tall');
+function savedSpot() { try { const v = localStorage.getItem(spotKey()); return SPOTS.includes(v) ? v : null; } catch (_) { return null; } }
+function setSpot(v) { for (const p of ['left', 'right']) document.body.classList.toggle('spot-' + p, v === p); }
+// Whether the round handle would be on the picture, [p] in the stage.
+function overPicture(p) {
+  const s = stage.getBoundingClientRect(), g = grip.querySelector('i').getBoundingClientRect();
+  const x = s.left + p.left, y = s.top + p.top;
+  return g.right > x + 2 && g.left < x + p.w - 2 && g.bottom > y + 2 && g.top < y + p.h - 2;
+}
+function placeGrip() {
+  if (gripHold && gripHold.moving) return;
+  grip.classList.add('dot');
+  const own = savedSpot();
+  // Not moved yet: a spot off the picture if there is one, top centre if not.
+  setSpot(own || ['center', 'left', 'right'].find(v => { setSpot(v); return !overPicture(basePicture()); }) || 'center');
+  grip.classList.toggle('dot', !overPicture(picture()));
+}
+function tuck() {
+  clearTimeout(tuckTimer);
+  if (document.body.classList.contains('tucked')) return;
+  placeGrip();
+  document.body.classList.add('tucked');
+  if (!document.body.classList.contains('streaming')) return;
+  try {
+    if (localStorage.getItem(TIP_KEY)) return;
+    localStorage.setItem(TIP_KEY, '1');
+    toast('The menu is up here: tap to open it, hold to move it.');
+  } catch (_) {}
+}
+function untuck(ms = TUCK_MS) {
+  placeGrip();
+  document.body.classList.remove('tucked');
+  clearTimeout(tuckTimer);
+  tuckTimer = setTimeout(tuck, ms);
+}
+// A new screen shows the menu for a moment, so it's clear where it went.
+function tuckForScreen() {
+  const on = ['game', 'site', 'home'].includes(showing) && !document.body.classList.contains('offline');
+  document.body.classList.toggle('streaming', on);
+  const screen = on ? showing : '';
+  if (screen === tuckScreen) return;
+  tuckScreen = screen;
+  if (on) untuck();
+  else { clearTimeout(tuckTimer); document.body.classList.remove('tucked'); }
+}
+// Touching anything else puts it away, and that touch still counts.
+addEventListener('pointerdown', e => {
+  if (!tuckScreen || document.body.classList.contains('tucked')) return;
+  if (e.target.closest && e.target.closest('#topmenu')) untuck();
+  else tuck();
+}, { capture: true });
+document.getElementById('tmMore').addEventListener('click', () => { if (tuckScreen) tuck(); });
+function nearestSpot(x) { return SPOTS[Math.min(2, Math.max(0, Math.floor(x / innerWidth * 3)))]; }
+function gripTo(x) {
+  grip.style.transform = `translateX(${x - gripHold.x}px)`;
+  gripHold.spot = nearestSpot(x);
+  document.querySelectorAll('#spots span').forEach((el, i) => el.classList.toggle('near', SPOTS[i] === gripHold.spot));
+}
+function gripEnd() {
+  if (!gripHold) return;
+  clearTimeout(gripHold.timer);
+  gripHold = null;
+  grip.classList.remove('moving');
+  grip.style.transform = '';
+  document.body.classList.remove('moving');
+}
+grip.addEventListener('pointerdown', e => {
+  if (gripHold) return;
+  try { grip.setPointerCapture(e.pointerId); } catch (_) {}
+  gripHold = { id: e.pointerId, x: e.clientX, y: e.clientY, moving: false, spot: null };
+  gripHold.timer = setTimeout(() => {
+    gripHold.moving = true;
+    grip.classList.add('moving');
+    document.body.classList.add('moving');
+    if (navigator.vibrate) try { navigator.vibrate(15); } catch (_) {}
+    gripTo(gripHold.x);
+  }, 400);
+});
+grip.addEventListener('pointermove', e => {
+  if (!gripHold || e.pointerId !== gripHold.id) return;
+  if (gripHold.moving) gripTo(e.clientX);
+  else if (e.clientY - gripHold.y > 14) { gripEnd(); untuck(); }
+});
+grip.addEventListener('pointerup', e => {
+  if (!gripHold || e.pointerId !== gripHold.id) return;
+  const { moving, spot } = gripHold;
+  gripEnd();
+  if (!moving) { untuck(); return; }
+  try { localStorage.setItem(spotKey(), spot); } catch (_) {}
+  setSpot(spot);
+  placeGrip();
+});
+grip.addEventListener('pointercancel', () => { gripEnd(); placeGrip(); });
+grip.addEventListener('contextmenu', e => e.preventDefault());
+grip.addEventListener('click', e => { if (e.detail === 0) untuck(); }); // a keyboard or screen reader
 
 // The toast is page-level: it shows over the stream and the download page
 // too, not only over the launcher.
@@ -1139,7 +1279,7 @@ function chooseLayout() {
   const sidesH = Math.min(H, (W - 2 * RAIL_W) / a);
   // The download page's buttons are only in the bar.
   const next = showing !== 'site' && sidesH > bottomH + 1 ? 'sides' : 'bottom';
-  if (next === layout) return;
+  if (next === layout) { placeGrip(); return; }
   layout = next;
   document.body.classList.toggle('sides', layout === 'sides');
   const bar = document.getElementById('bar');
@@ -1151,6 +1291,7 @@ function chooseLayout() {
     gl.append(...document.getElementById('railL').children);
     gr.append(...document.getElementById('railR').children);
   }
+  applyZoom(); // the stage changed size, and with it the picture and the handle
   sendHello();
 }
 
@@ -1168,6 +1309,7 @@ function sendHello() {
 let resizeTimer = 0;
 addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { chooseLayout(); sendHello(); }, 300); });
 video.addEventListener('resize', chooseLayout);
+tuckReady = true;
 chooseLayout();
 
 
@@ -1214,6 +1356,7 @@ document.getElementById('quitGame').onclick = () => {
       if (!document.body.classList.contains('hasgame')) return;
       quitStuck = true;
       updateChrome();
+      if (tuckScreen) untuck(8000);
       toast('The game is still open. If it won\'t close, ⋯ can force it.');
       // Kept playing after all: back to asking first.
       quitTimer = setTimeout(quitDone, 60000);
