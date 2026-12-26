@@ -4,10 +4,16 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../services/remote_feed.dart';
 import '../services/remote_library.dart';
 import '../services/remote_play_service.dart';
 import '../services/scanner_service.dart' show groupCarouselPaths;
 import '../services/upnp_service.dart';
+import '../models/game_group.dart';
+import '../widgets/game/game_actions.dart' show siteName;
+import 'feed_images_provider.dart';
+import 'feed_provider.dart';
+import 'feed_view_provider.dart';
 import 'library_provider.dart';
 import 'play_tracker_provider.dart';
 import 'settings_provider.dart';
@@ -133,6 +139,15 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
   bool _libraryWanted = false;
   Timer? _libraryTimer;
 
+  /// The same for its Feed tab (#82).
+  bool _feedWanted = false;
+  Timer? _feedTimer;
+
+  /// The releases last sent, by their id on the phone, and how often each
+  /// one's cover couldn't be had.
+  Map<String, FeedRow> _feedRows = {};
+  final _feedArtTries = <String, int>{};
+
   RemotePlayNotifier(this.ref) : super(RemotePlayState(devices: loadPairedDevices())) {
     ref.listen<(bool, bool)>(
       settingsProvider.select((s) => (s.remotePlay, s.lockdown)),
@@ -150,7 +165,15 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
     ref.listen(userDataProvider, (_, _) => _libraryChanged());
     ref.listen(availableUpdatesProvider, (_, _) => _libraryChanged());
     ref.listen(imageEpochProvider, (_, _) => _libraryChanged());
-    ref.listen<bool>(settingsProvider.select((s) => s.discreet), (_, _) => _libraryChanged());
+    ref.listen<bool>(settingsProvider.select((s) => s.discreet), (_, _) {
+      _libraryChanged();
+      _feedChanged();
+    });
+    // Its Feed tab follows the Feed (#82).
+    ref.listen(feedProvider, (_, _) => _feedChanged());
+    ref.listen(libraryProvider.select((s) => s.groups), (_, _) => _feedChanged());
+    ref.listen(userDataProvider.select((u) => (u.watching, u.muted, u.hidden)), (_, _) => _feedChanged());
+    ref.listen<(bool, bool)>(settingsProvider.select((s) => (s.lockdown, s.feedEnabled)), (_, _) => _feedChanged());
     ref.listen<bool>(settingsProvider.select((s) => s.remotePlayPcView), (_, _) => _sendLauncher());
     ref.listen<bool>(settingsProvider.select((s) => s.remotePlayRouter), (_, on) {
       unawaited(on ? _openRouter() : _closeRouter());
@@ -215,19 +238,76 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
     });
   }
 
+  /// The Feed changed: send it again soon, if a phone wants it. Not put off
+  /// by more changes, so a long refresh shows its rows as they land.
+  void _feedChanged() {
+    if (!_feedWanted || _host == null || state.connected.isEmpty) return;
+    _feedTimer ??= Timer(const Duration(seconds: 1), _sendFeed);
+  }
+
+  void _sendFeed() {
+    _feedTimer?.cancel();
+    _feedTimer = null;
+    if (_host == null) return;
+    final settings = ref.read(settingsProvider);
+    final feed = ref.read(feedProvider);
+    final rows = settings.feedEnabled ? ref.read(feedPhoneRowsProvider) : const <FeedRow>[];
+    _feedRows = {for (final r in rows) remoteFeedId(r.item): r};
+    _send({
+      't': 'feed',
+      'releases': remoteFeed(rows, siteName: siteName, artTries: _feedArtTries),
+      'sites': [
+        for (final id in {for (final r in rows) r.item.source}) {'id': id, 'name': siteName(id)},
+      ],
+      'refreshing': feed.isLoading,
+      'offline': settings.lockdown,
+      'off': !settings.feedEnabled,
+      'refreshed': ?feed.lastRefreshed?.toUtc().millisecondsSinceEpoch,
+      'problems': [for (final site in feed.problems.keys) siteName(site)],
+      'discreet': settings.discreet,
+    });
+  }
+
+  /// A phone pressed Refresh: the Feed's own, with its Lockdown rule. The
+  /// list goes out as it changes, and once now for the phone's button.
+  void _refreshFeed() {
+    _feedWanted = true;
+    final settings = ref.read(settingsProvider);
+    if (settings.feedEnabled && !settings.lockdown) unawaited(ref.read(feedProvider.notifier).refresh());
+    _sendFeed();
+  }
+
+  /// A release's cover: your copy's if you have the game, else the Feed's
+  /// picture, fetched by this PC when it isn't saved yet.
+  Future<void> _sendFeedArt(String id) async {
+    final row = _feedRows[id];
+    String? path;
+    final game = row?.game;
+    if (game != null) path = _coverPath(game);
+    final url = row?.item.coverUrl ?? '';
+    if (path == null && url.isNotEmpty) path = await feedImagePath(ref, url);
+    if (path == null && url.isNotEmpty) _feedArtTries[id] = (_feedArtTries[id] ?? 0) + 1;
+    if (mounted) _send({'t': 'art', 'id': id, 'path': path});
+  }
+
+  String? _coverPath(GameGroup g) {
+    try {
+      final images = groupCarouselPaths(g, ref.read(userDataProvider).customArt[g.baseKey]);
+      return images.isEmpty ? null : images.first.path;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Where a game's cover is on this PC, for the host to send the phone a
   /// small copy. Null when it has none.
   void _sendArt(String id) {
-    String? path;
-    for (final g in ref.read(libraryProvider).groups) {
-      if (g.baseKey != id) continue;
-      try {
-        final images = groupCarouselPaths(g, ref.read(userDataProvider).customArt[id]);
-        if (images.isNotEmpty) path = images.first.path;
-      } catch (_) {}
-      break;
+    if (isRemoteFeedId(id)) {
+      unawaited(_sendFeedArt(id));
+      return;
     }
-    _send({'t': 'art', 'id': id, 'path': path});
+    final game = ref.read(libraryProvider).groups.where((g) => g.baseKey == id).firstOrNull;
+    _send({'t': 'art', 'id': id, 'path': game == null ? null : _coverPath(game)});
   }
 
   /// A phone's launcher pressed Play: the newest version, as if pressed here.
@@ -287,7 +367,9 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
     _certTimer = null;
     _certFor = '';
     _libraryTimer?.cancel();
-    _libraryWanted = false;
+    _feedTimer?.cancel();
+    _feedTimer = null;
+    _libraryWanted = _feedWanted = false;
     unawaited(_closeRouter());
     if (proc != null) {
       // Closing its input ends it; kill in case it doesn't.
@@ -303,7 +385,7 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
   void _onExit(Process proc, int code) {
     if (_host != proc || !mounted) return; // stopped on purpose
     _host = null;
-    _libraryWanted = false;
+    _libraryWanted = _feedWanted = false;
     _certTimer?.cancel();
     _certTimer = null;
     _certFor = '';
@@ -348,12 +430,17 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
         state = state.copyWith(error: m['message'] as String? ?? 'Remote play failed');
       case 'connected':
         state = state.copyWith(connected: {for (final d in (m['devices'] as List? ?? const [])) d as String});
-        if (state.connected.isEmpty) _libraryWanted = false;
+        if (state.connected.isEmpty) _libraryWanted = _feedWanted = false;
       case 'library_wanted':
         _libraryWanted = true;
         // A game open since before the app was: the phone should offer it.
         ref.read(playTrackerProvider.notifier).adoptRunning();
         _sendLibrary();
+      case 'feed_wanted':
+        _feedWanted = true;
+        _sendFeed();
+      case 'feed_refresh':
+        _refreshFeed();
       case 'art_wanted':
         if (m['id'] case final String id) _sendArt(id);
       case 'launch':

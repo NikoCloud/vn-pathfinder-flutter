@@ -229,6 +229,9 @@ class VpButton extends StatelessWidget {
   final VoidCallback? onTap;
   final VpTone tone;
   final bool small;
+
+  /// Taller, with bigger text: the one action a view leads with.
+  final bool large;
   final bool busy;
   final String? tooltip;
 
@@ -239,6 +242,7 @@ class VpButton extends StatelessWidget {
     this.onTap,
     this.tone = VpTone.secondary,
     this.small = false,
+    this.large = false,
     this.busy = false,
     this.tooltip,
   });
@@ -266,7 +270,7 @@ class VpButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final height = small ? 30.0 : 38.0;
+    final height = small ? 30.0 : large ? 46.0 : 38.0;
     return Pressable(
       onTap: busy ? null : onTap,
       label: label,
@@ -280,7 +284,7 @@ class VpButton extends StatelessWidget {
           child: AnimatedContainer(
             duration: AppMotion.of(context, AppMotion.hover),
             height: height,
-            padding: EdgeInsets.symmetric(horizontal: small ? 10 : 15),
+            padding: EdgeInsets.symmetric(horizontal: small ? 10 : large ? 24 : 15),
             decoration: BoxDecoration(
               color: fill,
               borderRadius: AppRadius.borderMd,
@@ -296,14 +300,16 @@ class VpButton extends StatelessWidget {
                     child: CircularProgressIndicator(strokeWidth: 1.6, color: fg),
                   )
                 else if (icon != null)
-                  Icon(icon, size: small ? 15 : 17, color: fg),
+                  Icon(icon, size: small ? 15 : large ? 20 : 17, color: fg),
                 if (busy || icon != null) const SizedBox(width: 8),
                 Flexible(
                   child: Text(
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppText.body(color: fg, fontWeight: FontWeight.w600),
+                    style: large
+                        ? AppText.ui(fontSize: 15, height: 20 / 15, fontWeight: FontWeight.w600, color: fg)
+                        : AppText.body(color: fg, fontWeight: FontWeight.w600),
                   ),
                 ),
               ],

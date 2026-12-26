@@ -80,6 +80,18 @@ final feedImageProvider = Provider.family<String?, String>((ref, url) {
   return ref.watch(_feedImageFetchProvider(url)).valueOrNull;
 });
 
+/// The local path of a web image once it's on disk, getting it if needed.
+/// Null when it can't be had: Lockdown, or the site didn't give it.
+Future<String?> feedImagePath(Ref ref, String url) async {
+  final file = FeedImageCache.fileFor(url);
+  if (await file.exists()) return file.path;
+  try {
+    return await ref.read(_feedImageFetchProvider(url).future).timeout(const Duration(minutes: 2));
+  } catch (_) {
+    return null;
+  }
+}
+
 final _feedImageFetchProvider = FutureProvider.family<String?, String>((ref, url) async {
   final locked = ref.watch(settingsProvider.select((s) => s.lockdown));
   if (locked) return null;

@@ -840,7 +840,7 @@ class _LinkSheetState extends ConsumerState<_LinkSheet> {
     setState(() => _inSite = true);
   }
 
-  /// Looks the title up on the sites, as the Feed's Search sources does.
+  /// Looks the title up on the sites, as the Feed's Search online sources does.
   void _searchSites() {
     final title = _title;
     ref.read(feedFilterProvider.notifier).update((f) => f.copyWith(query: title, shelf: FeedShelf.all));

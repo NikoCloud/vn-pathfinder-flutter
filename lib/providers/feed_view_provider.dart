@@ -203,13 +203,8 @@ List<FeedRow> shelfRows(List<FeedRow> rows, FeedShelf shelf) => switch (shelf) {
 /// Search and tags. Items with no tags stay visible when a tag is wanted,
 /// because some sites' lists don't carry any.
 bool matchesFeedFilter(FeedRow row, FeedFilter filter) {
-  final query = filter.query.trim().toLowerCase();
   final item = row.item;
-  if (query.isNotEmpty &&
-      !item.title.toLowerCase().contains(query) &&
-      !item.developer.toLowerCase().contains(query)) {
-    return false;
-  }
+  if (filter.query.trim().isNotEmpty && !matchesWords(filter.query, [item.title, item.developer])) return false;
   // Compared by merged key, so "big-ass", "big ass" and "Big_Ass" are one
   // tag; the filter's tags are kept as keys too (#61).
   final tags = item.tags.map(tagKey).toSet();
@@ -232,6 +227,21 @@ final feedAllRowsProvider = Provider<List<FeedRow>>((ref) {
     muted: ud.muted,
     youHave: (g) => releasesYouHave(g, ud),
     seenAt: DateTime.tryParse(seen ?? ''),
+  );
+});
+
+/// Every release for the enabled sites, whatever the Feed tab is filtered to:
+/// the phone launcher has its own filters (#82).
+final feedPhoneRowsProvider = Provider<List<FeedRow>>((ref) {
+  final ud = ref.watch(userDataProvider);
+  return buildFeedRows(
+    items: ref.watch(feedProvider.select((f) => f.items)),
+    matcher: ref.watch(feedMatcherProvider),
+    hiddenSites: const {},
+    watching: ud.watching,
+    muted: ud.muted,
+    youHave: (g) => releasesYouHave(g, ud),
+    seenAt: DateTime.tryParse(ref.watch(settingsProvider.select((s) => s.feedSeenAt)) ?? ''),
   );
 });
 
@@ -363,4 +373,63 @@ final siteSearchRowsProvider = Provider<List<FeedRow>>((ref) {
   return shelfRows(rows, filter.shelf)
       .where((r) => !shown.contains(FeedService.releaseKey(r.item)) && matchesFeedFilter(r, unfiltered))
       .toList();
+});
+
+/// Whether every word of [query] is in one of [texts], in any order.
+bool matchesWords(String query, Iterable<String> texts) {
+  final words = query.toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+  final all = texts.join('\n').toLowerCase();
+  return words.isNotEmpty && words.every(all.contains);
+}
+
+/// Library games a Feed search finds by title or developer, besides those
+/// already on screen as a release. Nothing is asked online. Library games
+/// have no Feed tags or kind, so a tag filter or another shelf leaves them out.
+final feedLibraryMatchesProvider = Provider<List<GameGroup>>((ref) {
+  final filter = ref.watch(feedFilterProvider);
+  final query = filter.query.trim();
+  if (query.isEmpty || filter.wanted.isNotEmpty) return const [];
+  if (filter.shelf != FeedShelf.all && filter.shelf != FeedShelf.myGames) return const [];
+  final hidden = ref.watch(userDataProvider.select((u) => u.hidden));
+  final shown = {
+    for (final r in [...ref.watch(feedRowsProvider), ...ref.watch(currentSiteSearchRowsProvider)]) ?r.game?.baseKey,
+  };
+  return [
+    for (final g in ref.watch(libraryGroupsProvider))
+      if (g.versions.isNotEmpty &&
+          !hidden.contains(g.baseKey) &&
+          !shown.contains(g.baseKey) &&
+          matchesWords(query, [g.effectiveTitle, g.effectiveDeveloper]))
+        g,
+  ]..sort((a, b) => a.effectiveTitle.toLowerCase().compareTo(b.effectiveTitle.toLowerCase()));
+});
+
+/// Older releases a Feed search finds in the release history, newest first,
+/// on the sites the filter hasn't left out. The history keeps no tags, so a
+/// tag filter or another shelf leaves them out.
+final feedEarlierMatchesProvider = Provider<List<ReleaseEntry>>((ref) {
+  final filter = ref.watch(feedFilterProvider);
+  final query = filter.query.trim();
+  if (query.isEmpty || filter.shelf != FeedShelf.all || filter.wanted.isNotEmpty || filter.unwanted.isNotEmpty) {
+    return const [];
+  }
+  // A search online also adds what it finds to the history: shown once.
+  final shown = {
+    for (final r in ref.watch(currentSiteSearchRowsProvider)) (feedTitleKey(r.item.title), feedVersionKey(r.item)),
+  };
+  return [
+    for (final e in ref.watch(earlierReleasesProvider))
+      if (e.sites.keys.any((s) => !filter.hiddenSites.contains(s)) &&
+          !shown.contains((feedTitleKey(e.title), e.version.toLowerCase().replaceFirst(RegExp(r'^v\.?'), '').trim())) &&
+          matchesWords(query, [e.title, e.developer]))
+        e,
+  ];
+});
+
+/// The online results for what's in the search box now; empty until asked.
+final currentSiteSearchRowsProvider = Provider<List<FeedRow>>((ref) {
+  final query = ref.watch(feedFilterProvider.select((f) => f.query)).trim();
+  final search = ref.watch(siteSearchProvider);
+  if (query.isEmpty || !search.done || !search.isFor(query, ref.watch(siteSearchSitesProvider))) return const [];
+  return ref.watch(siteSearchRowsProvider);
 });

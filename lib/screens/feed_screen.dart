@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/feed_item.dart';
+import '../models/game_group.dart';
 import '../providers/downloads_provider.dart';
 import '../providers/feed_provider.dart';
 import '../providers/feed_view_provider.dart';
@@ -71,15 +72,27 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final plain = filter.shelf == FeedShelf.all && filter.query.trim().isEmpty && filter.active == 0;
     final earlier = plain ? groupByMonth(ref.watch(earlierReleasesProvider)) : const <(String, List<ReleaseEntry>)>[];
 
+    final searching = filter.query.trim().isNotEmpty;
+    final online = ref.watch(currentSiteSearchRowsProvider);
+    final mine = ref.watch(feedLibraryMatchesProvider);
+    final older = ref.watch(feedEarlierMatchesProvider);
+    // New words, new results: start from the top of them.
+    ref.listen(feedFilterProvider.select((f) => f.query.trim()), (_, _) {
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+    });
+
     return Stack(
       children: [
         CustomScrollView(
           controller: _scroll,
           slivers: [
-            if (spotlight.isNotEmpty)
-              SliverToBoxAdapter(
-                child: _FeedSpotlight(rows: spotlight, height: Spotlight.heightFor(size.height)),
-              ),
+            // Kept in place while searching, empty: the search box below keeps
+            // its focus, and the results start at the top.
+            SliverToBoxAdapter(
+              child: spotlight.isEmpty || searching
+                  ? const SizedBox.shrink()
+                  : _FeedSpotlight(rows: spotlight, height: Spotlight.heightFor(size.height)),
+            ),
             SliverPersistentHeader(
               pinned: true,
               delegate: _ShelvesHeader(
@@ -98,37 +111,39 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               padding: EdgeInsets.fromLTRB(AppLayout.gutter, 6, pad, 0),
               sliver: SliverToBoxAdapter(child: _Notices(feed: feed, locked: settings.lockdown)),
             ),
-            if (days.isEmpty)
+            // Ask the sites themselves (#58), above the results so it's in
+            // sight while typing. What they answer goes right under it.
+            if (searching) ...[
               SliverPadding(
-                padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, 110),
-                sliver: SliverToBoxAdapter(child: _Empty(loading: feed.isLoading, filter: filter)),
-              )
-            else
+                padding: EdgeInsets.fromLTRB(AppLayout.gutter, 14, pad, 0),
+                sliver: const SliverToBoxAdapter(child: _SiteSearch()),
+              ),
+              if (online.isNotEmpty) ...[
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, 0),
+                  sliver: SliverToBoxAdapter(child: _DayHead(label: 'Found online', count: online.length, first: true)),
+                ),
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, 0),
+                  sliver: _FeedWall(rows: online, list: filter.list),
+                ),
+              ],
+            ],
+            if (days.isEmpty) ...[
+              if (!searching || (online.isEmpty && mine.isEmpty && older.isEmpty))
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, searching ? 0 : 110),
+                  sliver: SliverToBoxAdapter(child: _Empty(loading: feed.isLoading, filter: filter)),
+                ),
+            ] else
               for (final (index, day) in days.indexed) ...[
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, 0),
-                  sliver: SliverToBoxAdapter(child: _DayHead(label: day.$1, count: day.$2.length, first: index == 0)),
+                  sliver: SliverToBoxAdapter(child: _DayHead(label: day.$1, count: day.$2.length, first: index == 0 && online.isEmpty)),
                 ),
                 SliverPadding(
-                  padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, index == days.length - 1 && earlier.isEmpty ? 110 : 0),
-                  sliver: filter.list
-                      ? SliverList.builder(
-                          itemCount: day.$2.length,
-                          itemBuilder: (context, i) => _FeedListRow(row: day.$2[i]),
-                        )
-                      : SliverLayoutBuilder(builder: (context, c) {
-                          final wall = wallColumns(c.crossAxisExtent, 272);
-                          return SliverGrid.builder(
-                            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: wall.columns,
-                              crossAxisSpacing: 18,
-                              mainAxisSpacing: 20,
-                              mainAxisExtent: ArtCard.heightFor(wall.cardWidth),
-                            ),
-                            itemCount: day.$2.length,
-                            itemBuilder: (context, i) => FeedCard(row: day.$2[i]),
-                          );
-                        }),
+                  padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, index == days.length - 1 && earlier.isEmpty && !searching ? 110 : 0),
+                  sliver: _FeedWall(rows: day.$2, list: filter.list),
                 ),
               ],
             if (earlier.isNotEmpty) ...[
@@ -162,12 +177,35 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               ],
               const SliverToBoxAdapter(child: SizedBox(height: 110)),
             ],
-            // Below the Feed's own results: ask the sites themselves (#58).
-            if (filter.query.trim().isNotEmpty)
+            // The rest of what's already on this PC.
+            if (mine.isNotEmpty) ...[
               SliverPadding(
-                padding: EdgeInsets.fromLTRB(AppLayout.gutter, 8, pad, 110),
-                sliver: const SliverToBoxAdapter(child: _SiteSearch()),
+                padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, 0),
+                sliver: SliverToBoxAdapter(
+                    child: _DayHead(label: 'In your library', noun: 'game', count: mine.length, first: days.isEmpty && online.isEmpty)),
               ),
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, 0),
+                sliver: SliverList.builder(itemCount: mine.length, itemBuilder: (context, i) => _LibraryRow(game: mine[i])),
+              ),
+            ],
+            if (older.isNotEmpty) ...[
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, 0),
+                sliver: SliverToBoxAdapter(
+                    child: _DayHead(
+                        label: 'Earlier releases', count: older.length, first: days.isEmpty && online.isEmpty && mine.isEmpty)),
+              ),
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, 0),
+                sliver: SliverFixedExtentList.builder(
+                  itemExtent: _EarlierRow.height,
+                  itemCount: older.length,
+                  itemBuilder: (context, i) => _EarlierRow(entry: older[i], year: true),
+                ),
+              ),
+            ],
+            if (searching) const SliverToBoxAdapter(child: SizedBox(height: 110)),
           ],
         ),
         if (_panelOpen)
@@ -181,6 +219,30 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       ],
     );
   }
+}
+
+/// Releases as a wall of cards, or as lines.
+class _FeedWall extends StatelessWidget {
+  final List<FeedRow> rows;
+  final bool list;
+  const _FeedWall({required this.rows, required this.list});
+
+  @override
+  Widget build(BuildContext context) => list
+      ? SliverList.builder(itemCount: rows.length, itemBuilder: (context, i) => _FeedListRow(row: rows[i]))
+      : SliverLayoutBuilder(builder: (context, c) {
+          final wall = wallColumns(c.crossAxisExtent, 272);
+          return SliverGrid.builder(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: wall.columns,
+              crossAxisSpacing: 18,
+              mainAxisSpacing: 20,
+              mainAxisExtent: ArtCard.heightFor(wall.cardWidth),
+            ),
+            itemCount: rows.length,
+            itemBuilder: (context, i) => FeedCard(row: rows[i]),
+          );
+        });
 }
 
 /// Rows under Today, Yesterday, Earlier this week and Older.
@@ -447,6 +509,7 @@ class _Shelves extends ConsumerWidget {
             value: filter.query,
             width: MediaQuery.sizeOf(context).width < 1100 ? 150 : 220,
             onChanged: (v) => set((f) => f.copyWith(query: v)),
+            onSubmitted: (_) => _searchOnline(ref),
           ),
           const SizedBox(width: 6),
           VpTool(label: 'Filters', icon: Icons.tune, on: panelOpen, count: filter.active, onTap: onPanel),
@@ -531,7 +594,10 @@ class _DayHead extends ConsumerWidget {
   final String label;
   final int count;
   final bool first;
-  const _DayHead({required this.label, required this.count, required this.first});
+
+  /// What is counted.
+  final String noun;
+  const _DayHead({required this.label, required this.count, required this.first, this.noun = 'release'});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -543,7 +609,7 @@ class _DayHead extends ConsumerWidget {
         children: [
           Text(label, style: AppText.display(fontSize: 23, height: 1.1, color: AppColors.textPrimary)),
           const SizedBox(width: 10),
-          Text('$count release${count == 1 ? '' : 's'}', style: AppText.body(color: AppColors.textMuted)),
+          Text('$count $noun${count == 1 ? '' : 's'}', style: AppText.body(color: AppColors.textMuted)),
           const Spacer(),
           if (first) ...[
             VpButton(
@@ -594,7 +660,9 @@ class _Empty extends StatelessWidget {
                 ? 'This takes a few seconds the first time.'
                 : watching
                     ? 'Point at a game and press the eye to watch it. New versions will show up here.'
-                    : 'No releases match these filters.',
+                    : filter.query.trim().isNotEmpty
+                        ? 'Nothing on this PC matches "${filter.query.trim()}". Search the online sources to look further.'
+                        : 'No releases match these filters.',
             style: AppText.body(color: AppColors.textMuted),
           ),
         ],
@@ -792,7 +860,10 @@ class _EarlierRow extends ConsumerWidget {
   static const height = 34.0;
 
   final ReleaseEntry entry;
-  const _EarlierRow({required this.entry});
+
+  /// Says the year too, where no month heading does.
+  final bool year;
+  const _EarlierRow({required this.entry, this.year = false});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -814,8 +885,8 @@ class _EarlierRow extends ConsumerWidget {
         child: Row(
           children: [
             SizedBox(
-              width: 56,
-              child: cell('${_monthNames[at.month - 1].substring(0, 3)} ${at.day}', AppText.meta(color: AppColors.textMuted)),
+              width: year ? 92 : 56,
+              child: cell('${_monthNames[at.month - 1].substring(0, 3)} ${at.day}${year ? ', ${at.year}' : ''}', AppText.meta(color: AppColors.textMuted)),
             ),
             Expanded(
               flex: 3,
@@ -837,6 +908,58 @@ class _EarlierRow extends ConsumerWidget {
             SizedBox(
               width: 200,
               child: cell(entry.sites.keys.map(siteName).join(', '), AppText.meta(color: AppColors.textSecondary)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A library game a search found that has no release on the Feed.
+class _LibraryRow extends ConsumerWidget {
+  final GameGroup game;
+  const _LibraryRow({required this.game});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final version = game.latestVersion?.versionStr ?? '';
+    Widget cell(String text, TextStyle style) => Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
+    return Pressable(
+      onTap: () => openGame(ref, baseKey: game.baseKey),
+      label: game.effectiveTitle,
+      radius: const BorderRadius.all(Radius.circular(8)),
+      builder: (context, states) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+        decoration: BoxDecoration(
+          color: states.contains(WidgetState.hovered) ? AppColors.bgHover : Colors.transparent,
+          borderRadius: const BorderRadius.all(Radius.circular(8)),
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 112,
+              height: 63,
+              child: ClipRRect(
+                borderRadius: const BorderRadius.all(Radius.circular(5)),
+                child: GameArt(source: localArt(game, ref), decodeWidth: 160),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              flex: 3,
+              child: cell(game.effectiveTitle, AppText.display(fontSize: 16, height: 1.2, color: AppColors.textPrimary)),
+            ),
+            const SizedBox(width: 14),
+            SizedBox(width: 92, child: cell(version.isEmpty ? '' : fmtVersion(version), AppText.data(fontWeight: FontWeight.w500))),
+            const SizedBox(width: 14),
+            Expanded(flex: 2, child: cell(game.effectiveDeveloper, AppText.body(color: AppColors.textSecondary))),
+            const SizedBox(width: 14),
+            VpButton(
+              label: 'Play',
+              icon: Icons.play_arrow_rounded,
+              small: true,
+              onTap: () => playGame(context, ref, game),
             ),
           ],
         ),
@@ -1151,9 +1274,21 @@ String _span(Duration d) {
   return m == 0 ? '$h hr' : '$h hr $m min';
 }
 
-/// "Search sources", at the end of the Feed's results while something is
-/// typed in its search box (#58). Asks the sites the filter has ticked, and
-/// shows what they found that the Feed doesn't already show.
+/// Asks the sites for what's in the search box, unless they can't be asked or
+/// already answered. Enter in the box does this too.
+void _searchOnline(WidgetRef ref) {
+  final query = ref.read(feedFilterProvider).query.trim();
+  final sites = ref.read(siteSearchSitesProvider);
+  if (query.isEmpty || sites.isEmpty || ref.read(lockdownProvider)) return;
+  final search = ref.read(siteSearchProvider);
+  if (search.isFor(query, sites) && (search.busy || search.done)) return;
+  ref.read(siteSearchProvider.notifier).search(query, sites);
+}
+
+/// "Search online sources", over the results while something is typed in the
+/// Feed's search box (#58). Nothing is asked until it's pressed; then the
+/// sites the filter has ticked are, and what they find that the Feed doesn't
+/// already show goes under it.
 class _SiteSearch extends ConsumerWidget {
   const _SiteSearch();
 
@@ -1166,45 +1301,42 @@ class _SiteSearch extends ConsumerWidget {
     final notifier = ref.read(siteSearchProvider.notifier);
     WidgetsBinding.instance.addPostFrameCallback((_) => notifier.recall(query, sites));
     final current = search.isFor(query, sites);
-    final rows = current ? ref.watch(siteSearchRowsProvider) : const <FeedRow>[];
+    final busy = current && search.busy;
+    final done = current && search.done;
+    final found = ref.watch(currentSiteSearchRowsProvider).length;
     final names = [for (final s in sites) siteName(s)];
-    final asked = names.isEmpty
-        ? 'No site is ticked in the filters.'
-        : 'Searches ${names.length == 1 ? names.first : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}'} for "$query".';
+    final where = names.length < 2 ? names.join() : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
+    final note = locked
+        ? "You're offline. Go online to search the sites."
+        : names.isEmpty
+            ? 'No site is ticked in the filters.'
+            : busy
+                ? 'Asking $where for "$query".'
+                : done && found == 0
+                    ? "Nothing more on $where beyond what's here."
+                    : done
+                        ? 'Releases from the last ten days join the Feed, and every one is kept in the release history.'
+                        : 'Looks for "$query" on $where.';
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(height: 1, color: AppColors.border, margin: const EdgeInsets.only(bottom: 16)),
-        Row(children: [
-          VpButton(
-            label: current && search.done ? 'Search sources again' : 'Search sources',
-            icon: Icons.travel_explore,
-            small: true,
-            busy: current && search.busy,
-            tooltip: locked ? 'Searching the sites needs you to go online' : null,
-            onTap: locked || sites.isEmpty || (current && search.busy) ? null : () => notifier.search(query, sites),
+        VpButton(
+          label: busy ? 'Searching online' : done ? 'Search online again' : 'Search online sources',
+          icon: Icons.travel_explore,
+          tone: VpTone.primary,
+          large: true,
+          busy: busy,
+          onTap: locked || sites.isEmpty || busy ? null : () => notifier.search(query, sites),
+        ),
+        const SizedBox(height: 8),
+        Text(note, textAlign: TextAlign.center, style: AppText.meta(color: AppColors.textMuted)),
+        if (done && search.failed.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text("${[for (final s in search.failed) siteName(s)].join(' and ')} didn't answer.",
+                textAlign: TextAlign.center, style: AppText.meta(color: AppColors.warning)),
           ),
-          const SizedBox(width: 12),
-          Expanded(child: Text(asked, style: AppText.meta(color: AppColors.textMuted))),
-        ]),
-        if (current && search.done) ...[
-          const SizedBox(height: 12),
-          if (search.failed.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text("${[for (final s in search.failed) siteName(s)].join(' and ')} didn't answer.",
-                  style: AppText.meta(color: AppColors.warning)),
-            ),
-          Text(
-            rows.isEmpty
-                ? 'Nothing more on the sites beyond what the Feed shows.'
-                : 'From the sites: ${rows.length} more. Releases from the last ten days join the Feed, and every one is kept in the release history.',
-            style: AppText.meta(color: AppColors.textMuted),
-          ),
-          const SizedBox(height: 8),
-          for (final row in rows) _FeedListRow(row: row),
-        ],
+        const SizedBox(height: 6),
       ],
     );
   }
