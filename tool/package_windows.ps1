@@ -40,6 +40,14 @@ if (-not $env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR = Join-Path $repo '.rp-t
 $rpTarget = $env:CARGO_TARGET_DIR
 $rpExe = Join-Path $rpTarget 'release\remote_play.exe'
 if (-not $SkipBuild) {
+  # Panic messages carry source paths, and the crates sit under the user's
+  # folder, so without this the shipped file names the Windows account.
+  # These replace the flags in .cargo\config.toml, so crt-static is repeated.
+  $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }
+  $env:CARGO_ENCODED_RUSTFLAGS = @(
+    '-C', 'target-feature=+crt-static',
+    "--remap-path-prefix=$env:USERPROFILE=~", "--remap-path-prefix=$repo=repo", "--remap-path-prefix=$cargoHome=cargo"
+  ) -join [char]0x1f
   Push-Location 'native\remote_play'
   cargo build --release
   $ok = $LASTEXITCODE -eq 0
@@ -62,6 +70,19 @@ Copy-Item $rpExe $app
 # files sit next to the exe so the app runs without a separate install.
 foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
   Copy-Item "$env:WINDIR\System32\$dll" $app
+}
+
+# A release must not name the Windows account that built it. The app and its
+# plugins keep the path they were built in, so build releases from a folder
+# outside the user's own.
+if (-not $Dev) {
+  $latin1 = [Text.Encoding]::GetEncoding(28591)
+  $userPath = [regex]::Escape($env:USERPROFILE).Replace('\\', '[\\/]+')
+  $named = Get-ChildItem $app -Recurse -File | Where-Object {
+    $bytes = [IO.File]::ReadAllBytes($_.FullName)
+    [regex]::IsMatch($latin1.GetString($bytes), $userPath, 'IgnoreCase')
+  }
+  if ($named) { throw "These files contain your user folder's path: $($named.Name -join ', ')" }
 }
 
 $zip = Join-Path $dist "VN-Pathfinder-$version-windows-portable.zip"
