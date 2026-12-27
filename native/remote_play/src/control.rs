@@ -64,6 +64,8 @@
 //!    "back|reload|anyway|dismiss|close"}
 //!   {"t":"download_do","id","do":           … a download job's buttons
 //!    "cancel|yes|no|dismiss"}
+//!   {"t":"thread_answer","id","thread",    … answered "Is this your game?" on a
+//!    "yes"}                                 card's page
 //!   {"t":"art_wanted","id"}                  ... and this game's cover
 //!   {"t":"launch","id"}                      ... and pressed Play on this game
 //!   {"t":"error","message"}
@@ -176,6 +178,9 @@ pub enum ToApp<'a> {
     /// A download job's buttons: `{"t":"download_do","id","do":"cancel|yes|
     /// no|dismiss"}`. Passed on as it came.
     DownloadDo(serde_json::Value),
+    /// "Is this your game?" on a card's page: `{"t":"thread_answer","id",
+    /// "thread","yes"}`. Passed on as it came.
+    ThreadAnswer(serde_json::Value),
     ArtWanted { id: &'a str },
     Launch { id: &'a str },
 }
@@ -362,5 +367,7 @@ mod tests {
         assert_eq!(out, r#"{"t":"site_do","do":"back"}"#);
         let out = serde_json::to_string(&ToApp::DownloadDo(serde_json::json!({ "id": 3, "do": "cancel" }))).unwrap();
         assert_eq!(out, r#"{"t":"download_do","do":"cancel","id":3}"#);
+        let out = serde_json::to_string(&ToApp::ThreadAnswer(serde_json::json!({ "id": "g0", "thread": "azc:3", "yes": true }))).unwrap();
+        assert_eq!(out, r#"{"t":"thread_answer","id":"g0","thread":"azc:3","yes":true}"#);
     }
 }

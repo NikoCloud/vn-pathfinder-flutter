@@ -139,7 +139,7 @@ Set a status yourself under **Your copy** on a game's page, or from the right-cl
 - A filter shows only games with an update
 - An Update button in the title bar tells you when a new version of VN Pathfinder is out, and installs it (see [Updating](#updating))
 
-Updates come from the Feed, which reads all three sites, and from F95Zone's version checker once a day. The Feed keeps a plain-text history of every release it sees and which sites posted it, from the day you install the app, so an update is still known after it drops off the Feed's ten days. Games are matched by the forum thread links Fetch Metadata saved. Only games that have been fetched (Local counts) are checked with F95Zone; one without an F95Zone link is looked up there once by its fetched title, and that match only counts when the thread's creator is the game's developer. A newer version matched by title alone shows on the game page as a **Possible update** to check, and isn't counted.
+Updates come from the Feed, which reads all three sites, and from F95Zone's version checker once a day. The Feed keeps a plain-text history of every release it sees and which sites posted it, from the day you install the app, so an update is still known after it drops off the Feed's ten days. Games are matched by the forum thread links Fetch Metadata saved. Only games that have been fetched (Local counts) are checked with F95Zone; one without an F95Zone link is looked up there once by its fetched title, and that match only counts when the thread's creator is the game's developer. A newer version matched by title alone is a **Possible update** and isn't counted: the game's page asks whether that thread is your game, and follows it if you say yes.
 
 </details>
 

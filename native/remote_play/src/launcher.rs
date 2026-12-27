@@ -88,6 +88,9 @@ pub enum FromPage {
     /// A download job's buttons: `{"t":"download_do","id","do":"cancel|yes|
     /// no|dismiss"}`. Passed on as it came.
     DownloadDo(serde_json::Value),
+    /// "Is this your game?" on a card's page: `{"t":"thread_answer","id",
+    /// "thread","yes"}`. Passed on as it came; the app answers with `page`.
+    ThreadAnswer(serde_json::Value),
 }
 
 #[derive(Default)]
@@ -227,6 +230,7 @@ impl Launcher {
             FromPage::GetOpen(v) => control::send(&control::ToApp::GetOpen(v)),
             FromPage::SiteDo(v) => control::send(&control::ToApp::SiteDo(v)),
             FromPage::DownloadDo(v) => control::send(&control::ToApp::DownloadDo(v)),
+            FromPage::ThreadAnswer(v) => control::send(&control::ToApp::ThreadAnswer(v)),
         }
     }
 
@@ -517,6 +521,7 @@ mod tests {
             _ => panic!("expected a get_open"),
         }
         assert!(matches!(serde_json::from_str::<FromPage>(r#"{"t":"site_do","do":"reload"}"#), Ok(FromPage::SiteDo(_))));
+        assert!(matches!(serde_json::from_str::<FromPage>(r#"{"t":"thread_answer","id":"g0","thread":"azc:3","yes":false}"#), Ok(FromPage::ThreadAnswer(_))));
         let job: FromPage = serde_json::from_str(r#"{"t":"download_do","id":3,"do":"cancel"}"#).unwrap();
         match job {
             FromPage::DownloadDo(v) => assert_eq!(v["id"], 3),

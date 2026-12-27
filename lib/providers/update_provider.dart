@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/game_group.dart';
 import '../models/game_status.dart' show releasesYouHave;
 import '../services/scraping_service.dart';
+import '../services/thread_links.dart';
 import '../services/update_check_service.dart';
 import 'feed_provider.dart';
 import 'release_history_provider.dart';
@@ -312,7 +313,7 @@ final gameRatingsProvider = Provider<Map<String, double>>((ref) {
 
 final _updateFindingsProvider = Provider((ref) {
   final check = ref.watch(updateCheckProvider);
-  ref.watch(userDataProvider.select((u) => (u.ownedReleases, u.downloadedAs)));
+  ref.watch(userDataProvider.select((u) => (u.ownedReleases, u.downloadedAs, u.rejectedThreads)));
   final ud = ref.read(userDataProvider);
   return UpdateCheckService.findUpdates(
     groups: ref.watch(libraryGroupsProvider),
@@ -321,8 +322,19 @@ final _updateFindingsProvider = Provider((ref) {
     titleLinks: check.titleLinks,
     confirmedTitleLink: (g) => matchedTitleLink(check, g),
     youHave: (g) => releasesYouHave(g, ud),
+    rejected: (g) => rejectedThreadsOf(ud, g),
     history: ref.watch(releaseHistoryProvider).history,
   );
+});
+
+/// F95Zone threads found by title that count as the game's (baseKey → thread
+/// ID): the creator matches, and there's no saved F95Zone link.
+final confirmedTitleLinksProvider = Provider<Map<String, int>>((ref) {
+  final check = ref.watch(updateCheckProvider);
+  return {
+    for (final g in ref.watch(libraryGroupsProvider))
+      if (UpdateCheckService.threadId(g.newestMeta((v) => v.metaF95Url)) == null) g.baseKey: ?matchedTitleLink(check, g),
+  };
 });
 
 /// Library games with a newer version out, by baseKey: matched by a saved
@@ -330,6 +342,6 @@ final _updateFindingsProvider = Provider((ref) {
 /// pointing to the site that posted it first.
 final availableUpdatesProvider = Provider<Map<String, AvailableUpdate>>((ref) => ref.watch(_updateFindingsProvider).confirmed);
 
-/// Newer versions found for games matched by title alone: shown on the game
-/// page as something to check, never counted as updates.
+/// Newer versions found for games matched by title alone: the game page asks
+/// whether it's the same game (see followThread). Never counted as updates.
 final possibleUpdatesProvider = Provider<Map<String, AvailableUpdate>>((ref) => ref.watch(_updateFindingsProvider).possible);

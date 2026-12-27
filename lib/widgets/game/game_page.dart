@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../services/thread_links.dart';
 import '../../services/fetch_merge.dart' show tagKey;
 import 'screenshot_gallery.dart';
 import 'read_progress_view.dart';
@@ -119,8 +120,9 @@ class _GameViewState extends ConsumerState<GameView> {
     final update = g == null ? null : ref.watch(availableUpdatesProvider)[g.baseKey];
 
     final title = g?.effectiveTitle ?? widget.item?.title ?? '';
-    final related = ref.watch(feedForGameProvider(feedTitleKey(title)));
-    final item = widget.item ?? related.firstOrNull;
+    final related = feedForGame(title, g, ref.watch);
+    final item = itemForGame(widget.item, g, related, ref.watch);
+    final possible = g == null ? null : ref.watch(possibleUpdatesProvider)[g.baseKey];
     final sources = threadSources(item, g, ref);
     final threadUrl = sources.firstOrNull?.url ?? '';
     final thread = ref.watch(threadProvider(threadUrl)).valueOrNull;
@@ -231,7 +233,6 @@ class _GameViewState extends ConsumerState<GameView> {
       _Facts(
         group: g,
         item: item,
-        possible: g == null || update != null ? null : ref.watch(possibleUpdatesProvider)[g.baseKey],
         latest: latest,
         sources: sources,
         rating: details?.rating ?? 0,
@@ -262,6 +263,11 @@ class _GameViewState extends ConsumerState<GameView> {
               backLabel: widget.backLabel,
               actions: _actions(context, g, item, title, latest, update != null, selected),
             ),
+            if (g != null && possible != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(AppLayout.gutter, 16, AppLayout.gutter, 0),
+                child: _ThreadPrompt(key: ValueKey(possible.url), game: g, possible: possible),
+              ),
             if (path.length > 1)
               Padding(
                 padding: const EdgeInsets.fromLTRB(AppLayout.gutter, 20, AppLayout.gutter, 8),
@@ -872,6 +878,89 @@ class _DuplicatePrompt extends ConsumerWidget {
   }
 }
 
+/// Asks whether a thread with this game's title and a newer version is this
+/// game. Only you can tell: a creator may close a game's thread and open a
+/// new one, and two games can share a title.
+class _ThreadPrompt extends ConsumerStatefulWidget {
+  final GameGroup game;
+  final AvailableUpdate possible;
+  const _ThreadPrompt({super.key, required this.game, required this.possible});
+
+  @override
+  ConsumerState<_ThreadPrompt> createState() => _ThreadPromptState();
+}
+
+class _ThreadPromptState extends ConsumerState<_ThreadPrompt> {
+  bool _saving = false;
+
+  Future<void> _follow() async {
+    setState(() => _saving = true);
+    final notify = ref.read(notificationProvider.notifier);
+    final error = await followThread(widget.game, widget.possible, ref.read);
+    error == null ? notify.success('Following this thread on ${widget.possible.sourceLabel}') : notify.error(error);
+    if (mounted) setState(() => _saving = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.possible;
+    final links = ref.watch(settingsProvider.select((s) => s.allowDownloadLinks)) && !ref.watch(lockdownProvider);
+    return VpCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.help_outline, size: 17, color: AppColors.newVersion),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text.rich(TextSpan(children: [
+                  TextSpan(text: 'Possible update. ', style: AppText.body(fontWeight: FontWeight.w600)),
+                  TextSpan(text: threadQuestion(widget.game, p), style: AppText.body(color: AppColors.textSecondary)),
+                ])),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              Tooltip(
+                message: "Saves it as this game's thread on ${p.sourceLabel}. Its other sites stay as they are.",
+                child: VpButton(
+                  label: _saving ? 'Saving…' : 'Yes, follow this thread',
+                  small: true,
+                  tone: VpTone.primary,
+                  onTap: _saving ? null : _follow,
+                ),
+              ),
+              Tooltip(
+                message: 'Stops asking about this thread. You can still pick it in Fetch Metadata.',
+                child: VpButton(
+                  label: 'Not my game',
+                  small: true,
+                  tone: VpTone.quiet,
+                  onTap: _saving ? null : () => rejectThread(widget.game, p, ref.read),
+                ),
+              ),
+              if (links)
+                VpButton(
+                  label: 'Look at the thread',
+                  icon: Icons.open_in_new,
+                  small: true,
+                  tone: VpTone.quiet,
+                  onTap: () => launchWebUrl(p.url),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _YourCopy extends ConsumerWidget {
   final GameGroup group;
   const _YourCopy({required this.group});
@@ -961,9 +1050,6 @@ class _Facts extends ConsumerStatefulWidget {
   final List<SupportLink> supportLinks;
   final List<OtherGameLink> otherGames;
 
-  /// A newer version found for a game matched by title alone.
-  final AvailableUpdate? possible;
-
   const _Facts({
     required this.group,
     required this.item,
@@ -973,7 +1059,6 @@ class _Facts extends ConsumerStatefulWidget {
     this.developer = '',
     this.supportLinks = const [],
     this.otherGames = const [],
-    this.possible,
   });
 
   @override
@@ -1053,12 +1138,6 @@ class _FactsState extends ConsumerState<_Facts> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (widget.latest.isNotEmpty) VpFact(label: 'Latest', value: fmtVersion(widget.latest), mono: true),
-          if (widget.possible case final p?)
-            Tooltip(
-              message: 'A thread with this title on ${p.sourceLabel} has ${fmtVersion(p.version)}, but nothing confirms '
-                  "it's this game, so it isn't counted as an update. Fetch Metadata saves the game's thread and settles it.",
-              child: VpFact(label: 'Possible update', value: '${fmtVersion(p.version)}, title match only', mono: true),
-            ),
           VpFact(
             label: 'You have',
             value: g == null ? 'Not installed' : g.versions.map((v) => fmtVersion(v.versionStr)).join(', '),

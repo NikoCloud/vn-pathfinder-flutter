@@ -4,7 +4,9 @@ import '../models/game_group.dart';
 import '../models/game_status.dart';
 import '../services/feed_history.dart' show feedWindow;
 import '../services/feed_service.dart';
+import '../models/version_path.dart' show sameVersion;
 import '../services/release_history.dart';
+import '../services/thread_links.dart';
 import '../services/update_check_service.dart';
 import 'feed_provider.dart';
 import 'library_provider.dart';
@@ -87,6 +89,10 @@ class FeedRow {
 
   /// This release is newer than the newest version installed.
   final bool newer;
+
+  /// A newer version for [game], matched by title alone: the game page asks
+  /// whether it's the same game.
+  final bool possible;
   final bool watching;
   final bool fresh;
 
@@ -96,6 +102,7 @@ class FeedRow {
     this.game,
     this.linked = false,
     this.newer = false,
+    this.possible = false,
     this.watching = false,
     this.fresh = false,
   });
@@ -105,12 +112,14 @@ class FeedRow {
   String get installed => game?.latestVersion?.versionStr ?? '';
 }
 
-/// Finds library games for Feed items: by thread ID, then by title.
+/// Finds library games for Feed items: by thread ID, then by title, except
+/// for the threads you said aren't that game ([rejected]).
 class FeedMatcher {
   final _byThread = <(String, int), GameGroup>{};
   final _byTitle = <String, GameGroup>{};
+  final Set<String> Function(GameGroup)? rejected;
 
-  FeedMatcher(Iterable<GameGroup> groups, Map<String, int> titleLinks) {
+  FeedMatcher(Iterable<GameGroup> groups, Map<String, int> titleLinks, {this.rejected}) {
     void link(String source, String url, GameGroup g) {
       final id = UpdateCheckService.threadId(url);
       if (id != null) _byThread[(source, id)] = g;
@@ -132,7 +141,9 @@ class FeedMatcher {
     final id = UpdateCheckService.threadId(item.url);
     final linked = id == null ? null : _byThread[(item.source, id)];
     if (linked != null) return (linked, true);
-    return (_byTitle[feedTitleKey(item.title)], false);
+    final game = _byTitle[feedTitleKey(item.title)];
+    if (game != null && (rejected?.call(game).contains('${item.source}:$id') ?? false)) return (null, false);
+    return (game, false);
   }
 }
 
@@ -173,6 +184,7 @@ List<FeedRow> buildFeedRows({
   required Set<String> muted,
   required DateTime? seenAt,
   List<String> Function(GameGroup)? youHave,
+  Map<String, AvailableUpdate> possible = const {},
 }) {
   final visible = items.where((i) => !hiddenSites.contains(i.source) && !muted.contains(feedTitleKey(i.title))).toList();
   return [
@@ -182,6 +194,9 @@ List<FeedRow> buildFeedRows({
         final version = extractFeedVersion(item) ?? '';
         final installed = game?.latestVersion?.versionStr ?? '';
         final at = item.publishedAt;
+        // The same finding the game page asks about, so the two agree.
+        final maybe = linked || game == null ? null : possible[game.baseKey];
+        final thread = threadVersionKey(item.url);
         return FeedRow(
           item: item,
           version: version,
@@ -191,6 +206,10 @@ List<FeedRow> buildFeedRows({
               installed.isNotEmpty &&
               isClearlyNewer(version, installed) &&
               !(youHave?.call(game!) ?? const []).any((h) => coversRelease(h, version)),
+          possible: maybe != null &&
+              thread != null &&
+              sameVersion(maybe.version, version) &&
+              maybe.sites.values.any((url) => threadVersionKey(url) == thread),
           watching: watching.contains(feedTitleKey(item.title)),
           fresh: at != null && (seenAt == null || at.isAfter(seenAt)),
         );
@@ -220,14 +239,13 @@ bool matchesFeedFilter(FeedRow row, FeedFilter filter) {
 }
 
 final feedAllRowsProvider = Provider<List<FeedRow>>((ref) {
-  final check = ref.watch(updateCheckProvider);
-  final groups = ref.watch(libraryGroupsProvider);
   final ud = ref.watch(userDataProvider);
   final seen = ref.watch(settingsProvider.select((s) => s.feedSeenAt));
   final hidden = ref.watch(feedFilterProvider.select((f) => f.hiddenSites));
   return buildFeedRows(
     items: ref.watch(feedProvider).items,
-    matcher: FeedMatcher(groups, check.titleLinks),
+    matcher: ref.watch(feedMatcherProvider),
+    possible: ref.watch(possibleUpdatesProvider),
     hiddenSites: hidden,
     watching: ud.watching,
     muted: ud.muted,
@@ -281,8 +299,15 @@ final earlierReleasesProvider = Provider<List<ReleaseEntry>>((ref) {
 });
 
 /// Finds the library's games for releases on the Feed.
-final feedMatcherProvider = Provider<FeedMatcher>(
-    (ref) => FeedMatcher(ref.watch(libraryGroupsProvider), ref.watch(updateCheckProvider.select((c) => c.titleLinks))));
+final feedMatcherProvider = Provider<FeedMatcher>((ref) {
+  ref.watch(userDataProvider.select((u) => u.rejectedThreads));
+  final ud = ref.read(userDataProvider);
+  return FeedMatcher(
+    ref.watch(libraryGroupsProvider),
+    ref.watch(confirmedTitleLinksProvider),
+    rejected: (g) => rejectedThreadsOf(ud, g),
+  );
+});
 
 /// The Feed items for a title, newest first, across every site.
 final feedForGameProvider = Provider.family<List<RawFeedItem>, String>((ref, titleKey) {
@@ -346,14 +371,14 @@ final siteSearchSitesProvider = Provider<Set<String>>((ref) {
 final siteSearchRowsProvider = Provider<List<FeedRow>>((ref) {
   final search = ref.watch(siteSearchProvider);
   if (search.items.isEmpty) return const [];
-  final check = ref.watch(updateCheckProvider);
   final ud = ref.watch(userDataProvider);
   final filter = ref.watch(feedFilterProvider);
   final seen = ref.watch(settingsProvider.select((s) => s.feedSeenAt));
   final shown = {for (final r in ref.watch(feedRowsProvider)) FeedService.releaseKey(r.item)};
   final rows = buildFeedRows(
     items: search.items,
-    matcher: FeedMatcher(ref.watch(libraryGroupsProvider), check.titleLinks),
+    matcher: ref.watch(feedMatcherProvider),
+    possible: ref.watch(possibleUpdatesProvider),
     hiddenSites: filter.hiddenSites,
     watching: ud.watching,
     muted: ud.muted,

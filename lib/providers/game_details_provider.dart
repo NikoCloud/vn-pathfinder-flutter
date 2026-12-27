@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/feed_item.dart';
@@ -8,9 +9,12 @@ import '../models/game_status.dart';
 import '../models/version_path.dart' show sameVersion;
 import '../services/fetch_merge.dart' show mergeTags;
 import '../services/redirect_guard.dart';
+import '../services/thread_links.dart';
 import '../services/thread_parser.dart';
+import '../services/update_check_service.dart';
 import '../utils/formatters.dart';
 import 'feed_view_provider.dart';
+import 'library_provider.dart';
 import 'thread_provider.dart';
 import 'update_provider.dart';
 
@@ -20,14 +24,55 @@ typedef Reader = T Function<T>(ProviderListenable<T> provider);
 /// A thread a game can be got from, on one site.
 typedef ThreadSource = ({String source, String url});
 
+/// The Feed's items for a game, newest first, without the threads you said
+/// aren't [group].
+List<RawFeedItem> feedForGame(String title, GameGroup? group, Reader read) {
+  final items = read(feedForGameProvider(feedTitleKey(title)));
+  final no = group == null ? const <String>{} : rejectedThreadsOf(read(userDataProvider), group);
+  return no.isEmpty ? items : [for (final i in items) if (!no.contains(threadVersionKey(i.url))) i];
+}
+
+/// The Feed item [group]'s page is about: the one it was opened from
+/// ([opened]), unless that's a thread you've said is another game, else the
+/// newest in [related].
+RawFeedItem? itemForGame(RawFeedItem? opened, GameGroup? group, List<RawFeedItem> related, Reader read) {
+  final no = group == null ? const <String>{} : rejectedThreadsOf(read(userDataProvider), group);
+  return opened != null && !no.contains(threadVersionKey(opened.url)) ? opened : related.firstOrNull;
+}
+
+/// Makes the thread of possible update [p] the one [group] is followed by on
+/// its site, so it counts as an update from now on. Returns why not, or null.
+Future<String?> followThread(GameGroup group, AvailableUpdate p, Reader read) async {
+  final folder = group.latestVersion?.folderPath;
+  if (folder == null) return 'This game has no folder to save the thread in.';
+  try {
+    if (!saveThreadLink(folder, p.url)) return "That link isn't a forum thread.";
+  } catch (e) {
+    debugPrint('Saving a thread link failed: $e');
+    return "Couldn't save the thread in the game's folder. Check that its drive is connected.";
+  }
+  final thread = threadVersionKey(p.url);
+  if (thread != null) read(userDataProvider.notifier).setThreadRejected(group.baseKey, thread, false);
+  await read(libraryProvider.notifier).scan();
+  return null;
+}
+
+/// The thread of possible update [p] is another game: stops asking about it.
+void rejectThread(GameGroup group, AvailableUpdate p, Reader read) {
+  final thread = threadVersionKey(p.url);
+  if (thread != null) read(userDataProvider.notifier).setThreadRejected(group.baseKey, thread, true);
+}
+
 /// The threads for a game: where the Feed saw it first, then saved links, then
 /// any other site the Feed has it on.
 List<ThreadSource> threadSourcesFrom(RawFeedItem? item, GameGroup? group, Reader read) {
   final out = <ThreadSource>[];
+  final no = group == null ? const <String>{} : rejectedThreadsOf(read(userDataProvider), group);
   void add(String source, String url) {
     // Only forum threads: these open in the signed-in browser. Azkosel's
     // Corner's RSS links arrive over http; the sheet stores and opens https.
     url = forumUrl(url);
+    if (no.contains(threadVersionKey(url))) return; // another game with this title
     if (url.isNotEmpty && isForumUrl(url) && !out.any((s) => s.source == source)) out.add((source: source, url: url));
   }
 
@@ -42,7 +87,7 @@ List<ThreadSource> threadSourcesFrom(RawFeedItem? item, GameGroup? group, Reader
   }
   final title = item?.title ?? group?.effectiveTitle;
   if (title != null) {
-    for (final other in read(feedForGameProvider(feedTitleKey(title)))) {
+    for (final other in feedForGame(title, group, read)) {
       add(other.source, other.url);
     }
   }

@@ -301,6 +301,10 @@
 #launcher #dlbody .links button{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px;color:var(--acc);text-align:left;font-weight:600}
 #launcher #dlbody .jacts{display:flex;gap:8px;margin-top:8px}
 #launcher #dlbody .jacts button{height:38px;padding:0 14px;border-radius:12px;font-size:14px}
+#launcher #pask .note{flex-direction:column;margin:14px 0 0}
+#launcher #pask .acts{display:flex;gap:8px;flex-wrap:wrap}
+#launcher #pask .acts button,#launcher #pask .acts a{display:inline-flex;align-items:center;height:42px;padding:0 14px;border-radius:12px;font-size:14px;background:var(--card2);border:1px solid var(--line);color:var(--ink);text-decoration:none}
+#launcher #pask .acts button:disabled{opacity:.45}
 #launcher .psect-shots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:8px 0}
 #launcher .pload{display:flex;align-items:center;gap:8px;color:var(--mute);font-size:14px;margin:14px 0}
 #launcher .pload svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;animation:spin 1s linear infinite}
@@ -1961,6 +1965,7 @@ function closeLayer(el) { el.classList.remove('open'); S.layers = S.layers.filte
 const top = () => S.layers[S.layers.length - 1];
 let lastFocus = null;
 function openSheet(id) {
+  asking = false;
   const g = byId(id); if (!g) return; lastFocus = document.activeElement;
   const run = S.running === id;
   pageId = id; pageData = null; send({ t: 'page', id }); // the app answers with the full page
@@ -1972,26 +1977,29 @@ function openSheet(id) {
     <button class="play f" data-play="${esc(g.id)}" ${g.playable || run ? '' : 'disabled'}>${PLAYI}${run ? 'Resume on phone' : g.last_played ? 'Continue' : 'Play'}</button>
     ${g.update ? dlButton(g.id, 'Update') : ''}
     <p style="font-size:13px;color:var(--mute);text-align:center;margin:10px 0 0">${run ? 'Already running on your PC.' : 'Starts on your PC and streams here.'}</p>
+    <div id="pask"></div>
     <div class="psect" id="psect"></div>`;
   openLayer($('sheet')); watchCovers(); renderSheetHint();
   setTimeout(() => $('sbody').querySelector('.play:not(:disabled)')?.focus({preventScroll:true}) || firstIn($('sheet')), 60);
 }
-function closeSheet() { closeLayer($('sheet')); if (lastFocus && document.body.classList.contains('pad')) lastFocus.focus({preventScroll:true}); }
+function closeSheet() { asking = false; askFor = null; closeLayer($('sheet')); if (lastFocus && document.body.classList.contains('pad')) lastFocus.focus({preventScroll:true}); }
 // A feed release's sheet: the Download button opens the PC's own choices;
 // the library game, when there is one, opens from here. Releases of the
 // online search's finds and earlier releases open here too.
 function openFSheet(id) {
+  asking = false;
   const r = fsrel(id); if (!r) return; lastFocus = document.activeElement;
   pageId = id; pageData = null; send({ t: 'page', id });
   const g = r.game_id ? byId(r.game_id) : null;
   const site = r.site_name || r.sites || siteName(r.site);
   $('sbody').innerHTML = `${cover(r)}<h2>${esc(r.title)}</h2>${r.dev ? `<div class="dev">${esc(r.dev)}</div>` : ''}
-    <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><span class="status">${esc(r.kind_label || r.kind || 'Release')}</span>${r.fresh ? '<span class="status">✦ Fresh</span>' : ''}${r.watching ? '<span class="status">♥ Watching</span>' : ''}${r.in_library ? '<span class="status">In your library</span>' : ''}</div>
+    <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><span class="status">${esc(r.kind_label || r.kind || 'Release')}</span>${r.fresh ? '<span class="status">✦ Fresh</span>' : ''}${r.watching ? '<span class="status">♥ Watching</span>' : ''}${r.possible ? '<span class="status">Possible update</span>' : ''}${r.in_library ? '<span class="status">In your library</span>' : ''}</div>
     <div class="facts"><div><b>${esc(r.version || '—')}</b><span>Version</span></div><div><b>${esc(site)}</b><span>Site</span></div><div><b>${r.date ? esc(ago(r.date)) : '—'}</b><span>Released</span></div></div>
     ${r.newer ? `<div class="note">★ <span>Newer than the copy on your PC${g ? ` (${esc(g.version)})` : ''}.</span></div>` : ''}
     ${g ? `<button class="play f" data-fgame="${esc(g.id)}">${PLAYI}Open ${esc(g.title)}</button>` : ''}
     ${dlButton(r.id, 'Download')}
     <p style="font-size:13px;color:var(--mute);text-align:center;margin:10px 0 0">${g ? 'Opens the game in your library.' : 'The download happens on your PC.'}</p>
+    <div id="pask"></div>
     <div class="psect" id="psect"></div>`;
   openLayer($('sheet')); watchCovers(); renderSheetHint();
   setTimeout(() => $('sbody').querySelector('.play:not(:disabled)')?.focus({preventScroll:true}) || firstIn($('sheet')), 60);
@@ -2154,14 +2162,47 @@ function sectionHtml(s) {
   else if (s.type === 'note') body = `<div class="note">! <span>${esc(s.text || '')}</span></div>`;
   return title + body;
 }
+// "Is this your game?" (a possible update): above the sections, so it shows
+// at half height too. The app answers with the page again.
+let askFor = null, asking = false;
+function renderAsk(p) {
+  const box = $('pask');
+  if (!box) return;
+  const s = p && (p.sections || []).find(x => x.type === 'ask');
+  const html = !s ? '' : `<div class="note"><b>${esc(s.title)}</b><span>${esc(s.text)}</span>${s.error ? `<span>${esc(s.error)}</span>` : ''}
+    <div class="acts"><button class="f" data-ask="yes" ${asking ? 'disabled' : ''}>${asking ? 'Saving…' : 'Yes, follow this thread'}</button><button class="f" data-ask="no" ${asking ? 'disabled' : ''}>Not my game</button>${/^https?:\/\//i.test(s.url || '') ? `<a class="f" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">Look at the thread</a>` : ''}</div></div>`;
+  if (box.dataset.sig === html) return;
+  box.innerHTML = html;
+  box.dataset.sig = html;
+}
+function answerAsk(yes) {
+  const s = pageData && (pageData.sections || []).find(x => x.type === 'ask');
+  if (!s || asking || !dc || dc.readyState !== 'open') return;
+  send({ t: 'thread_answer', id: pageId, thread: s.thread, yes });
+  asking = true;
+  askFor = yes ? pageId : null;
+  renderAsk(pageData);
+}
+// Once a followed thread counts as an update, the open card is drawn again,
+// with its Update button.
+function redrawAsked() {
+  if (!askFor || askFor !== pageId || top() !== $('sheet')) return;
+  const g = byId(askFor), r = g ? null : fsrel(askFor);
+  if (!(g && g.update) && !(r && r.newer)) return;
+  const id = askFor, back = lastFocus;
+  askFor = null;
+  if (g) openSheet(id); else openFSheet(id);
+  lastFocus = back;
+}
 function renderPage() {
   if (!S.layers.includes($('sheet'))) return;
   const box = $('psect');
   if (!box) return;
   const sc = $('sbody').scrollTop; // an update must not move the scroll
   const p = pageData && pageData.id === pageId ? pageData : null;
+  renderAsk(p);
   let html = '';
-  for (const s of (p && Array.isArray(p.sections)) ? p.sections : []) html += sectionHtml(s);
+  for (const s of (p && Array.isArray(p.sections)) ? p.sections : []) if (s.type !== 'ask') html += sectionHtml(s);
   if (p && p.loading) html += '<div class="pload"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9"/></svg>Loading…</div>';
   if (box.dataset.sig === html) return;
   const at = [...box.querySelectorAll('.f')].indexOf(document.activeElement);
@@ -2297,6 +2338,7 @@ $('launcher').addEventListener('click', e => {
   if (t.dataset.play) return play(t.dataset.play);
   if (t.dataset.open) { if (S.layers.includes($('search'))) closeLayer($('search')); return openSheet(t.dataset.open); }
   if (t.dataset.fopen) { if (S.layers.includes($('search'))) closeLayer($('search')); return openFSheet(t.dataset.fopen); }
+  if (t.dataset.ask) return answerAsk(t.dataset.ask === 'yes');
   if (t.dataset.dl) return openDl(t.dataset.dl);
   if (t.dataset.dlsite) { send({ t: 'get', id: dlId, site: t.dataset.dlsite }); return; }
   if (t.dataset.dlkey) return getOpen(t.dataset.dlkey);
@@ -2478,6 +2520,7 @@ return {
       S.loaded = true;
       document.body.classList.toggle('discreet', !!m.discreet);
       render();
+      redrawAsked();
       return true;
     }
     if (m.t === 'feed') {
@@ -2495,6 +2538,7 @@ return {
       // Changed on the PC while the panel is open here: the panel follows.
       if (S.layers.includes($('fsheet')) && was !== JSON.stringify(FF)) redrawFPanel();
       renderFeed(); watchCovers();
+      redrawAsked();
       return true;
     }
     if (m.t === 'page') {
@@ -2505,6 +2549,7 @@ return {
       // until the next one.
       if (m.loading && pageData && !pageData.loading) return true;
       pageData = m;
+      asking = false;
       renderPage();
       return true;
     }

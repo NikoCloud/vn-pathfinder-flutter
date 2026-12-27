@@ -201,7 +201,10 @@ class UpdateCheckService {
   ///
   /// A game counts when it's matched by a saved thread link, or by a title
   /// search whose thread [confirmedTitleLink] accepts (its creator is the
-  /// game's developer). Matches by title alone go to `possible` instead.
+  /// game's developer). Matches by title alone go to `possible` instead, for
+  /// the person to settle, when they're newer than any confirmed update.
+  /// Threads they said are another game ([rejected], "site:threadId") don't
+  /// count at all.
   static ({Map<String, AvailableUpdate> confirmed, Map<String, AvailableUpdate> possible}) findUpdates({
     required Iterable<GameGroup> groups,
     required Map<int, String> f95Versions,
@@ -210,6 +213,7 @@ class UpdateCheckService {
     required ReleaseHistory history,
     Map<String, String> threadVersions = const {},
     List<String> Function(GameGroup)? youHave,
+    Set<String> Function(GameGroup)? rejected,
   }) {
     final confirmed = <String, AvailableUpdate>{};
     final possible = <String, AvailableUpdate>{};
@@ -217,9 +221,11 @@ class UpdateCheckService {
       final installed = g.latestVersion?.versionStr ?? '';
       if (installed.isEmpty) continue;
       final have = youHave?.call(g) ?? const <String>[];
+      final no = rejected?.call(g) ?? const <String>{};
       final sure = <AvailableUpdate>[], unsure = <AvailableUpdate>[];
 
-      void fromEntry(ReleaseEntry e, List<AvailableUpdate> into, bool ok) {
+      void fromEntry(ReleaseEntry entry, List<AvailableUpdate> into, bool ok) {
+        final e = entry.without(no);
         final first = e.earliest;
         if (first == null || e.version.isEmpty) return;
         into.add(AvailableUpdate(
@@ -256,7 +262,7 @@ class UpdateCheckService {
         }
       }
       final titleId = threadId(g.newestMeta((v) => v.metaF95Url)) == null ? titleLinks[g.baseKey] : null;
-      if (titleId != null) {
+      if (titleId != null && !no.contains('f95zone:$titleId')) {
         final ok = confirmedTitleLink(g) == titleId;
         fromChecker(titleId, ok ? sure : unsure, ok, '');
         for (final e in history.forThread('f95zone', titleId)) {
@@ -267,13 +273,10 @@ class UpdateCheckService {
         if (seen.add(e)) fromEntry(e, unsure, false);
       }
 
-      final best = _newest(sure, installed, have, history, g.effectiveTitle);
-      if (best != null) {
-        confirmed[g.baseKey] = best;
-      } else {
-        final maybe = _newest(unsure, installed, have, history, g.effectiveTitle);
-        if (maybe != null) possible[g.baseKey] = maybe;
-      }
+      final best = _newest(sure, installed, have, history, g.effectiveTitle, no);
+      if (best != null) confirmed[g.baseKey] = best;
+      final maybe = _newest(unsure, installed, have, history, g.effectiveTitle, no);
+      if (maybe != null && (best == null || isClearlyNewer(maybe.version, best.version))) possible[g.baseKey] = maybe;
     }
     return (confirmed: confirmed, possible: possible);
   }
@@ -282,7 +285,7 @@ class UpdateCheckService {
   /// the same version, the earliest post. A version only F95Zone's checker
   /// reported takes the history's sites and date for it when the Feed saw it.
   static AvailableUpdate? _newest(
-      List<AvailableUpdate> candidates, String installed, List<String> have, ReleaseHistory history, String title) {
+      List<AvailableUpdate> candidates, String installed, List<String> have, ReleaseHistory history, String title, Set<String> no) {
     AvailableUpdate? best;
     for (final c in candidates) {
       if (!isClearlyNewer(c.version, installed) || have.any((h) => coversRelease(h, c.version))) continue;
@@ -296,7 +299,7 @@ class UpdateCheckService {
       if (a != null && (b == null || a.isBefore(b))) best = c;
     }
     if (best == null || best.postedAt != null) return best;
-    final known = history.release(title, best.version);
+    final known = history.release(title, best.version)?.without(no);
     final first = known?.earliest;
     if (known == null || first == null) return best;
     return AvailableUpdate(

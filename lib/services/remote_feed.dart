@@ -44,6 +44,7 @@ List<Map<String, dynamic>> remoteFeed(
           'in_library': r.inLibrary,
           'game_id': ?r.game?.baseKey,
           'newer': r.newer,
+          'possible': r.possible,
           'watching': r.watching,
           'fresh': r.fresh,
           'art': '${artTries[id] ?? 0}.${item.coverUrl.hashCode.toRadixString(36)}',

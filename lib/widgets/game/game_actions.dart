@@ -152,6 +152,7 @@ Widget? feedRelationChip(FeedRow row, DownloadJob? job) {
   if (row.newer) {
     return _NewVersionChip(label: 'You have ${fmtVersion(row.installed)}');
   }
+  if (row.possible) return const VpBadge(label: 'Possible update');
   if (row.inLibrary) return const VpBadge(label: 'In library');
   if (row.watching) return const VpBadge(label: 'Watching');
   return null;

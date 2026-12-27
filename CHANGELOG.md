@@ -4,6 +4,17 @@ What's in each version of VN Pathfinder 2.0, newest first.
 
 Downloads are on the [Releases](https://github.com/NikoCloud/vn-pathfinder-flutter/releases) page. `0.9.0` is a source snapshot with no download.
 
+## 2.0.0-beta.4.2.1 - Unreleased
+
+### Changed
+
+- **"Is this your game?" for possible updates.** A creator can close a game's thread and open a new one, and the app can't tell whether that's still your game. Its page now asks, at the top: **Yes, follow this thread** makes it an update like any other, **Not my game** stops asking about that thread, and **Look at the thread** opens it. It works the same for F95Zone, LewdCorner and Azkosel's Corner, and on your phone. Before, this was one line further down the page with nothing to click.
+- **Watched games count for less in tag scores.** With only a few games watched, their tags could outscore the tags of games you have. A watched game now counts half as much as one in your library, and once you have it, it counts as a library game only. **Stats → Tag scores** shows the new numbers. ([#84](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/84))
+
+### Fixed
+
+- **The Feed and the game page agree on updates.** The Feed marked an F95Zone game found by its title as an update even when nothing confirmed it was the same game, while its page didn't. Such games now say **Possible update** in the Feed, on every site.
+
 ## 2.0.0-beta.4.2 - 2026-12-26
 
 ### Added

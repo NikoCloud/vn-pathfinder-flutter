@@ -281,6 +281,15 @@ class UserDataNotifier extends StateNotifier<UserData> {
         downloadedAs: {...ud.downloadedAs}..remove(g.latestVersion?.folderName),
       ));
 
+  /// [thread] ("site:threadId") is another game, not [baseKey]: it's no
+  /// longer offered as an update. [rejected] false takes that back.
+  void setThreadRejected(String baseKey, String thread, bool rejected) => update((ud) => ud.copyWith(rejectedThreads: {
+        ...ud.rejectedThreads,
+        baseKey: rejected
+            ? {...?ud.rejectedThreads[baseKey], thread}
+            : {...?ud.rejectedThreads[baseKey]}.difference({thread}),
+      }));
+
   /// Remembers that the game in [folderName] was downloaded as [version].
   /// Without one, what an earlier game in that folder was is forgotten.
   void setDownloadedAs(String folderName, String version) {

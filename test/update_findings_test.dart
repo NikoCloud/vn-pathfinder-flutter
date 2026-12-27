@@ -49,6 +49,7 @@ final _day = DateTime.utc(2026, 11, 10);
   Map<int, String> f95 = const {},
   Map<String, int> titleLinks = const {},
   bool titleConfirmed = false,
+  Set<String> rejected = const {},
 }) =>
     UpdateCheckService.findUpdates(
       groups: [g],
@@ -56,6 +57,7 @@ final _day = DateTime.utc(2026, 11, 10);
       titleLinks: titleLinks,
       confirmedTitleLink: (_) => titleConfirmed ? titleLinks['lanternbay'] : null,
       history: h,
+      rejected: (_) => rejected,
     );
 
 void main() {
@@ -103,6 +105,46 @@ void main() {
     expect(r.confirmed, isEmpty);
     expect(r.possible['lanternbay']?.version, '0.9');
     expect(r.possible['lanternbay']?.confirmed, isFalse);
+  });
+
+  group("a reopened game: same title, another thread", () {
+    // The saved thread is .333; the creator went on in .823.
+    for (final (site, key, old, reopened) in [
+      ('f95zone', 'f95_url', _f95, 'https://f95zone.to/threads/lantern-bay.823/'),
+      ('lewdcorner', 'lc_url', _lc, 'https://lewdcorner.com/threads/lantern-bay.823/'),
+      ('azc', 'azc_url', _azc, 'http://azkoselscorner.com/index.php?threads/lantern-bay.823/'),
+    ]) {
+      test('$site: asked about, counted once followed, gone once rejected', () {
+        final h = ReleaseHistory()..record([_post(site, reopened, '2.2', _day)]);
+        final asked = _find(_game('2.1.4', links: {key: old}), h);
+        expect(asked.confirmed, isEmpty);
+        expect((asked.possible['lanternbay']?.source, asked.possible['lanternbay']?.url), (site, reopened));
+
+        final followed = _find(_game('2.1.4', links: {key: reopened}), h);
+        expect(followed.confirmed['lanternbay']?.version, '2.2');
+        expect(followed.possible, isEmpty);
+
+        final rejected = _find(_game('2.1.4', links: {key: old}), h, rejected: {'$site:823'});
+        expect(rejected.confirmed, isEmpty);
+        expect(rejected.possible, isEmpty);
+      });
+    }
+
+    test('rejecting one site leaves the same release on another', () {
+      final h = ReleaseHistory()..record([_post('azc', _azc, '2.2', _day), _post('lewdcorner', _lc, '2.2', _day.add(const Duration(hours: 1)))]);
+      final p = _find(_game('2.1.4'), h, rejected: {'azc:333'}).possible['lanternbay']!;
+      expect(p.source, 'lewdcorner');
+      expect(p.sites.keys, ['lewdcorner']);
+    });
+
+    test('still asked while an older update is confirmed elsewhere, not for the same version', () {
+      final lc = _post('lewdcorner', _lc, '2.1.5', _day);
+      final g = _game('2.1.4', links: {'lc_url': _lc});
+      final newer = _find(g, ReleaseHistory()..record([lc, _post('azc', _azc, '2.2', _day)]));
+      expect((newer.confirmed['lanternbay']?.version, newer.possible['lanternbay']?.version), ('2.1.5', '2.2'));
+      final same = _find(g, ReleaseHistory()..record([lc, _post('azc', 'https://azkoselscorner.com/index.php?threads/x.9/', '2.1.5', _day)]));
+      expect(same.possible, isEmpty);
+    });
   });
 
   test('a title search counts only when its creator confirmed it', () {

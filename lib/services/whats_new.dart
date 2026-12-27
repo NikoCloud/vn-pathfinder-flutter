@@ -47,14 +47,17 @@ class WhatsNewItem {
 
 /// The current version's screen.
 const currentWhatsNew = WhatsNew(
-  id: '2.0.0-beta.4.2',
-  version: 'beta.4.2',
+  id: '2.0.0-beta.4.2.1',
+  version: 'beta.4.2.1',
   headline: 'The Feed on your phone',
   pitch: 'Remote play now has the Feed too: browse new releases, search online and download from '
       'your phone. The game lands in the library on this PC, ready to play.',
   actionLabel: 'Set up remote play',
   action: WhatsNewAction.remotePlaySettings,
   items: [
+    WhatsNewItem(Icons.help_outline, 'Is this your game?',
+        "When a newer version turns up in another thread with your game's title, the game's page "
+            'asks. Say yes and the app follows that thread.'),
     WhatsNewItem(Icons.download_outlined, 'Download from the phone',
         "Pick the site and host, and the host's page opens on this PC and shows on the phone, so "
             'you can get through its waits and checks there.'),

@@ -50,6 +50,23 @@ class ReleaseEntry {
     return best;
   }
 
+  /// This release without the sites whose thread is in [threads]
+  /// ("site:threadId").
+  ReleaseEntry without(Set<String> threads) => threads.isEmpty
+      ? this
+      : ReleaseEntry(
+          title: title,
+          version: version,
+          developer: developer,
+          kind: kind,
+          firstSeen: firstSeen,
+          rating: rating,
+          sites: {
+            for (final e in sites.entries)
+              if (!threads.contains(threadVersionKey(e.value.url))) e.key: e.value,
+          },
+        );
+
   /// When it came out: the earliest date any site gives, else when first seen.
   DateTime get releasedAt => earliest?.value.postedAt ?? firstSeen;
 

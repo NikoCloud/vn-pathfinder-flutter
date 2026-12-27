@@ -19,6 +19,7 @@ Map<String, dynamic> remotePage(
   String id,
   GameDetails d, {
   bool loading = false,
+  ({String text, String thread, String url, String error})? ask,
   String note = '',
   String personal = '',
   List<({String label, String value})> facts = const [],
@@ -44,6 +45,16 @@ Map<String, dynamic> remotePage(
     'id': id,
     'loading': loading,
     'sections': [
+      // A possible update to settle; answered with `thread_answer`.
+      if (ask != null)
+        {
+          'type': 'ask',
+          'title': 'Possible update',
+          'text': ask.text,
+          'thread': ask.thread,
+          if (ask.url.isNotEmpty) 'url': ask.url,
+          if (ask.error.isNotEmpty) 'error': ask.error,
+        },
       if (d.synopsis.isNotEmpty) {'type': 'text', 'title': 'About this game', 'text': d.synopsis},
       if (d.shots.isNotEmpty) {'type': 'shots', 'title': 'Screenshots', 'shots': ids(d.shots)},
       if (notes.isNotEmpty) {'type': 'list', 'title': "What's new in ${fmtVersion(d.latest)}", 'items': notes},

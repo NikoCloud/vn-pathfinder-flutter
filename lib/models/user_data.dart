@@ -74,6 +74,10 @@ class UserData {
   // by the folder it was extracted to (folder_name → version).
   final Map<String, String> downloadedAs;
 
+  // 2.0 addition: forum threads you said are another game with the same
+  // title. base_key → {"site:threadId"} (see rejectedThreadsOf).
+  final Map<String, Set<String>> rejectedThreads;
+
   // 2.0 addition: Feed games, by title key (see feedTitleKey).
   final Set<String> watching;
   final Set<String> muted;
@@ -117,6 +121,7 @@ class UserData {
     this.notDuplicates = const {},
     this.ownedReleases = const {},
     this.downloadedAs = const {},
+    this.rejectedThreads = const {},
     this.watching = const {},
     this.muted = const {},
     this.favorites = const {},
@@ -167,6 +172,10 @@ class UserData {
           if (e.value is Map) '${e.key}': {for (final r in (e.value as Map).entries) '${r.key}': '${r.value}'},
       },
       downloadedAs: Map<String, String>.from(json['downloaded_as'] as Map? ?? {}),
+      rejectedThreads: {
+        for (final e in (json['rejected_threads'] as Map? ?? {}).entries)
+          if (e.value is List) '${e.key}': {for (final t in e.value as List) '$t'},
+      },
       watching: Set<String>.from(json['watching'] as List? ?? []),
       muted: Set<String>.from(json['muted'] as List? ?? []),
       // Before favourites existed, people tagged games "Favorite"; those
@@ -216,6 +225,7 @@ class UserData {
     'not_duplicates': notDuplicates.toList()..sort(),
     'owned_releases': ownedReleases,
     'downloaded_as': downloadedAs,
+    'rejected_threads': {for (final e in rejectedThreads.entries) e.key: e.value.toList()..sort()},
     'watching': watching.toList()..sort(),
     'muted': muted.toList()..sort(),
     'favorites': favorites.toList()..sort(),
@@ -248,6 +258,7 @@ class UserData {
     Set<String>? notDuplicates,
     Map<String, Map<String, String>>? ownedReleases,
     Map<String, String>? downloadedAs,
+    Map<String, Set<String>>? rejectedThreads,
     Set<String>? watching,
     Set<String>? muted,
     Set<String>? favorites,
@@ -276,6 +287,7 @@ class UserData {
     notDuplicates: notDuplicates ?? this.notDuplicates,
     ownedReleases: ownedReleases ?? this.ownedReleases,
     downloadedAs: downloadedAs ?? this.downloadedAs,
+    rejectedThreads: rejectedThreads ?? this.rejectedThreads,
     watching: watching ?? this.watching,
     muted: muted ?? this.muted,
     favorites: favorites ?? this.favorites,
@@ -316,6 +328,7 @@ class UserData {
       customArt: moved(customArt, keepTarget),
       status: moved(status, keepTarget),
       ownedReleases: moved(ownedReleases, (from, to) => {...from, ...to}),
+      rejectedThreads: moved(rejectedThreads, (from, to) => {...from, ...to}),
       patchAssignments: {
         for (final e in patchAssignments.entries) e.key: e.value == source ? target : e.value,
       },

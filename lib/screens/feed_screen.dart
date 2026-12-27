@@ -960,7 +960,7 @@ class _FeedListRow extends ConsumerWidget {
     final art = feedArt(row, ref);
     final note = [
       _kindLabels[item.kind]!,
-      if (row.newer) 'you have ${fmtVersion(row.installed)}' else if (row.inLibrary) 'in library',
+      if (row.newer) 'you have ${fmtVersion(row.installed)}' else if (row.possible) 'possible update' else if (row.inLibrary) 'in library',
     ].join(' · ');
     return MouseRegion(
       onEnter: (_) => setAmbientHover(ref, art),

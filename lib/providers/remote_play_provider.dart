@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../services/thread_links.dart';
+import '../services/update_check_service.dart';
 import '../services/remote_feed.dart';
 import '../services/remote_library.dart';
 import '../services/remote_page.dart';
@@ -185,6 +187,7 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
     ref.listen(libraryProvider.select((s) => s.groups), (_, _) => _libraryChanged());
     ref.listen(userDataProvider, (_, _) => _libraryChanged());
     ref.listen(availableUpdatesProvider, (_, _) => _libraryChanged());
+    ref.listen(possibleUpdatesProvider, (_, _) => _feedChanged());
     ref.listen(imageEpochProvider, (_, _) => _libraryChanged());
     ref.listen<bool>(settingsProvider.select((s) => s.discreet), (_, _) {
       _libraryChanged();
@@ -195,7 +198,7 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
     ref.listen(feedFilterProvider, (_, _) => _feedChanged(const Duration(milliseconds: 60)));
     ref.listen(feedProvider, (_, _) => _feedChanged());
     ref.listen(libraryProvider.select((s) => s.groups), (_, _) => _feedChanged());
-    ref.listen(userDataProvider.select((u) => (u.watching, u.muted, u.hidden)), (_, _) => _feedChanged());
+    ref.listen(userDataProvider.select((u) => (u.watching, u.muted, u.hidden, u.rejectedThreads)), (_, _) => _feedChanged());
     ref.listen<(bool, bool)>(settingsProvider.select((s) => (s.lockdown, s.feedEnabled)), (_, _) => _feedChanged());
     ref.listen(settingsProvider.select((s) => (s.feedSourceF95, s.feedSourceLC, s.feedSourceAzc)), (_, _) => _feedChanged());
     ref.listen<bool>(settingsProvider.select((s) => s.remotePlayPcView), (_, _) => _sendLauncher());
@@ -393,20 +396,20 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
     final (game, row, title) = _gameOf(id);
     if (title.isEmpty) return null;
     final update = game == null ? null : ref.read(availableUpdatesProvider)[game.baseKey]?.version;
-    final item = row?.item ?? ref.read(feedForGameProvider(feedTitleKey(title))).firstOrNull;
+    final item = itemForGame(row?.item, game, feedForGame(title, game, ref.read), ref.read);
     return (title: title, version: row?.version ?? update ?? '', item: item, group: game);
   }
 
   /// A phone opened a game's page: what the app's own page says, at once with
   /// what's known here, then again when its thread has been read.
-  Future<void> _sendPage(String id) async {
+  Future<void> _sendPage(String id, {String askError = ''}) async {
     final (game, row, title) = _gameOf(id);
     if (title.isEmpty) {
       _send({'t': 'page', 'id': id, 'loading': false, 'sections': const []});
       return;
     }
-    final related = ref.read(feedForGameProvider(feedTitleKey(title)));
-    final item = row?.item ?? related.firstOrNull;
+    final related = feedForGame(title, game, ref.read);
+    final item = itemForGame(row?.item, game, related, ref.read);
     final sources = threadSourcesFrom(item, game, ref.read);
     final settings = ref.read(settingsProvider);
     final url = settings.lockdown ? '' : sources.firstOrNull?.url ?? '';
@@ -425,19 +428,32 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
     if (game != null) {
       waiting.add(ref.read(gameScreenshotsProvider(game).future).then((s) => yours = [for (final e in s.take(30)) e.file.path]));
     }
-    _sendPageNow(id, game, item, related, sources, thread, yours, loading: waiting.isNotEmpty);
+    _sendPageNow(id, game, item, related, sources, thread, yours, loading: waiting.isNotEmpty, askError: askError);
     if (waiting.isEmpty) return;
     try {
       await Future.wait(waiting).timeout(const Duration(minutes: 1));
     } catch (_) {
       // Shown with what there is.
     }
-    if (mounted) _sendPageNow(id, game, item, related, sources, thread, yours);
+    if (mounted) _sendPageNow(id, game, item, related, sources, thread, yours, askError: askError);
+  }
+
+  /// A phone answered "Is this your game?" on [id]'s page. Only the thread it
+  /// was shown counts: the PC may have settled it meanwhile.
+  Future<void> _answerThread(String id, Object? thread, Object? yes) async {
+    final game = _gameOf(id).$1;
+    final p = game == null ? null : ref.read(possibleUpdatesProvider)[game.baseKey];
+    String? error;
+    if (game != null && p != null && yes is bool && threadVersionKey(p.url) == thread) {
+      yes ? error = await followThread(game, p, ref.read) : rejectThread(game, p, ref.read);
+    }
+    if (mounted) await _sendPage(id, askError: error ?? '');
   }
 
   void _sendPageNow(String id, GameGroup? game, RawFeedItem? item, List<RawFeedItem> related, List<ThreadSource> sources,
-      ThreadInfo? thread, List<String> yours, {bool loading = false}) {
+      ThreadInfo? thread, List<String> yours, {bool loading = false, String askError = ''}) {
     final settings = ref.read(settingsProvider);
+    final possible = game == null ? null : ref.read(possibleUpdatesProvider)[game.baseKey];
     final ud = ref.read(userDataProvider);
     final d = gameDetails(
       group: game,
@@ -460,6 +476,14 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
       id,
       d,
       loading: loading,
+      ask: game == null || possible == null
+          ? null
+          : (
+              text: threadQuestion(game, possible),
+              thread: threadVersionKey(possible.url) ?? '',
+              url: settings.allowDownloadLinks && !settings.lockdown ? possible.url : '',
+              error: askError,
+            ),
       note: settings.lockdown && game == null
           ? 'The PC is offline: Lockdown is on. Go online there to see screenshots and what changed.'
           : '',
@@ -681,6 +705,8 @@ class RemotePlayNotifier extends StateNotifier<RemotePlayState> {
         _sendFeed();
       case 'page':
         if (m['id'] case final String id) unawaited(_sendPage(id));
+      case 'thread_answer':
+        if (m['id'] case final String id) unawaited(_answerThread(id, m['thread'], m['yes']));
       case 'feed_refresh':
         _refreshFeed();
       case 'art_wanted':
