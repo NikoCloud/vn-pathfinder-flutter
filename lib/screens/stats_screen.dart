@@ -405,8 +405,9 @@ class _TagScoresPanelState extends ConsumerState<TagScoresPanel> {
 
     return _Panel(
       title: 'Tag scores',
-      note: 'How Home ranks Feed games and games ready to play: base (0–5, share of your tagged games) '
-          '+ favourite games (up to 1) + watched games (up to 1) + 2 for a starred tag. '
+      note: 'How Home ranks Feed games and games ready to play: 0–5 for the share of your tagged games and '
+          'the ones you watch (Base + Watching; a watched game counts half) '
+          '+ favourite games (up to 1) + 2 for a starred tag. '
           'A game scores the average of its best ${TagScores.bestCount} tags.',
       empty: scores.libraryTotal == 0 && starred.isEmpty ? 'Fetch metadata or add tags to your games to see scores here.' : null,
       child: Column(

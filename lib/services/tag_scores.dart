@@ -4,11 +4,11 @@ import 'fetch_merge.dart' show tagKey;
 /// orders Feed games and your unplayed games by it; the Feed tab stays in
 /// date order.
 ///
-/// A tag's score (0 to about 9) is:
-/// - **base, 0–5:** 5 × the share of your tagged library games that have it;
+/// A tag's score (0 to about 8) is:
+/// - **your games and the ones you watch, 0–5:** 5 × the share of them that
+///   have it, a watched game counting [watchedGame] of one you have. So a
+///   game you only watch never lifts a tag more than one you have (#84);
 /// - **favourite games, up to +1:** the share of your tagged favourites that
-///   have it;
-/// - **watching, up to +1:** the share of the tagged games you watch that
 ///   have it;
 /// - **favourite tag, +2:** a tag you starred.
 ///
@@ -18,7 +18,9 @@ import 'fetch_merge.dart' show tagKey;
 class TagScores {
   static const baseWeight = 5.0;
   static const favouriteWeight = 1.0;
-  static const watchWeight = 1.0;
+
+  /// How much a watched game counts, next to one in the library.
+  static const watchedGame = 0.5;
   static const starBoost = 2.0;
   static const bestCount = 10;
 
@@ -59,8 +61,8 @@ class TagScores {
   );
 
   /// [library] holds each library game's tags (fetched and your own),
-  /// [favourites] and [watching] the tags of your favourite and watched
-  /// games, [starredTags] the tags you starred, in any spelling.
+  /// [favourites] the tags of your favourites, [watching] those of the games
+  /// you watch and don't have, [starredTags] the tags you starred, in any spelling.
   factory TagScores.build({
     required Iterable<Iterable<String>> library,
     Iterable<Iterable<String>> favourites = const [],
@@ -125,14 +127,15 @@ class TagScores {
     final fDrop = drop && withoutFavourite;
     final fTotal = favouriteTotal - (fDrop ? 1 : 0);
     final fCount = (favouriteCounts[key] ?? 0) - (fDrop && without.contains(key) ? 1 : 0);
-    double share(int n, int total) => total <= 0 ? 0 : (n / total).clamp(0.0, 1.0);
+    final all = lTotal + watchedGame * watchTotal;
+    double share(num n, num total) => total <= 0 ? 0 : (n / total).clamp(0.0, 1.0);
     return TagScore(
       key: key,
       label: labels[key] ?? key,
       games: libraryCounts[key] ?? 0,
-      base: baseWeight * share(lCount, lTotal),
+      base: baseWeight * share(lCount, all),
       favourite: favouriteWeight * share(fCount, fTotal),
-      watching: watchWeight * share(watchCounts[key] ?? 0, watchTotal),
+      watching: baseWeight * share(watchedGame * (watchCounts[key] ?? 0), all),
       star: starred.contains(key) ? starBoost : 0,
     );
   }
@@ -161,9 +164,10 @@ class TagScore {
 
   /// Library games that have it.
   final int games;
+  /// The part of the 0–5 from library games, and from watched ones.
   final double base;
-  final double favourite;
   final double watching;
+  final double favourite;
   final double star;
   const TagScore({
     required this.key,

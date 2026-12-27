@@ -23,7 +23,7 @@ void main() {
     expect(s.score('unknown').total, 0);
   });
 
-  test('favourites and watching add up to 1 each, a starred tag adds 2', () {
+  test('favourites add up to 1, a starred tag adds 2, a watched game counts half', () {
     final s = TagScores.build(
       library: library,
       favourites: favourites,
@@ -32,12 +32,28 @@ void main() {
     );
     final ntr = s.score('ntr');
     expect(ntr.favourite, 0);
-    expect(ntr.watching, closeTo(1.0, 1e-9));
+    // 10 library games and 2 watched ones make 11.
+    expect(ntr.base, closeTo(5 * 1 / 11, 1e-9));
+    expect(ntr.watching, closeTo(5 * 1 / 11, 1e-9));
     expect(ntr.star, 2);
-    expect(ntr.total, closeTo(0.5 + 1 + 2, 1e-9));
+    expect(ntr.total, closeTo(10 / 11 + 2, 1e-9));
     expect(s.score('corruption').favourite, closeTo(1.0, 1e-9));
     expect(s.score('vanilla').favourite, closeTo(0.5, 1e-9));
-    expect(s.score('vanilla').watching, closeTo(0.5, 1e-9));
+    expect(s.score('vanilla').watching, closeTo(2.5 / 11, 1e-9));
+  });
+
+  test('a game you only watch never lifts a tag above one you have (#84)', () {
+    for (final size in [1, 5, 300]) {
+      final s = TagScores.build(
+        library: [
+          ['mine'],
+          for (var i = 1; i < size; i++) ['other'],
+        ],
+        watching: [['theirs']],
+      );
+      expect(s.score('theirs').total, lessThan(s.score('mine').total), reason: '$size games');
+      expect(s.score('theirs').total, greaterThan(0));
+    }
   });
 
   test('spellings merge, and the label is the library\'s most common one', () {

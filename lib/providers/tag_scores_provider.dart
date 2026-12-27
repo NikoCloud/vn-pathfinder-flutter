@@ -14,17 +14,14 @@ final tagScoresProvider = Provider<TagScores>((ref) {
   final starred = ref.watch(settingsProvider.select((s) => s.favoriteTags));
   final items = ref.watch(feedProvider.select((f) => f.items));
 
-  // Watched games are Feed games (by title key): their tags come from the
-  // Feed, or from the library when one is installed.
+  // Watched games are Feed games (by title key), with the Feed's tags. One
+  // you have by now counts as a library game, and only as that (#84).
   final watchTags = <String, Set<String>>{};
-  if (ud.watching.isNotEmpty) {
+  final watched = ud.watching.difference({for (final g in groups) feedTitleKey(g.effectiveTitle)});
+  if (watched.isNotEmpty) {
     for (final item in items) {
       final key = feedTitleKey(item.title);
-      if (ud.watching.contains(key)) watchTags.putIfAbsent(key, () => {}).addAll(item.tags);
-    }
-    for (final g in groups) {
-      final key = feedTitleKey(g.effectiveTitle);
-      if (ud.watching.contains(key)) watchTags.putIfAbsent(key, () => {}).addAll(groupTags(g, ud));
+      if (watched.contains(key)) watchTags.putIfAbsent(key, () => {}).addAll(item.tags);
     }
   }
 
