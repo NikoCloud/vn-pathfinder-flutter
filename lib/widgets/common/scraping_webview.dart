@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:webview_windows/webview_windows.dart';
 import '../../services/scraping_service.dart';
 
-/// A hidden widget that hosts the WebView2 instance for scraping.
+/// A hidden widget that hosts the browser for scraping.
 ///
 /// The WebView is created lazily — only when [scrapingSessionProvider] > 0 —
 /// and disposed when the session count drops back to zero. This keeps Chromium
@@ -39,7 +38,7 @@ class _ScrapingWebViewState extends ConsumerState<ScrapingWebView> {
     return Offstage(
       offstage: true,
       child: service.isInitialized
-          ? Webview(service.controller)
+          ? service.controller.view()
           : const SizedBox.shrink(),
     );
   }

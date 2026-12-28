@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:webview_windows/webview_windows.dart';
 import '../../models/feed_item.dart';
 import '../../models/game_group.dart';
 import '../../providers/downloads_provider.dart';
@@ -513,9 +512,9 @@ class _SitePanel extends ConsumerWidget {
               borderRadius: const BorderRadius.all(Radius.circular(8)),
               child: browser.error != null
                   ? Center(child: Text(browser.error!, style: AppText.body(color: AppColors.textSecondary)))
-                  : controller == null || !controller.value.isInitialized
+                  : controller == null || !controller.isInitialized
                       ? Center(child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.accent))
-                      : Webview(controller),
+                      : controller.view(),
             ),
           ),
         ),

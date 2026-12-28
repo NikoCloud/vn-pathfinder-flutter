@@ -19,7 +19,7 @@ import 'package:vn_pathfinder/services/metadata_service.dart';
 import 'package:vn_pathfinder/services/remote_get.dart';
 import 'package:vn_pathfinder/services/site_browser.dart';
 import 'package:vn_pathfinder/services/thread_parser.dart';
-import 'package:webview_windows/webview_windows.dart';
+import 'package:vn_pathfinder/services/browser/app_browser.dart';
 
 const _f95 = 'https://f95zone.to/threads/lantern-bay.901/';
 const _lc = 'https://lewdcorner.com/threads/lantern-bay.902/';
@@ -46,14 +46,14 @@ class _Tracker extends PlayTrackerNotifier {
 }
 
 class _Browser extends SiteBrowser {
-  final events = StreamController<WebviewDownload>.broadcast(sync: true);
+  final events = StreamController<BrowserDownload>.broadcast(sync: true);
   final opened = <(String, Size?)>[];
   final did = <String>[];
   int? hwnd;
   bool down = false;
 
   @override
-  Stream<WebviewDownload> get downloads => events.stream;
+  Stream<BrowserDownload> get downloads => events.stream;
   @override
   int? get window => hwnd;
   @override
@@ -83,8 +83,8 @@ class _Browser extends SiteBrowser {
   Future<void> shutDown() async => down = true;
 }
 
-WebviewDownload _event(int id, WebviewDownloadState state, {int received = 0, String path = 'lantern.zip'}) =>
-    WebviewDownload(id: id, state: state, received: received, total: 100, url: '', path: path, mime: '', reason: 0);
+BrowserDownload _event(int id, BrowserDownloadState state, {int received = 0, String path = 'lantern.zip'}) =>
+    BrowserDownload(id: id, state: state, received: received, total: 100, url: '', path: path, mime: '', reason: 0);
 
 GameGroup _game(String version) => GameGroup(
       baseKey: 'lantern',
@@ -205,13 +205,13 @@ void main() {
     var site = t.sent.lastWhere((m) => m['t'] == 'site');
     expect((site['open'], site['hwnd'], site['host']), (true, 4242, 'pixeldrain.com'));
 
-    t.phone.events.add(_event(1, WebviewDownloadState.started));
+    t.phone.events.add(_event(1, BrowserDownloadState.started));
     await Future<void>.delayed(Duration.zero);
     site = t.sent.lastWhere((m) => m['t'] == 'site');
     expect((site['open'], site['hwnd']), (false, null));
     expect(t.phone.down, false, reason: 'the download still runs in it');
 
-    t.phone.events.add(_event(1, WebviewDownloadState.progress, received: 40));
+    t.phone.events.add(_event(1, BrowserDownloadState.progress, received: 40));
     await Future<void>.delayed(Duration.zero);
     final job = t.sent.lastWhere((m) => m['t'] == 'downloads')['jobs'][0];
     expect((job['title'], job['progress'], job['cancel']), ('Lantern Bay', 0.4, true));
@@ -220,7 +220,7 @@ void main() {
     expect(t.phone.did, ['cancel 1']);
     expect(t.pc.did, isEmpty);
 
-    t.phone.events.add(_event(1, WebviewDownloadState.completed, received: 100));
+    t.phone.events.add(_event(1, BrowserDownloadState.completed, received: 100));
     expect(t.phone.down, true);
   });
 
@@ -228,7 +228,7 @@ void main() {
     final t = start();
     await t.get.choices('feed:1', null);
     await t.get.openPage(open(t.sent.last));
-    t.phone.events.add(_event(1, WebviewDownloadState.started, path: 'setup.exe'));
+    t.phone.events.add(_event(1, BrowserDownloadState.started, path: 'setup.exe'));
     await Future<void>.delayed(Duration.zero);
     final job = t.sent.lastWhere((m) => m['t'] == 'downloads')['jobs'][0];
     expect(job['ask'], true);
@@ -239,11 +239,11 @@ void main() {
   test('the PC and a phone can download at once, with the same browser numbers', () async {
     final t = start();
     t.c.read(downloadsProvider);
-    t.pc.events.add(_event(1, WebviewDownloadState.started, path: 'tides.zip'));
+    t.pc.events.add(_event(1, BrowserDownloadState.started, path: 'tides.zip'));
     await t.get.choices('feed:1', null);
     await t.get.openPage(open(t.sent.last));
-    t.phone.events.add(_event(1, WebviewDownloadState.started));
-    t.phone.events.add(_event(1, WebviewDownloadState.progress, received: 70));
+    t.phone.events.add(_event(1, BrowserDownloadState.started));
+    t.phone.events.add(_event(1, BrowserDownloadState.progress, received: 70));
     final jobs = t.c.read(downloadsProvider);
     expect([for (final j in jobs) j.received], [0, 70]);
     t.c.read(downloadsProvider.notifier).cancel(jobs[0]);

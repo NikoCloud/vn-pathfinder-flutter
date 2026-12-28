@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
-import 'package:webview_windows/webview_windows.dart';
+import '../services/browser/app_browser.dart';
 import '../models/feed_item.dart';
 import '../models/game_group.dart';
 import '../services/archive_cards.dart';
@@ -264,7 +264,7 @@ class DownloadsNotifier extends StateNotifier<List<DownloadJob>> {
 
   int _nextJobId = 1;
 
-  DownloadsNotifier(this._ref, {Stream<WebviewDownload>? downloads}) : super(const []) {
+  DownloadsNotifier(this._ref, {Stream<BrowserDownload>? downloads}) : super(const []) {
     _subs.add((downloads ?? _pc.browser().downloads).listen((d) => _onDownload(_pc, d)));
     _subs.add(_phone.browser().downloads.listen((d) => _onDownload(_phone, d)));
     _ref.listen(extractionStatusProvider, (_, next) => _onExtraction(next));
@@ -282,17 +282,17 @@ class DownloadsNotifier extends StateNotifier<List<DownloadJob>> {
     state = [for (final j in state) j.id == id ? change(j) : j];
   }
 
-  void _onDownload(_Lane lane, WebviewDownload d) {
-    if (d.state == WebviewDownloadState.started) {
+  void _onDownload(_Lane lane, BrowserDownload d) {
+    if (d.state == BrowserDownloadState.started) {
       lane.jobOf[d.id] = _nextJobId++;
     }
     final id = lane.jobOf[d.id];
     if (id == null) return; // not one this dock saw start
-    if (d.state == WebviewDownloadState.completed || d.state == WebviewDownloadState.interrupted) {
+    if (d.state == BrowserDownloadState.completed || d.state == BrowserDownloadState.interrupted) {
       lane.jobOf.remove(d.id);
     }
     switch (d.state) {
-      case WebviewDownloadState.started:
+      case BrowserDownloadState.started:
         final i = lane.intent;
         final asking = isProgramFile(d.path);
         if (asking) lane.browser().pauseDownload(d.id);
@@ -314,17 +314,17 @@ class DownloadsNotifier extends StateNotifier<List<DownloadJob>> {
         ];
         final draft = i?.card;
         if (draft != null) _saveCard(id, d, draft);
-      case WebviewDownloadState.progress:
+      case BrowserDownloadState.progress:
         _update(id, (j) => j.copyWith(received: d.received, total: d.total));
-      case WebviewDownloadState.restarted:
+      case BrowserDownloadState.restarted:
         _update(id, (j) => j.copyWith(tries: j.tries + 1, received: d.received));
-      case WebviewDownloadState.interrupted:
+      case BrowserDownloadState.interrupted:
         _update(id, (j) => j.copyWith(stage: JobStage.failed, message: downloadStopMessage(d.reason, tries: j.tries)));
         _cards.remove(id)?.delete();
         _ref.read(archiveCardsEpochProvider.notifier).update((n) => n + 1);
         _discardPartial(d.path);
         _releaseBrowser(lane);
-      case WebviewDownloadState.completed:
+      case BrowserDownloadState.completed:
         _finished(id, d);
         _releaseBrowser(lane);
     }
@@ -344,7 +344,7 @@ class DownloadsNotifier extends StateNotifier<List<DownloadJob>> {
 
   /// Saves the game's data beside the file. It never gets in the way of the
   /// download: without it, the archive is just a plain row.
-  Future<void> _saveCard(int id, WebviewDownload d, ArchiveCardDraft draft) async {
+  Future<void> _saveCard(int id, BrowserDownload d, ArchiveCardDraft draft) async {
     final library = _ref.read(settingsProvider).libraryDir;
     if (library.isEmpty) return;
     void refresh() => _ref.read(archiveCardsEpochProvider.notifier).update((n) => n + 1);
@@ -371,7 +371,7 @@ class DownloadsNotifier extends StateNotifier<List<DownloadJob>> {
     }
   }
 
-  void _finished(int id, WebviewDownload d) {
+  void _finished(int id, BrowserDownload d) {
     _cards.remove(id);
     // A small program can finish before the pause reaches the browser. It
     // still waits for the answer: Download keeps it, Cancel deletes it.
@@ -475,9 +475,16 @@ class DownloadsNotifier extends StateNotifier<List<DownloadJob>> {
     });
   }
 
-  /// Ends a browser nobody looks at once its last download is done.
+  /// Ends a browser nobody looks at once its last download is done. Until
+  /// then its page and ads go, where the download can do without them.
   void _releaseBrowser(_Lane lane) {
-    if (!lane.open && lane.jobOf.isEmpty) lane.browser().shutDown();
+    if (lane.open) return;
+    final browser = lane.browser();
+    if (lane.jobOf.isEmpty && !browser.deciding) {
+      browser.shutDown();
+    } else {
+      browser.leave();
+    }
   }
 
   /// Set by the site panel while it's on screen.

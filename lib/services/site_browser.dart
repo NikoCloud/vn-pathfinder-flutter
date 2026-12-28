@@ -3,8 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
-import 'package:webview_windows/webview_windows.dart';
 
+import 'browser/app_browser.dart';
 import 'redirect_guard.dart';
 
 /// The visible in-app browser the Get flow opens. The page in it is the site's
@@ -12,11 +12,11 @@ import 'redirect_guard.dart';
 /// asks of a visitor is for the person at the keyboard. All this adds is that a
 /// download lands in the library and can be followed.
 ///
-/// It shares its sign-ins with the rest of the app, because every WebView2 in
-/// the app uses one profile. It stays alive after the panel closes until the
-/// last download has finished.
+/// It shares its sign-ins with the rest of the app, because every browser in
+/// the app uses one profile. After the panel closes its page and ads go, and
+/// downloads carry on without them.
 class SiteBrowser extends ChangeNotifier {
-  WebviewController? _controller;
+  AppBrowser? _controller;
   StreamSubscription? _urlSub, _loadingSub, _downloadSub, _historySub, _titleSub, _popupSub, _closedSub;
   List<String> _stayOn = const [];
 
@@ -25,7 +25,7 @@ class SiteBrowser extends ChangeNotifier {
   bool canGoBack = false;
   bool canGoForward = false;
 
-  /// Set when WebView2 can't be started, so the panel can say so.
+  /// Set when the browser can't be started, so the panel can say so.
   String? error;
 
   final _guard = RedirectGuard();
@@ -41,10 +41,10 @@ class SiteBrowser extends ChangeNotifier {
   final _sizes = <String, int>{};
   var _nextFolderId = -1;
 
-  final _downloads = StreamController<WebviewDownload>.broadcast();
-  Stream<WebviewDownload> get downloads => _downloads.stream;
+  final _downloads = StreamController<BrowserDownload>.broadcast();
+  Stream<BrowserDownload> get downloads => _downloads.stream;
 
-  WebviewController? get controller => _controller;
+  AppBrowser? get controller => _controller;
 
   /// The page's own window, while it's on screen (see [open]'s pageSize).
   int? get window => _shown ? _controller?.window : null;
@@ -57,7 +57,7 @@ class SiteBrowser extends ChangeNotifier {
   void hideWindow() {
     if (!_shown) return;
     _shown = false;
-    _controller?.setWindowVisible(false);
+    unawaited(_controller?.setWindowVisible(false) ?? Future<void>.value());
     notifyListeners();
   }
 
@@ -74,13 +74,13 @@ class SiteBrowser extends ChangeNotifier {
     try {
       var c = _controller;
       if (c == null) {
-        c = WebviewController();
+        c = AppBrowser();
         await c.initialize(pageSize: pageSize, windowTitle: 'Download page');
         _closedSub = c.windowClosed.listen((_) => onWindowClosed?.call());
         await c.setBackgroundColor(const Color(0xFFFFFFFF));
         // Ads that open in a new tab, or in place of the host's page, go to
         // hidden tabs; a download one of them starts still lands here.
-        await c.setPopupWindowPolicy(WebviewPopupWindowPolicy.background);
+        await c.keepPopupsHidden();
         _popupSub = c.popups.listen(_onPopup);
         _urlSub = c.url.listen((u) {
           url = u;
@@ -94,7 +94,7 @@ class SiteBrowser extends ChangeNotifier {
           notifyListeners();
         });
         _loadingSub = c.loadingState.listen((s) {
-          loading = s == LoadingState.loading;
+          loading = s == BrowserLoading.loading;
           notifyListeners();
         });
         _historySub = c.historyChanged.listen((h) {
@@ -104,7 +104,7 @@ class SiteBrowser extends ChangeNotifier {
         });
         _titleSub = c.title.listen((_) {});
         _downloadSub = c.downloads.listen((d) {
-          if (d.state == WebviewDownloadState.started && _guard.blocked != null) {
+          if (d.state == BrowserDownloadState.started && _guard.blocked != null) {
             // The page kept out of sight was the file itself.
             _guard.blocked = null;
             notifyListeners();
@@ -113,6 +113,9 @@ class SiteBrowser extends ChangeNotifier {
           _downloads.add(d);
         });
         _controller = c;
+      } else {
+        // Its page may have gone while a download carried on.
+        await c.initialize(pageSize: pageSize, windowTitle: 'Download page');
       }
       await c.setDownloadFolder(downloadFolder);
       await _syncStayOn();
@@ -125,7 +128,9 @@ class SiteBrowser extends ChangeNotifier {
       }
     } catch (e) {
       debugPrint('Site browser: $e');
-      error = 'The in-app browser could not start. Is the WebView2 Runtime installed?';
+      error = Platform.isWindows
+          ? 'The in-app browser could not start. Is the WebView2 Runtime installed?'
+          : 'The in-app browser could not start. Is WebKitGTK (webkit2gtk-4.1) installed?';
     }
     notifyListeners();
   }
@@ -147,7 +152,7 @@ class SiteBrowser extends ChangeNotifier {
     await _controller?.setStayOn(sites);
   }
 
-  void _onPopup(WebviewPopupEvent e) {
+  void _onPopup(BrowserPopup e) {
     debugPrint('Site browser: popup ${e.kind} ${e.url}');
     if (e.kind == 'redirect') {
       _guard.stopped(e.url);
@@ -200,8 +205,8 @@ class SiteBrowser extends ChangeNotifier {
       }
       _reported.add(path);
       final id = _nextFolderId--;
-      for (final state in [WebviewDownloadState.started, WebviewDownloadState.completed]) {
-        _downloads.add(WebviewDownload(
+      for (final state in [BrowserDownloadState.started, BrowserDownloadState.completed]) {
+        _downloads.add(BrowserDownload(
             id: id, state: state, received: size, total: size, url: url, path: original, mime: '', reason: 0));
       }
     }
@@ -214,8 +219,12 @@ class SiteBrowser extends ChangeNotifier {
   void pauseDownload(int id) => _controller?.pauseDownload(id);
   void resumeDownload(int id) => _controller?.resumeDownload(id);
 
-  /// Stops the page but keeps the browser, so downloads carry on.
-  void leave() => _controller?.loadUrl('about:blank');
+  /// A download was asked for and hasn't shown up in [downloads] yet.
+  bool get deciding => _controller?.deciding ?? false;
+
+  /// Nobody is looking any more: the page and its ads go, and downloads carry
+  /// on. Mega's stays, since it downloads inside its page.
+  void leave() => _controller?.leave(keepPage: isMegaSite(siteOf(url)));
 
   Future<void> shutDown() async {
     final c = _controller;

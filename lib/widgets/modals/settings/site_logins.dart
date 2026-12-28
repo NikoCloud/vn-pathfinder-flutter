@@ -376,8 +376,8 @@ class _ItchioLoginCardState extends ConsumerState<_ItchioLoginCard> {
 }
 
 /// Dialog that hosts an embedded WebView2 window for itch.io login.
-/// Uses webview_windows (Windows-only, requires WebView2 Runtime — ships
-/// with Windows 11 / Microsoft Edge).
+/// Uses the app's embedded browser (WebView2 on Windows, which ships with
+/// Windows 11 and Microsoft Edge).
 ///
 /// Flow: open https://itch.io/login → user logs in → URL changes to /my-feed
 /// → extract document.cookie → save to settings → dialog closes automatically.
@@ -393,7 +393,7 @@ class _ItchioLoginDialog extends StatefulWidget {
 }
 
 class _ItchioLoginDialogState extends State<_ItchioLoginDialog> {
-  final _controller = WebviewController();
+  final _controller = AppBrowser();
   StreamSubscription<String>? _urlSub;
   bool _ready = false;
   bool _extracting = false;
@@ -631,7 +631,7 @@ class _ItchioLoginDialogState extends State<_ItchioLoginDialog> {
                                 strokeWidth: 2,
                               ),
                             )
-                          : Webview(_controller),
+                          : _controller.view(),
                 ),
               ],
             ),
@@ -663,7 +663,7 @@ class _XenforoLoginDialog extends StatefulWidget {
 }
 
 class _XenforoLoginDialogState extends State<_XenforoLoginDialog> {
-  final _controller = WebviewController();
+  final _controller = AppBrowser();
   StreamSubscription<String>? _urlSub;
   bool _ready = false;
   bool _extracting = false;
@@ -931,7 +931,7 @@ class _XenforoLoginDialogState extends State<_XenforoLoginDialog> {
                                 strokeWidth: 2,
                               ),
                             )
-                          : Webview(_controller),
+                          : _controller.view(),
                 ),
               ],
             ),

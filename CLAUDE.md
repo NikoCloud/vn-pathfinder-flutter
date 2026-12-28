@@ -15,7 +15,7 @@ A complete rewrite of VN Pathfinder (visual novel library manager) in Flutter/Da
 - **Renderer:** Impeller (Vulkan on Windows)
 - **Platform target:** Windows FIRST. macOS/Linux later when user has access to test. Mobile is 3.0+ scope.
 - **Design source:** HTML mockup in `mockup/` folder — implement Flutter to match it
-- **WebView2:** `third_party/webview_windows`, a copy of 0.4.0 that reports downloads (see its `PATCHES.md`). Don't swap it back to the pub.dev package
+- **Embedded browser:** `webview_all` on every system, behind `AppBrowser` in `lib/services/browser/`. Its Windows part is a patched copy in `third_party/webview_all_windows` (see its `PATCHES.md`). Don't swap that back to the pub.dev package. `tool/browser_check.dart` tests it against the real browser
 
 ## Architecture
 ```

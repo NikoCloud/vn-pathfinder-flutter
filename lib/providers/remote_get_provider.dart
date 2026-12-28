@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:ui' show Size;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:webview_windows/webview_windows.dart' show WebviewDownloadState;
+import '../services/browser/app_browser.dart' show BrowserDownloadState;
 
 import '../models/feed_item.dart';
 import '../models/game_group.dart';
@@ -198,7 +198,7 @@ class RemoteGet {
     // The moment a download starts, the page has done its job.
     unawaited(_started?.cancel());
     _started = _browser.downloads.listen((d) {
-      if (d.state == WebviewDownloadState.started) closePage();
+      if (d.state == BrowserDownloadState.started) closePage();
     });
     final view = m['view'];
     double side(String k, double or) {

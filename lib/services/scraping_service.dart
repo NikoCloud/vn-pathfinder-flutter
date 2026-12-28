@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:webview_windows/webview_windows.dart';
+import 'browser/app_browser.dart';
 
 /// Tracks the number of open scraping sessions.
 /// ScrapingWebView initializes the WebView when this > 0 and disposes when it
@@ -37,14 +37,14 @@ class ScrapingException implements Exception {
   String toString() => message;
 }
 
-/// A service that leverages a hidden WebviewController to perform
+/// A service that uses a hidden browser to perform
 /// network requests as a browser to bypass Cloudflare/TLS fingerprinting.
 ///
 /// Lifecycle: the WebView is NOT initialized on construction. Call [initialize]
 /// (done by ScrapingWebView when a scraping session opens) and [dispose] (done
 /// when the session closes) to bracket each use.
 class ScrapingService {
-  WebviewController _controller = WebviewController();
+  AppBrowser _controller = AppBrowser(hidden: true);
   bool _isInitialized = false;
   bool _isInitializing = false;
   /// Origin of the page the WebView last finished loading (for [holdOnOrigin]).
@@ -57,10 +57,10 @@ class ScrapingService {
   final List<_ScrapingRequest> _queue = [];
   bool _isProcessing = false;
 
-  WebviewController get controller => _controller;
+  AppBrowser get controller => _controller;
   bool get isInitialized => _isInitialized;
 
-  /// Initializes the WebviewController.
+  /// Initializes the browser.
   /// Must be called from the UI thread (via ScrapingWebView widget).
   /// Safe to call when already initialized — returns immediately.
   Future<void> initialize() async {
@@ -99,7 +99,7 @@ class ScrapingService {
     debugPrint('ScrapingService: cancelled $count pending requests.');
   }
 
-  /// Cancel pending requests, dispose the native WebView2 controller, and
+  /// Cancel pending requests, dispose the native browser, and
   /// reset internal state so [initialize] can be called again next session.
   Future<void> dispose() async {
     cancelPending();
@@ -114,7 +114,7 @@ class ScrapingService {
     }
 
     // Fresh state for next session
-    _controller = WebviewController();
+    _controller = AppBrowser(hidden: true);
     _isInitialized = false;
     _isInitializing = false;
     _loadedOrigin = null;
@@ -205,7 +205,7 @@ class ScrapingService {
       final timeout = DateTime.now().add(const Duration(seconds: 25));
 
       final subscription = _controller.loadingState.listen((state) {
-        if (state == LoadingState.navigationCompleted) {
+        if (state == BrowserLoading.completed) {
           loaded = true;
         }
       });

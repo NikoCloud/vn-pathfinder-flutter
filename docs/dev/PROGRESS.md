@@ -782,8 +782,8 @@ The app was rebuilt around the Midnight Edition design. Older sections above des
 
 ### Getting a game
 
-- `third_party/webview_windows` is a copy of 0.4.0 with `DownloadStarting` passed through. See its `PATCHES.md`. `flutter_inappwebview` was the other option, but a second WebView2 plugin would not share an environment with the one holding the forum sessions.
-- `lib/services/site_browser.dart`: the visible browser. It shares the app's WebView2 profile, so sign-ins carry over, and stays alive after the panel closes until the last download ends.
+- `lib/services/browser/`: `AppBrowser` is the one browser the app uses, on `webview_all`. `FileDownloader` fetches files itself; the browser's own download waits for the host's answer and carries on when the host refuses a second request. `third_party/webview_all_windows` is a patched copy, see its `PATCHES.md`. `tool/browser_check.dart` checks it all against a local server.
+- `lib/services/site_browser.dart`: the visible browser. It shares the app's WebView2 profile, so sign-ins carry over, and downloads carry on after the panel closes and its page has gone.
 - `lib/providers/downloads_provider.dart`: `DownloadJob` stages are downloading, waiting, extracting, ready, saved and failed. `DownloadIntent` says what the next download is for.
 - The Archive tab owns extraction, so it publishes `extractionStatusProvider` and takes `extractRequestsProvider`, which it starts once a scan has listed the archive.
 - `lib/widgets/get/`: the Get sheet and the download dock.

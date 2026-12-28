@@ -4,7 +4,7 @@ import '../../services/folder_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:webview_windows/webview_windows.dart';
+import '../../services/browser/app_browser.dart';
 import '../../theme.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/feed_provider.dart';

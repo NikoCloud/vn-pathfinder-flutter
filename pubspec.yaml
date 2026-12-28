@@ -31,10 +31,12 @@ dependencies:
   # URL launcher (open browser, open folder in Explorer)
   url_launcher: ^6.3.1
 
-  # Embedded WebView2 browser. A copy of 0.4.0 that also reports downloads,
-  # see third_party/webview_windows/PATCHES.md
-  webview_windows:
-    path: third_party/webview_windows
+  # Embedded browser: WebView2 on Windows, WebKitGTK on Linux, WKWebView on
+  # macOS, see lib/services/browser/. The Windows part is a patched copy, see
+  # third_party/webview_all_windows/PATCHES.md and dependency_overrides.
+  webview_all: 1.5.6
+  webview_all_linux: 1.5.6
+  webview_all_windows: 1.5.6
 
   # Archive extraction (zip)
   archive: ^4.0.4
@@ -53,6 +55,10 @@ dependencies:
   # File and folder dialogs
   file_selector: ^1.1.0
   qr: ^4.0.0
+
+dependency_overrides:
+  webview_all_windows:
+    path: third_party/webview_all_windows
 
 dev_dependencies:
   flutter_test:
