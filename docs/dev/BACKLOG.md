@@ -44,6 +44,7 @@ Never built.
 - **Localization.** Japanese, Russian and others.
 - **Patch toggles on the game page.** Patches stay in Properties for now.
 - **A LewdCorner tier filter in the Feed.** The data supports All, Standard, Plus, AI and AI+.
+- **MEGA downloads saved outside the library folder.** MEGA asks where to save. The app only watches the main library folder, so a file saved anywhere else, a folder inside it included, downloads but doesn't show in the list or unpack.
 - **Follow MEGA downloads made through the MEGA desktop app.** The page hands the link straight to that app, so the browser never sees a download. Updates to a game you own already show its art. For a new game, a file landing in the library while a Get is open could be matched to that game and keep its data.
 - **Search subfolders.** Several library folders shipped in 2.0.0-beta.2, with drag to reorder, downloads to the first and free space per drive. Still to do: a Search subfolders checkbox per folder, using engine signatures and a level-by-level scan (designed and tested on a real library in #13); the empty-Library nudge to turn it on; keyboard reordering (undecided); and a warning when a download is bigger than the free space. Design in [#13](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/13).
 - **Statuses for games that aren't Ren'Py.** Statuses come from Ren'Py saves, so other engines stay Unplayed. [#14](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/14).

@@ -784,6 +784,7 @@ The app was rebuilt around the Midnight Edition design. Older sections above des
 
 - `lib/services/browser/`: `AppBrowser` is the one browser the app uses, on `webview_all`. `FileDownloader` fetches files itself; the browser's own download waits for the host's answer and carries on when the host refuses a second request. `third_party/webview_all_windows` is a patched copy, see its `PATCHES.md`. `tool/browser_check.dart` checks it all against a local server.
 - `lib/services/site_browser.dart`: the visible browser. It shares the app's WebView2 profile, so sign-ins carry over, and downloads carry on after the panel closes and its page has gone.
+- `lib/services/in_page_downloads.dart`: follows files a page writes by itself, as Mega's does. While it writes `Game.zip` the browser keeps `Game.zip.crswap` beside it, and Mega copies its progress into the real file every quarter or so, so an unchanged size means nothing. Finished is: no companion, and the archive has its ending.
 - `lib/providers/downloads_provider.dart`: `DownloadJob` stages are downloading, waiting, extracting, ready, saved and failed. `DownloadIntent` says what the next download is for.
 - The Archive tab owns extraction, so it publishes `extractionStatusProvider` and takes `extractRequestsProvider`, which it starts once a scan has listed the archive.
 - `lib/widgets/get/`: the Get sheet and the download dock.

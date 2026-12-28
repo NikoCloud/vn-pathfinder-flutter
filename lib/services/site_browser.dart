@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
 import 'browser/app_browser.dart';
+import 'in_page_downloads.dart';
 import 'redirect_guard.dart';
 
 /// The visible in-app browser the Get flow opens. The page in it is the site's
@@ -16,6 +17,11 @@ import 'redirect_guard.dart';
 /// the app uses one profile. After the panel closes its page and ads go, and
 /// downloads carry on without them.
 class SiteBrowser extends ChangeNotifier {
+  SiteBrowser({this.savesInPage = isMegaSite});
+
+  /// Whether a site downloads inside its page instead of through the browser.
+  final bool Function(String site) savesInPage;
+
   AppBrowser? _controller;
   StreamSubscription? _urlSub, _loadingSub, _downloadSub, _historySub, _titleSub, _popupSub, _closedSub;
   List<String> _stayOn = const [];
@@ -35,11 +41,16 @@ class SiteBrowser extends ChangeNotifier {
   String? get blocked => _guard.blocked;
 
   String _downloadFolder = '';
-  Timer? _folderWatch;
-  Set<String> _folderBefore = {};
   final _reported = <String>{};
-  final _sizes = <String, int>{};
-  var _nextFolderId = -1;
+
+  /// The page in view while it's one that downloads by itself, and earlier
+  /// ones still at it.
+  _PageWatch? _inPage;
+  final _parked = <_PageWatch>[];
+  var _nextInPageId = -1;
+
+  /// Called when a page that was downloading by itself is done.
+  void Function()? onIdle;
 
   final _downloads = StreamController<BrowserDownload>.broadcast();
   Stream<BrowserDownload> get downloads => _downloads.stream;
@@ -68,8 +79,9 @@ class SiteBrowser extends ChangeNotifier {
     url = address;
     _guard.reset(address);
     _downloadFolder = downloadFolder;
-    _folderWatch?.cancel();
-    _folderWatch = null;
+    _park();
+    _inPage?.stop();
+    _inPage = null;
     notifyListeners();
     try {
       var c = _controller;
@@ -90,7 +102,7 @@ class SiteBrowser extends ChangeNotifier {
             _controller?.loadUrl(back);
           }
           _syncStayOn();
-          if (isMegaSite(siteOf(u))) _watchFolder();
+          if (savesInPage(siteOf(u))) _watchPage();
           notifyListeners();
         });
         _loadingSub = c.loadingState.listen((s) {
@@ -166,71 +178,80 @@ class SiteBrowser extends ChangeNotifier {
   }
 
   /// Mega saves files from inside its page, which the browser doesn't report
-  /// as a download (#47). While a Mega page has been open, an archive that
-  /// appears in the download folder and stops growing is reported as one, so
-  /// it shows in the dock and unpacks like any other.
-  void _watchFolder() {
-    if (_folderWatch != null || _downloadFolder.isEmpty) return;
-    _folderBefore = _archivesIn(_downloadFolder).keys.toSet();
-    _sizes.clear();
-    _folderWatch = Timer.periodic(const Duration(seconds: 2), (_) => _checkFolder());
+  /// as a download (#47), so its page and the download folder are watched.
+  void _watchPage() {
+    final c = _controller;
+    if (_inPage != null || c == null || _downloadFolder.isEmpty) return;
+    _inPage = _PageWatch(
+      c,
+      InPageDownloads(_downloadFolder,
+          report: _downloads.add, nextId: () => _nextInPageId--, reported: _reported),
+      onQuiet: _onQuiet,
+    );
   }
 
-  /// The folder's archives, keyed the way paths compare on Windows.
-  static Map<String, String> _archivesIn(String folder) {
-    try {
-      return {
-        for (final f in Directory(folder).listSync().whereType<File>())
-          if (const {'.zip', '.rar', '.7z'}.contains(p.extension(f.path).toLowerCase()))
-            p.normalize(f.path).toLowerCase(): f.path,
-      };
-    } catch (_) {
-      return {};
-    }
+  /// A page that was downloading by itself has nothing left to do.
+  void _onQuiet(_PageWatch w) {
+    if (_parked.remove(w)) unawaited(w.end());
+    onIdle?.call();
   }
 
-  void _checkFolder() {
-    for (final MapEntry(key: path, value: original) in _archivesIn(_downloadFolder).entries) {
-      if (_folderBefore.contains(path) || _reported.contains(path)) continue;
-      int size;
-      try {
-        size = File(original).lengthSync();
-      } catch (_) {
-        continue;
-      }
-      // Reported once it's the same size two checks running.
-      if (size == 0 || _sizes[path] != size) {
-        _sizes[path] = size;
-        continue;
-      }
-      _reported.add(path);
-      final id = _nextFolderId--;
-      for (final state in [BrowserDownloadState.started, BrowserDownloadState.completed]) {
-        _downloads.add(BrowserDownload(
-            id: id, state: state, received: size, total: size, url: url, path: original, mime: '', reason: 0));
-      }
+  /// Lets a page that's downloading by itself carry on out of sight, so the
+  /// next page gets a browser of its own.
+  void _park() {
+    final w = _inPage, c = _controller;
+    if (w == null || c == null || !w.busy) return;
+    for (final sub in [_urlSub, _loadingSub, _historySub, _titleSub, _popupSub, _closedSub]) {
+      unawaited(sub?.cancel() ?? Future<void>.value());
     }
+    w.downloads = _downloadSub;
+    _downloadSub = null;
+    if (_shown) unawaited(c.setWindowVisible(false));
+    _shown = false;
+    c.leave(keepPage: true);
+    _parked.add(w);
+    _inPage = null;
+    _controller = null;
+    _stayOn = const [];
   }
 
   void back() => _controller?.goBack();
   void forward() => _controller?.goForward();
   void reload() => _controller?.reload();
-  void cancelDownload(int id) => _controller?.cancelDownload(id);
+  void cancelDownload(int id) {
+    if (id >= 0) {
+      _controller?.cancelDownload(id);
+      for (final w in _parked) {
+        w.browser.cancelDownload(id);
+      }
+      return;
+    }
+    for (final w in [?_inPage, ..._parked]) {
+      if (w.files.has(id)) unawaited(w.cancel(id));
+    }
+  }
+
   void pauseDownload(int id) => _controller?.pauseDownload(id);
   void resumeDownload(int id) => _controller?.resumeDownload(id);
 
-  /// A download was asked for and hasn't shown up in [downloads] yet.
-  bool get deciding => _controller?.deciding ?? false;
+  /// A download was asked for and hasn't shown up in [downloads] yet, or a page
+  /// is downloading by itself.
+  bool get deciding => (_controller?.deciding ?? false) || (_inPage?.busy ?? false) || _parked.isNotEmpty;
 
   /// Nobody is looking any more: the page and its ads go, and downloads carry
-  /// on. Mega's stays, since it downloads inside its page.
-  void leave() => _controller?.leave(keepPage: isMegaSite(siteOf(url)));
+  /// on. One that's downloading by itself, as Mega's does, stays until then.
+  void leave() => _controller?.leave(keepPage: _inPage?.busy ?? false);
 
   Future<void> shutDown() async {
     final c = _controller;
     _controller = null;
-    _folderWatch?.cancel();
-    _folderWatch = null;
+    _inPage?.stop();
+    _inPage = null;
+    final parked = _parked.toList();
+    _parked.clear();
+    for (final w in parked) {
+      await w.end();
+    }
     await _urlSub?.cancel();
     await _loadingSub?.cancel();
     await _historySub?.cancel();
@@ -251,5 +272,63 @@ class SiteBrowser extends ChangeNotifier {
       }
     }
     notifyListeners();
+  }
+}
+
+/// A page that downloads by itself, and the files it writes.
+class _PageWatch {
+  _PageWatch(this.browser, this.files, {required this.onQuiet}) {
+    _timer = Timer.periodic(const Duration(seconds: 2), (_) => _tick());
+  }
+
+  final AppBrowser browser;
+  final InPageDownloads files;
+  final void Function(_PageWatch) onQuiet;
+
+  /// The browser's own reports from this page, once it's out of sight.
+  StreamSubscription? downloads;
+
+  late final Timer _timer;
+  bool _ticking = false;
+  bool _pageSaysSo = false;
+
+  bool get busy => _pageSaysSo || files.active || browser.deciding;
+
+  /// Mega's page knows about a download before there's any file. Some of its
+  /// ways to save only write one at the very end.
+  static const _asks =
+      '(() => { try { return typeof dlmanager !== "undefined" && !!dlmanager.isDownloading; } catch (e) { return false; } })()';
+
+  Future<void> _tick() async {
+    if (_ticking) return;
+    _ticking = true;
+    final before = busy;
+    try {
+      files.check();
+      // A page that's still loading, or a dialog it has open, may not answer.
+      _pageSaysSo = await browser.executeScript(_asks).timeout(const Duration(seconds: 5), onTimeout: () => _pageSaysSo) == true;
+    } finally {
+      _ticking = false;
+    }
+    if (before && !busy && _timer.isActive) onQuiet(this);
+  }
+
+  Future<void> cancel(int id) async {
+    // The page goes first, or it would carry on writing.
+    await browser.loadUrl('about:blank');
+    await Future<void>.delayed(const Duration(seconds: 1));
+    _pageSaysSo = false;
+    files.cancel(id);
+    if (!busy && _timer.isActive) onQuiet(this);
+  }
+
+  void stop() {
+    _timer.cancel();
+    unawaited(downloads?.cancel() ?? Future<void>.value());
+  }
+
+  Future<void> end() async {
+    stop();
+    await browser.dispose();
   }
 }

@@ -12,12 +12,14 @@ Downloads are on the [Releases](https://github.com/NikoCloud/vn-pathfinder-flutt
 - **Watched games count for less in tag scores.** With only a few games watched, their tags could outscore the tags of games you have. A watched game now counts half as much as one in your library, and once you have it, it counts as a library game only. **Stats → Tag scores** shows the new numbers. ([#84](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/84))
 
 - **A new built-in browser engine.** Sign-ins, the Feed's refresh and download pages now use the same browser code that the Linux and Mac versions will. On Windows it's still Microsoft Edge WebView2, and your sign-ins carry over.
-- **Ads go when your download starts.** Every hidden ad tab closes as soon as the file starts, except one that carries the download itself. Closing the download page while a file is still coming in now closes the page too, so its ads stop using memory. Mega's page stays, because Mega downloads inside it.
+- **Ads go when your download starts.** Every hidden ad tab closes as soon as the file starts, except one that carries the download itself. Closing the download page while a file is still coming in now closes the page too, so its ads stop using memory. Mega's page is the exception, see below.
 - **The app fetches most downloads itself.** They no longer need the host's page once they've started. If a dropped connection comes back, the download picks up where it was when the host allows it. When a host gives the file only to the browser, the browser saves it as before.
 
 ### Fixed
 
 - **The Feed and the game page agree on updates.** The Feed marked an F95Zone game found by its title as an update even when nothing confirmed it was the same game, while its page didn't. Such games now say **Possible update** in the Feed, on every site.
+- **Mega downloads were cut off a quarter of the way in.** Mega fills its file in steps, and the app took the first step for the finished file, closed the page and tried to unpack a broken archive. It now waits until Mega is done. The download shows in the list from its start.
+- **Closing the page stopped a Mega download.** Mega downloads inside its own page, so that page now carries on out of sight until it's done, while you use the app or download something else. **Cancel** in the downloads list ends it. It works the same from your phone.
 - **Links that work only once.** A download link leading to another site was asked for twice, which used up links that work only once.
 
 ## 2.0.0-beta.4.2 - 2026-12-26

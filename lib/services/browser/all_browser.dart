@@ -104,7 +104,9 @@ class AllBrowser implements AppBrowser {
 
   /// Downloads the browser itself is saving, by our number for them.
   final _carried = <int, _Carried>{};
-  var _nextCarried = 1;
+
+  /// Never the same number twice, whichever browser it's from.
+  static var _nextCarried = 1;
   int _deciding = 0;
 
   bool _left = false;
@@ -254,6 +256,15 @@ class AllBrowser implements AppBrowser {
   void leave({bool keepPage = false}) {
     _left = true;
     _keepPage = keepPage;
+    if (keepPage) {
+      // Taking the view off the screen turns the page into a background tab.
+      for (final ms in const [0, 1000]) {
+        Timer(Duration(milliseconds: ms), () {
+          final c = _c;
+          if (_left && _keepPage && c != null) unawaited(_keepActive(c));
+        });
+      }
+    }
     _dropSpareSinks();
     _closeIfLeft();
   }

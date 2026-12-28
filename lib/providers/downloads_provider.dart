@@ -68,6 +68,9 @@ class DownloadJob {
   /// list keeps it until it's cleared.
   final bool docked;
 
+  /// Written by the page itself, as Mega's are. That page has to stay.
+  final bool inPage;
+
   const DownloadJob({
     required this.id,
     required this.title,
@@ -85,6 +88,7 @@ class DownloadJob {
     this.message = '',
     this.tries = 1,
     this.docked = true,
+    this.inPage = false,
   });
 
   /// 0 to 1, or null while the size isn't known.
@@ -125,8 +129,13 @@ class DownloadJob {
         message: message ?? this.message,
         tries: tries ?? this.tries,
         docked: docked ?? this.docked,
+        inPage: inPage,
       );
 }
+
+/// Whether the panel or phone page a download came from has done its part. A
+/// page that downloads by itself stays in view until it's done or left.
+bool pageIsDone(DownloadJob job) => !job.inPage || (job.stage != JobStage.downloading && job.stage != JobStage.failed);
 
 /// How a download is doing, in a few words.
 String downloadStatus(DownloadJob job) {
@@ -267,6 +276,9 @@ class DownloadsNotifier extends StateNotifier<List<DownloadJob>> {
   DownloadsNotifier(this._ref, {Stream<BrowserDownload>? downloads}) : super(const []) {
     _subs.add((downloads ?? _pc.browser().downloads).listen((d) => _onDownload(_pc, d)));
     _subs.add(_phone.browser().downloads.listen((d) => _onDownload(_phone, d)));
+    for (final lane in [_pc, _phone]) {
+      lane.browser().onIdle = () => _releaseBrowser(lane);
+    }
     _ref.listen(extractionStatusProvider, (_, next) => _onExtraction(next));
   }
 
@@ -310,6 +322,7 @@ class DownloadsNotifier extends StateNotifier<List<DownloadJob>> {
             total: d.total,
             path: d.path,
             stage: asking ? JobStage.asking : JobStage.downloading,
+            inPage: d.id < 0,
           ),
         ];
         final draft = i?.card;
@@ -322,7 +335,8 @@ class DownloadsNotifier extends StateNotifier<List<DownloadJob>> {
         _update(id, (j) => j.copyWith(stage: JobStage.failed, message: downloadStopMessage(d.reason, tries: j.tries)));
         _cards.remove(id)?.delete();
         _ref.read(archiveCardsEpochProvider.notifier).update((n) => n + 1);
-        _discardPartial(d.path);
+        // One that a page left unfinished by itself is only reported.
+        if (d.id >= 0 || d.reason == 26) _discardPartial(d.path);
         _releaseBrowser(lane);
       case BrowserDownloadState.completed:
         _finished(id, d);

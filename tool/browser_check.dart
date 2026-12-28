@@ -14,6 +14,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:vn_pathfinder/services/browser/app_browser.dart';
+import 'package:vn_pathfinder/services/site_browser.dart';
 import 'package:window_manager/window_manager.dart';
 
 final _out = File(Platform.environment['VNP_CHECK_OUT'] ?? 'browser_check.txt');
@@ -339,6 +340,49 @@ Future<void> _checks() async {
   _check('a hidden page runs like a shown one', await hidden.executeScript('document.visibilityState') == 'visible');
   await hidden.dispose();
 
+  // A page that downloads by itself, as Mega's does. The files are written
+  // here, the way the browser does it for such a page.
+  final site = SiteBrowser(savesInPage: (s) => s == 'mega.localhost');
+  final got = <BrowserDownload>[];
+  site.downloads.listen(got.add);
+  var idle = 0;
+  site.onIdle = () => idle++;
+  await site.open(_at('mega.localhost', '/page?who=mega'), downloadFolder: folder);
+  _shown.value = site.controller;
+  await _until(() => (_pings['mega'] ?? 0) > 0);
+  await site.controller!.executeScript('window.dlmanager={isDownloading:true}; 1');
+  await _wait(2500);
+  _check('a page that says it is downloading counts as busy', site.deciding);
+  _shown.value = null;
+  site.leave();
+  await _wait(1500);
+  _check('it carries on after the panel closes', await _alive('mega'));
+  final target = File(p.join(folder, 'inpage.zip')), beside = File(p.join(folder, 'inpage.zip.crswap'));
+  target.writeAsBytesSync(Uint8List(1000));
+  beside.writeAsBytesSync(Uint8List(2000));
+  await _until(() => got.isNotEmpty);
+  await site.open(_at('other.localhost', '/page?who=other'), downloadFolder: folder);
+  _shown.value = site.controller;
+  await _until(() => (_pings['other'] ?? 0) > 0);
+  await _wait(5000);
+  _check('and after another page opens', await _alive('mega') && await _alive('other'));
+  _check('a part of the file is not taken for all of it', got.every((e) => e.state != _completed));
+  target.writeAsBytesSync(Uint8List(3000)..setAll(2978, [0x50, 0x4b, 5, 6]));
+  beside.deleteSync();
+  _check('the whole file is', await _until(() => got.any((e) => e.state == _completed), seconds: 10));
+  for (var i = 0; i < 4 && await _alive('mega'); i++) {
+    await _wait(1000);
+  }
+  // It still says it's downloading, so it stays.
+  _check('its page stays until it says it is done', await _alive('mega') && idle == 0);
+  beside.writeAsBytesSync(Uint8List(2000));
+  await _until(() => got.where((e) => e.state == _started).length == 2);
+  site.cancelDownload(got.last.id);
+  _check('cancel ends the page and the download',
+      await _until(() => got.last.reason == 26) && !await _alive('mega') && await _alive('other') && !site.deciding);
+  _shown.value = null;
+  await site.shutDown();
+
   if (Platform.isWindows) {
     final data = p.join(Platform.environment['LOCALAPPDATA']!, 'flutter_webview_windows',
         p.basenameWithoutExtension(Platform.resolvedExecutable));
@@ -391,7 +435,7 @@ void main() {
   }
   unawaited(Future(() async {
     try {
-      await _checks().timeout(const Duration(seconds: 150));
+      await _checks().timeout(const Duration(seconds: 200));
     } catch (e, s) {
       _check('ran to the end', false, '$e\n$s');
     }

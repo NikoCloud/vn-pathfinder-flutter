@@ -37,7 +37,7 @@ class FileDownloader {
   final _jobs = <int, _Job>{};
 
   /// Starts at 100000 so its numbers never meet a browser's.
-  var _nextId = 100000;
+  static var _nextId = 100000;
 
   bool get busy => _jobs.isNotEmpty;
 

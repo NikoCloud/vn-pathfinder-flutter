@@ -145,7 +145,7 @@ class _GetSheetState extends ConsumerState<_GetSheet> {
   Widget build(BuildContext context) {
     // The moment a download starts, the sheet has done its job.
     ref.listen(downloadsProvider, (_, jobs) {
-      if (jobs.length > _jobsAtStart && Navigator.of(context).canPop()) Navigator.of(context).pop();
+      if (jobs.skip(_jobsAtStart).any(pageIsDone) && Navigator.of(context).canPop()) Navigator.of(context).pop();
     });
 
     final width = MediaQuery.sizeOf(context).width;
@@ -694,7 +694,7 @@ class _LinkSheetState extends ConsumerState<_LinkSheet> {
   @override
   Widget build(BuildContext context) {
     ref.listen(downloadsProvider, (_, jobs) {
-      if (jobs.length > _jobsAtStart && Navigator.of(context).canPop()) Navigator.of(context).pop();
+      if (jobs.skip(_jobsAtStart).any(pageIsDone) && Navigator.of(context).canPop()) Navigator.of(context).pop();
     });
     final width = MediaQuery.sizeOf(context).width;
     return Material(

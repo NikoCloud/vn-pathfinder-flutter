@@ -198,7 +198,8 @@ class RemoteGet {
     // The moment a download starts, the page has done its job.
     unawaited(_started?.cancel());
     _started = _browser.downloads.listen((d) {
-      if (d.state == BrowserDownloadState.started) closePage();
+      // A page that downloads by itself (a number below 0) stays until it's done.
+      if (d.state == (d.id < 0 ? BrowserDownloadState.completed : BrowserDownloadState.started)) closePage();
     });
     final view = m['view'];
     double side(String k, double or) {
