@@ -6,6 +6,10 @@ Downloads are on the [Releases](https://github.com/NikoCloud/vn-pathfinder-flutt
 
 ## 2.0.0-beta.4.2.1 - Unreleased
 
+### Added
+
+- **Discord and problem reports in About.** **Settings → About** has **Join the Discord** for questions, ideas and feedback, and **Report a problem**, which opens the issues page on GitHub. Both open in your browser, and only when you click them.
+
 ### Changed
 
 - **"Is this your game?" for possible updates.** A creator can close a game's thread and open a new one, and the app can't tell whether that's still your game. Its page now asks, at the top: **Yes, follow this thread** makes it an update like any other, **Not my game** stops asking about that thread, and **Look at the thread** opens it. It works the same for F95Zone, LewdCorner and Azkosel's Corner, and on your phone. Before, this was one line further down the page with nothing to click.

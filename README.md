@@ -339,7 +339,7 @@ Run the tests with `flutter test`. Developer notes are in [docs/dev](docs/dev).
 
 ## Feedback
 
-Found a bug or have an idea? [Open an issue](https://github.com/NikoCloud/vn-pathfinder-flutter/issues).
+Found a bug or have an idea? [Open an issue](https://github.com/NikoCloud/vn-pathfinder-flutter/issues), or talk about it on [Discord](https://discord.gg/sJXSV6Y27m). **Settings → About** links to both.
 
 ## License
 

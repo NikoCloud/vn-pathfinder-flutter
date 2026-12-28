@@ -64,6 +64,29 @@ class _AboutPanel extends StatelessWidget {
               },
             ),
             const SizedBox(height: 8),
+            // Opened in your own browser, and only when clicked.
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                VpButton(
+                  label: 'Join the Discord',
+                  icon: Icons.forum_outlined,
+                  small: true,
+                  tooltip: 'Questions, ideas and feedback. Opens in your browser',
+                  onTap: () => launchWebUrl(AppUpdateService.discordInvite),
+                ),
+                VpButton(
+                  label: 'Report a problem',
+                  icon: Icons.bug_report_outlined,
+                  small: true,
+                  tooltip: 'Opens the issues page on GitHub in your browser',
+                  onTap: () => launchWebUrl(AppUpdateService.issuesPage),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
             // Logs and crash reports stay on this PC; this just opens the folder.
             VpButton(
               label: 'Open logs folder',

@@ -19,6 +19,7 @@ import 'orphan_scanner_modal.dart';
 import 'remote_play_panel.dart';
 import '../../services/crash_log.dart';
 import '../../utils/app_paths.dart';
+import '../../utils/web_link.dart';
 import '../../services/extraction_service.dart' show findSevenZip;
 import '../../services/whats_new.dart';
 import '../common/release_notes.dart';

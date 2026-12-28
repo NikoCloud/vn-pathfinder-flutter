@@ -96,6 +96,11 @@ bool isOwnInstallerUrl(String url) {
 /// No account or login involved.
 class AppUpdateService {
   static const releasesPage = 'https://github.com/NikoCloud/vn-pathfinder-flutter/releases';
+  static const issuesPage = 'https://github.com/NikoCloud/vn-pathfinder-flutter/issues';
+
+  /// The app's Discord server. Every copy keeps this link for good, so it has
+  /// to be an invite that never expires.
+  static const discordInvite = 'https://discord.gg/sJXSV6Y27m';
 
   /// The releases list rather than `releases/latest`, which skips pre-releases.
   /// Every release counts until there is a stable one.
