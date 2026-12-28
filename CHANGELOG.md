@@ -18,6 +18,7 @@ Downloads are on the [Releases](https://github.com/NikoCloud/vn-pathfinder-flutt
 ### Fixed
 
 - **The Feed and the game page agree on updates.** The Feed marked an F95Zone game found by its title as an update even when nothing confirmed it was the same game, while its page didn't. Such games now say **Possible update** in the Feed, on every site.
+- **One card per game in the Feed.** A game showed twice when sites spelled its version differently, or when one site had a newer version than another. Now the newest version gets the card, from the site that posted it first, and other sites with that version are named on it. A later post of the same version no longer makes a release look new. ([#89](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/89))
 - **Mega downloads were cut off a quarter of the way in.** Mega fills its file in steps, and the app took the first step for the finished file, closed the page and tried to unpack a broken archive. It now waits until Mega is done. The download shows in the list from its start.
 - **Closing the page stopped a Mega download.** Mega downloads inside its own page, so that page now carries on out of sight until it's done, while you use the app or download something else. **Cancel** in the downloads list ends it. It works the same from your phone.
 - **Links that work only once.** A download link leading to another site was asked for twice, which used up links that work only once.

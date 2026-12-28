@@ -312,7 +312,7 @@ class _FeedSpotlightState extends ConsumerState<_FeedSpotlight> {
     });
 
     final age = ageText(item.publishedAt);
-    final meta = [siteName(item.source), if (age.isNotEmpty) '$age ago'].join(' · ');
+    final meta = [siteNames(row), if (age.isNotEmpty) '$age ago'].join(' · ');
     return MouseRegion(
       onEnter: (_) => _hold = true,
       onExit: (_) => _hold = false,
@@ -704,6 +704,9 @@ const _kindLabels = {
   FeedKind.complete: 'Complete',
 };
 
+/// Every site with this version, the first to post it first.
+String siteNames(FeedRow row) => row.sites.map(siteName).join(', ');
+
 /// A release as a card.
 class FeedCard extends ConsumerWidget {
   final FeedRow row;
@@ -729,7 +732,10 @@ class FeedCard extends ConsumerWidget {
     return ArtCard(
       art: art,
       title: row.game?.effectiveTitle ?? item.title,
-      subtitle: [item.developer, siteName(item.source)].where((s) => s.isNotEmpty).join(' · '),
+      subtitle: [item.developer, siteNames(row)].where((s) => s.isNotEmpty).join(' · '),
+      subtitleTooltip: row.also.isEmpty
+          ? null
+          : 'First on ${siteName(item.source)}, also on ${row.also.map((i) => siteName(i.source)).join(' and ')}',
       time: at == null ? null : '${ageText(at)} ago',
       timeTooltip: at == null ? null : releaseTime(at),
       dot: row.fresh,
@@ -1014,7 +1020,7 @@ class _FeedListRow extends ConsumerWidget {
               const SizedBox(width: 14),
               SizedBox(
                 width: 130,
-                child: Text(siteName(item.source),
+                child: Text(siteNames(row),
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.body(color: AppColors.textSecondary)),
               ),
               SizedBox(

@@ -1,10 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../models/feed_card.dart';
 import '../models/feed_item.dart';
 import '../models/game_group.dart';
 import '../models/game_status.dart';
 import '../services/feed_history.dart' show feedWindow;
 import '../services/feed_service.dart';
-import '../models/version_path.dart' show sameVersion;
 import '../services/release_history.dart';
 import '../services/thread_links.dart';
 import '../services/update_check_service.dart';
@@ -80,6 +80,9 @@ final feedFilterProvider = StateProvider<FeedFilter>((ref) => const FeedFilter()
 /// A Feed item and what it means for this library.
 class FeedRow {
   final RawFeedItem item;
+
+  /// The same version on other sites, in the order they posted it.
+  final List<RawFeedItem> also;
   final String version;
   final GameGroup? game;
 
@@ -98,6 +101,7 @@ class FeedRow {
 
   const FeedRow({
     required this.item,
+    this.also = const [],
     required this.version,
     this.game,
     this.linked = false,
@@ -108,6 +112,9 @@ class FeedRow {
   });
 
   bool get inLibrary => game != null;
+
+  /// Every site with this version, the first to post it first.
+  List<String> get sites => [item.source, for (final i in also) i.source];
 
   String get installed => game?.latestVersion?.versionStr ?? '';
 }
@@ -175,7 +182,7 @@ List<RawFeedItem> withSharedTags(List<RawFeedItem> rows, List<RawFeedItem> all) 
 }
 
 /// Every Feed item for the enabled sites, minus the sites filtered out and the
-/// games muted, with one row per release across what's left.
+/// games muted, with one row per game across what's left (see [feedCards]).
 List<FeedRow> buildFeedRows({
   required List<RawFeedItem> items,
   required FeedMatcher matcher,
@@ -187,29 +194,36 @@ List<FeedRow> buildFeedRows({
   Map<String, AvailableUpdate> possible = const {},
 }) {
   final visible = items.where((i) => !hiddenSites.contains(i.source) && !muted.contains(feedTitleKey(i.title))).toList();
+  final cards = feedCards(visible);
+  final tagged = withSharedTags([for (final c in cards) c.item], visible);
   return [
-    for (final item in withSharedTags(FeedService.deduplicate(visible), visible))
+    for (final (n, item) in tagged.indexed)
       () {
-        final (game, linked) = matcher.match(item);
+        final also = cards[n].also;
         final version = extractFeedVersion(item) ?? '';
+        // Your thread may be on a site that posted this version later.
+        final posts = [item, ...also];
+        final yours = posts.where((i) => matcher.match(i).$2).firstOrNull;
+        final (game, linked) = matcher.match(yours ?? item);
+        final linkedVersion = extractFeedVersion(yours ?? item) ?? '';
         final installed = game?.latestVersion?.versionStr ?? '';
         final at = item.publishedAt;
         // The same finding the game page asks about, so the two agree.
         final maybe = linked || game == null ? null : possible[game.baseKey];
-        final thread = threadVersionKey(item.url);
+        final threads = {for (final i in posts) ?threadVersionKey(i.url)};
         return FeedRow(
           item: item,
+          also: also,
           version: version,
           game: game,
           linked: linked,
           newer: linked &&
               installed.isNotEmpty &&
-              isClearlyNewer(version, installed) &&
-              !(youHave?.call(game!) ?? const []).any((h) => coversRelease(h, version)),
+              isClearlyNewer(linkedVersion, installed) &&
+              !(youHave?.call(game!) ?? const []).any((h) => posts.any((i) => coversRelease(h, extractFeedVersion(i) ?? ''))),
           possible: maybe != null &&
-              thread != null &&
-              sameVersion(maybe.version, version) &&
-              maybe.sites.values.any((url) => threadVersionKey(url) == thread),
+              compareReleases(maybe.version, version) == 0 &&
+              maybe.sites.values.any((url) => threads.contains(threadVersionKey(url))),
           watching: watching.contains(feedTitleKey(item.title)),
           fresh: at != null && (seenAt == null || at.isAfter(seenAt)),
         );
@@ -364,8 +378,8 @@ final siteSearchSitesProvider = Provider<Set<String>>((ref) {
   }.difference(hidden);
 });
 
-/// What a Feed search found, as rows: one per release (the Feed's rule),
-/// leaving out releases the Feed's own rows already show, and passed through
+/// What a Feed search found, as rows: one per game (the Feed's rule), leaving
+/// out games the Feed's own rows show in that version or a newer one, and passed through
 /// the shelf and tag filters like the Feed's rows. The search text itself
 /// isn't re-applied: a site may match words a title doesn't spell out.
 final siteSearchRowsProvider = Provider<List<FeedRow>>((ref) {
@@ -374,7 +388,12 @@ final siteSearchRowsProvider = Provider<List<FeedRow>>((ref) {
   final ud = ref.watch(userDataProvider);
   final filter = ref.watch(feedFilterProvider);
   final seen = ref.watch(settingsProvider.select((s) => s.feedSeenAt));
-  final shown = {for (final r in ref.watch(feedRowsProvider)) FeedService.releaseKey(r.item)};
+  final shown = {for (final r in ref.watch(feedRowsProvider)) feedGameKey(r.item): r.version};
+  bool isShown(FeedRow r) {
+    final version = shown[feedGameKey(r.item)];
+    return version != null && (compareReleases(r.version, version) ?? 0) <= 0;
+  }
+
   final rows = buildFeedRows(
     items: search.items,
     matcher: ref.watch(feedMatcherProvider),
@@ -387,7 +406,7 @@ final siteSearchRowsProvider = Provider<List<FeedRow>>((ref) {
   );
   final unfiltered = filter.copyWith(query: '');
   return shelfRows(rows, filter.shelf)
-      .where((r) => !shown.contains(FeedService.releaseKey(r.item)) && matchesFeedFilter(r, unfiltered))
+      .where((r) => !isShown(r) && matchesFeedFilter(r, unfiltered))
       .toList();
 });
 

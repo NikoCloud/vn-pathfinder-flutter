@@ -188,28 +188,6 @@ void main() {
     });
   });
 
-  group('deduplicate', () {
-    RawFeedItem row(String source, String version, int day) => RawFeedItem(
-          id: '$source::$version',
-          source: source,
-          sourceLabel: source,
-          title: 'Some Game',
-          rawBody: 'Version: $version',
-          url: 'https://example.test/$source',
-          publishedAt: DateTime.utc(2026, 10, day),
-        );
-
-    test('the same version on two sites keeps the earlier post', () {
-      final kept = FeedService.deduplicate([row('f95zone', 'v0.5', 20), row('lewdcorner', '0.5', 18)]);
-      expect(kept.single.source, 'lewdcorner');
-    });
-
-    test('a newer version on another site is never hidden', () {
-      final kept = FeedService.deduplicate([row('f95zone', 'v0.6', 20), row('azc', 'v0.5', 12)]);
-      expect(kept.map((i) => i.source), ['f95zone', 'azc']);
-    });
-  });
-
   group('feed item facts', () {
     RawFeedItem item(String body, {String author = ''}) => RawFeedItem(
           id: 'x',

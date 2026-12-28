@@ -11,6 +11,7 @@ class ArtCard extends StatefulWidget {
   final int epoch;
   final String title;
   final String subtitle;
+  final String? subtitleTooltip;
 
   /// Shown at the end of the subtitle line, and never cut off by it.
   final String? time;
@@ -38,6 +39,7 @@ class ArtCard extends StatefulWidget {
     required this.art,
     required this.title,
     required this.subtitle,
+    this.subtitleTooltip,
     required this.onOpen,
     this.epoch = 0,
     this.time,
@@ -141,11 +143,14 @@ class _ArtCardState extends State<ArtCard> {
                             const SizedBox(width: 6),
                           ],
                           Expanded(
-                            child: Text(
-                              widget.subtitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppText.body(color: AppColors.textMuted),
+                            child: Tooltip(
+                              message: widget.subtitleTooltip ?? '',
+                              child: Text(
+                                widget.subtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppText.body(color: AppColors.textMuted),
+                              ),
                             ),
                           ),
                           if (widget.time != null) ...[

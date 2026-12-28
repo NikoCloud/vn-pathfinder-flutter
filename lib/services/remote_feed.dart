@@ -36,7 +36,7 @@ List<Map<String, dynamic>> remoteFeed(
           'dev': item.developer,
           'version': r.version,
           'site': item.source,
-          'site_name': siteName(item.source),
+          'site_name': r.sites.map(siteName).join(', '),
           'date': ?item.publishedAt?.toUtc().millisecondsSinceEpoch,
           'kind': item.kind.name,
           'kind_label': _kinds[item.kind]!,

@@ -191,6 +191,7 @@ Updates come from the Feed, which reads all three sites, and from F95Zone's vers
 
 - New releases and updates from **F95Zone**, **LewdCorner** and **Azkosel's Corner**, in time order, with the same card for every site
 - A release is a new version of a game, not a new date. Replies and small edits don't send an old release back to the top
+- One card per game: the newest version, from the site that posted it first, with every other site that has it
 - A Spotlight leads with new versions of your games, then new games
 - Shelves for new games, updates, complete games, your games and the games you're watching
 - Every card shows how long ago the release went out, with the exact date and time on hover

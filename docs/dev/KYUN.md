@@ -363,7 +363,7 @@ two specific forum nodes:
 **Why two separate `_fetchRss()` calls instead of one:**
 `_fetchRss()` takes a single URL. The merge happens automatically — both return `RawFeedItem`
 lists with source `'azc'`, and `Future.wait()` in `fetchAll()` flattens all results together
-before the sort. No special handling needed. The deduplication pass in `FeedService.deduplicate()`
+before the sort. No special handling needed. The one-card-per-game pass (`feedCards`, once `FeedService.deduplicate()`)
 will also correctly deduplicate across the two AzC feeds if the same title appears in both.
 
 **Why opt-in default:**

@@ -630,35 +630,6 @@ class FeedService {
     return t;
   }
 
-  // ── Cross-source deduplication ───────────────────────────────────────────
-
-  /// One row per release. When several sites post the same version of a game,
-  /// the one published FIRST wins: a fair race, no platform bias. A different
-  /// version is a different release, so it keeps its own row.
-  static List<RawFeedItem> deduplicate(List<RawFeedItem> items) {
-    final winners = <String, RawFeedItem>{};
-    for (final item in items) {
-      final key = releaseKey(item);
-      if (key.isEmpty) continue;
-      final current = winners[key];
-      if (current == null) {
-        winners[key] = item;
-      } else {
-        final ct = current.publishedAt;
-        final it = item.publishedAt;
-        // Prefer whichever has an earlier timestamp; if one is null, keep the
-        // other (a dated post is more authoritative than an undated one).
-        if (ct == null || (it != null && it.isBefore(ct))) {
-          winners[key] = item;
-        }
-      }
-    }
-    return items.where((item) {
-      final key = releaseKey(item);
-      return key.isEmpty || identical(winners[key], item);
-    }).toList();
-  }
-
   /// Identifies a release across sites: the game's title plus its version.
   static String releaseKey(RawFeedItem item) {
     final title = feedTitleKey(item.title);
