@@ -66,11 +66,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final filter = ref.watch(feedFilterProvider);
     final spotlight = pickSpotlight(all);
     final size = MediaQuery.sizeOf(context);
-    final pad = _panelOpen && size.width > 900 ? 348.0 : AppLayout.gutter;
+    final pad = _panelOpen && size.width > 900 ? _panelWidth + AppLayout.gutter : AppLayout.gutter;
     final days = groupByDay(rows);
-    // Filters don't reach the older releases, so they only follow the whole Feed.
-    final plain = filter.shelf == FeedShelf.all && filter.query.trim().isEmpty && filter.active == 0;
-    final earlier = plain ? groupByMonth(ref.watch(earlierReleasesProvider)) : const <(String, List<ReleaseEntry>)>[];
+    // The older releases have no tags to filter by, and a search lists its own.
+    final browsing = filter.query.trim().isEmpty && filter.wanted.isEmpty && filter.unwanted.isEmpty;
+    final earlier = browsing ? groupByMonth(ref.watch(earlierReleasesProvider)) : const <(String, List<ReleaseEntry>)>[];
 
     final searching = filter.query.trim().isNotEmpty;
     final online = ref.watch(currentSiteSearchRowsProvider);
@@ -83,140 +83,176 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
     return Stack(
       children: [
-        CustomScrollView(
+        _WallScrollbar(
           controller: _scroll,
-          slivers: [
-            // Kept in place while searching, empty: the search box below keeps
-            // its focus, and the results start at the top.
-            SliverToBoxAdapter(
-              child: spotlight.isEmpty || searching
-                  ? const SizedBox.shrink()
-                  : _FeedSpotlight(rows: spotlight, height: Spotlight.heightFor(size.height)),
-            ),
-            SliverPersistentHeader(
-              pinned: true,
-              delegate: _ShelvesHeader(
-                child: _Shelves(
-                  all: all,
-                  filter: filter,
-                  rightPad: pad,
-                  panelOpen: _panelOpen,
-                  onPanel: () => setState(() => _panelOpen = !_panelOpen),
-                  earlier: earlier.fold(0, (n, m) => n + m.$2.length),
-                  onEarlier: _showEarlier,
+          right: _panelOpen ? _panelWidth : 0,
+          child: CustomScrollView(
+            controller: _scroll,
+            slivers: [
+              // Kept in place while searching, empty: the search box below keeps
+              // its focus, and the results start at the top.
+              SliverToBoxAdapter(
+                child: spotlight.isEmpty || searching
+                    ? const SizedBox.shrink()
+                    : _FeedSpotlight(rows: spotlight, height: Spotlight.heightFor(size.height)),
+              ),
+              SliverPersistentHeader(
+                pinned: true,
+                delegate: _ShelvesHeader(
+                  child: _Shelves(
+                    all: all,
+                    filter: filter,
+                    rightPad: pad,
+                    panelOpen: _panelOpen,
+                    onPanel: () => setState(() => _panelOpen = !_panelOpen),
+                    earlier: earlier.fold(0, (n, m) => n + m.$2.length),
+                    onEarlier: _showEarlier,
+                  ),
                 ),
               ),
-            ),
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(AppLayout.gutter, 6, pad, 0),
-              sliver: SliverToBoxAdapter(child: _Notices(feed: feed, locked: settings.lockdown)),
-            ),
-            // Ask the sites themselves (#58), above the results so it's in
-            // sight while typing. What they answer goes right under it.
-            if (searching) ...[
               SliverPadding(
-                padding: EdgeInsets.fromLTRB(AppLayout.gutter, 14, pad, 0),
-                sliver: const SliverToBoxAdapter(child: _SiteSearch()),
+                padding: EdgeInsets.fromLTRB(AppLayout.gutter, 6, pad, 0),
+                sliver: SliverToBoxAdapter(child: _Notices(feed: feed, locked: settings.lockdown)),
               ),
-              if (online.isNotEmpty) ...[
+              // Ask the sites themselves (#58), above the results so it's in
+              // sight while typing. What they answer goes right under it.
+              if (searching) ...[
                 SliverPadding(
-                  padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, 0),
-                  sliver: SliverToBoxAdapter(child: _DayHead(label: 'Found online', count: online.length, first: true)),
+                  padding: EdgeInsets.fromLTRB(AppLayout.gutter, 14, pad, 0),
+                  sliver: const SliverToBoxAdapter(child: _SiteSearch()),
                 ),
-                SliverPadding(
-                  padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, 0),
-                  sliver: _FeedWall(rows: online, list: filter.list),
-                ),
+                if (online.isNotEmpty) ...[
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, 0),
+                    sliver: SliverToBoxAdapter(child: _DayHead(label: 'Found online', count: online.length, first: true)),
+                  ),
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, 0),
+                    sliver: _FeedWall(rows: online, list: filter.list),
+                  ),
+                ],
               ],
-            ],
-            if (days.isEmpty) ...[
-              if (!searching || (online.isEmpty && mine.isEmpty && older.isEmpty))
+              if (days.isEmpty) ...[
+                if (!searching || (online.isEmpty && mine.isEmpty && older.isEmpty))
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, searching || earlier.isNotEmpty ? 0 : 110),
+                    sliver: SliverToBoxAdapter(
+                        child: _Empty(loading: feed.isLoading, filter: filter, older: earlier.isNotEmpty)),
+                  ),
+              ] else
+                for (final (index, day) in days.indexed) ...[
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, 0),
+                    sliver: SliverToBoxAdapter(child: _DayHead(label: day.$1, count: day.$2.length, first: index == 0 && online.isEmpty)),
+                  ),
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, index == days.length - 1 && earlier.isEmpty && !searching ? 110 : 0),
+                    sliver: _FeedWall(rows: day.$2, list: filter.list),
+                  ),
+                ],
+              if (earlier.isNotEmpty) ...[
                 SliverPadding(
-                  padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, searching ? 0 : 110),
-                  sliver: SliverToBoxAdapter(child: _Empty(loading: feed.isLoading, filter: filter)),
+                  padding: EdgeInsets.fromLTRB(AppLayout.gutter, 24, pad, 0),
+                  sliver: SliverToBoxAdapter(
+                    child: _EarlierHead(key: _earlierHead, onTop: () => _scroll.jumpTo(0)),
+                  ),
                 ),
-            ] else
-              for (final (index, day) in days.indexed) ...[
-                SliverPadding(
-                  padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, 0),
-                  sliver: SliverToBoxAdapter(child: _DayHead(label: day.$1, count: day.$2.length, first: index == 0 && online.isEmpty)),
-                ),
-                SliverPadding(
-                  padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, index == days.length - 1 && earlier.isEmpty && !searching ? 110 : 0),
-                  sliver: _FeedWall(rows: day.$2, list: filter.list),
-                ),
+                for (final (index, month) in earlier.indexed) ...[
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, 0),
+                    sliver: SliverToBoxAdapter(
+                      child: _MonthHead(
+                        label: month.$1,
+                        count: month.$2.length,
+                        open: _months[month.$1] ?? index == 0,
+                        onTap: () => setState(() => _months[month.$1] = !(_months[month.$1] ?? index == 0)),
+                      ),
+                    ),
+                  ),
+                  if (_months[month.$1] ?? index == 0)
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, 8),
+                      sliver: SliverFixedExtentList.builder(
+                        itemExtent: _EarlierRow.height,
+                        itemCount: month.$2.length,
+                        itemBuilder: (context, i) => _EarlierRow(entry: month.$2[i]),
+                      ),
+                    ),
+                ],
+                const SliverToBoxAdapter(child: SizedBox(height: 110)),
               ],
-            if (earlier.isNotEmpty) ...[
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(AppLayout.gutter, 24, pad, 0),
-                sliver: SliverToBoxAdapter(
-                  child: _EarlierHead(key: _earlierHead, onTop: () => _scroll.jumpTo(0)),
-                ),
-              ),
-              for (final (index, month) in earlier.indexed) ...[
+              // The rest of what's already on this PC.
+              if (mine.isNotEmpty) ...[
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, 0),
                   sliver: SliverToBoxAdapter(
-                    child: _MonthHead(
-                      label: month.$1,
-                      count: month.$2.length,
-                      open: _months[month.$1] ?? index == 0,
-                      onTap: () => setState(() => _months[month.$1] = !(_months[month.$1] ?? index == 0)),
-                    ),
-                  ),
+                      child: _DayHead(label: 'In your library', noun: 'game', count: mine.length, first: days.isEmpty && online.isEmpty)),
                 ),
-                if (_months[month.$1] ?? index == 0)
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, 8),
-                    sliver: SliverFixedExtentList.builder(
-                      itemExtent: _EarlierRow.height,
-                      itemCount: month.$2.length,
-                      itemBuilder: (context, i) => _EarlierRow(entry: month.$2[i]),
-                    ),
-                  ),
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, 0),
+                  sliver: SliverList.builder(itemCount: mine.length, itemBuilder: (context, i) => _LibraryRow(game: mine[i])),
+                ),
               ],
-              const SliverToBoxAdapter(child: SizedBox(height: 110)),
-            ],
-            // The rest of what's already on this PC.
-            if (mine.isNotEmpty) ...[
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, 0),
-                sliver: SliverToBoxAdapter(
-                    child: _DayHead(label: 'In your library', noun: 'game', count: mine.length, first: days.isEmpty && online.isEmpty)),
-              ),
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, 0),
-                sliver: SliverList.builder(itemCount: mine.length, itemBuilder: (context, i) => _LibraryRow(game: mine[i])),
-              ),
-            ],
-            if (older.isNotEmpty) ...[
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, 0),
-                sliver: SliverToBoxAdapter(
-                    child: _DayHead(
-                        label: 'Earlier releases', count: older.length, first: days.isEmpty && online.isEmpty && mine.isEmpty)),
-              ),
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, 0),
-                sliver: SliverFixedExtentList.builder(
-                  itemExtent: _EarlierRow.height,
-                  itemCount: older.length,
-                  itemBuilder: (context, i) => _EarlierRow(entry: older[i], year: true),
+              if (older.isNotEmpty) ...[
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, 0),
+                  sliver: SliverToBoxAdapter(
+                      child: _DayHead(
+                          label: 'Earlier releases', count: older.length, first: days.isEmpty && online.isEmpty && mine.isEmpty)),
                 ),
-              ),
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(AppLayout.gutter, 0, pad, 0),
+                  sliver: SliverFixedExtentList.builder(
+                    itemExtent: _EarlierRow.height,
+                    itemCount: older.length,
+                    itemBuilder: (context, i) => _EarlierRow(entry: older[i], year: true),
+                  ),
+                ),
+              ],
+              if (searching) const SliverToBoxAdapter(child: SizedBox(height: 110)),
             ],
-            if (searching) const SliverToBoxAdapter(child: SizedBox(height: 110)),
-          ],
+          ),
         ),
         if (_panelOpen)
           Positioned(
             right: 0,
             top: 0,
             bottom: 0,
-            width: 320,
+            width: _panelWidth,
             child: _FilterPanel(onClose: () => setState(() => _panelOpen = false)),
           ),
       ],
+    );
+  }
+}
+
+/// The Filters panel.
+const _panelWidth = 320.0;
+
+/// The Feed's scroll bar, [right] pixels in from the window's edge so an open
+/// panel doesn't cover it (#87). The page under it keeps its full width.
+class _WallScrollbar extends StatelessWidget {
+  final ScrollController controller;
+  final double right;
+  final Widget child;
+  const _WallScrollbar({required this.controller, required this.right, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    // A Scrollbar keeps clear of the screen's padding; the page has its own.
+    return MediaQuery(
+      data: media.copyWith(padding: media.padding + EdgeInsets.only(right: right)),
+      child: Scrollbar(
+        controller: controller,
+        child: MediaQuery(
+          data: media,
+          child: ScrollConfiguration(
+            behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+            child: child,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -642,7 +678,10 @@ class _DayHead extends ConsumerWidget {
 class _Empty extends StatelessWidget {
   final bool loading;
   final FeedFilter filter;
-  const _Empty({required this.loading, required this.filter});
+
+  /// Older releases are listed below.
+  final bool older;
+  const _Empty({required this.loading, required this.filter, this.older = false});
 
   @override
   Widget build(BuildContext context) {
@@ -652,12 +691,14 @@ class _Empty extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(loading ? 'Getting the latest releases' : 'Nothing here yet',
+          Text(loading ? 'Getting the latest releases' : older ? 'Nothing in the last ten days' : 'Nothing here yet',
               style: AppText.display(fontSize: 23, height: 1.1, color: AppColors.textPrimary)),
           const SizedBox(height: 8),
           Text(
             loading
                 ? 'This takes a few seconds the first time.'
+                : older
+                ? 'Older releases that match are below.'
                 : watching
                     ? 'Point at a game and press the eye to watch it. New versions will show up here.'
                     : filter.query.trim().isNotEmpty

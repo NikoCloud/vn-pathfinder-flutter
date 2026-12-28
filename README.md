@@ -201,7 +201,7 @@ Updates come from the Feed, which reads all three sites, and from F95Zone's vers
 - LewdCorner gives the most detail when you're logged in, and labels its Plus games, which need a forum role. Logged out, you get its public Games and AI Games feeds
 - When several sites post the same version, the first one published gets the row. A different version keeps its own
 - Refreshes every 6 hours, or every 12 or 24, or only when you ask
-- **Earlier releases**, below the ten days of cards, lists older ones by month, one line each and without art. **Earlier**, beside the shelves, jumps there. Search and filters don't cover it yet
+- **Earlier releases**, below the ten days of cards, lists older ones by month, one line each and without art. **Earlier**, beside the shelves, jumps there. It follows the sites you filter by and the shelf you're on. Tags aren't kept for older releases, so it's hidden while a tag filter is on
 - After time away it reads each site back to where it left off, up to 10 days, a page at a time with a pause between pages. New cards appear as each page lands
 - Azkosel's Corner has no release list, so its cards appear a few at a time while the app opens each new version's thread for its real date. The first refresh takes a few minutes
 - Tells you when a site's full list didn't answer, when a site stopped answering partway back, or when a site couldn't be reached, keeps what it already had, and picks up on the next refresh

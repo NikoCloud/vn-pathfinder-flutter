@@ -52,20 +52,26 @@ class ReleaseEntry {
 
   /// This release without the sites whose thread is in [threads]
   /// ("site:threadId").
-  ReleaseEntry without(Set<String> threads) => threads.isEmpty
-      ? this
-      : ReleaseEntry(
-          title: title,
-          version: version,
-          developer: developer,
-          kind: kind,
-          firstSeen: firstSeen,
-          rating: rating,
-          sites: {
-            for (final e in sites.entries)
-              if (!threads.contains(threadVersionKey(e.value.url))) e.key: e.value,
-          },
-        );
+  ReleaseEntry without(Set<String> threads) =>
+      threads.isEmpty ? this : _onSites((site, at) => !threads.contains(threadVersionKey(at.url)));
+
+  /// This release as the sites besides [hidden] have it: their links and
+  /// dates only.
+  ReleaseEntry withoutSites(Set<String> hidden) =>
+      sites.keys.any(hidden.contains) ? _onSites((site, at) => !hidden.contains(site)) : this;
+
+  ReleaseEntry _onSites(bool Function(String site, ReleaseSite at) keep) => ReleaseEntry(
+        title: title,
+        version: version,
+        developer: developer,
+        kind: kind,
+        firstSeen: firstSeen,
+        rating: rating,
+        sites: {
+          for (final e in sites.entries)
+            if (keep(e.key, e.value)) e.key: e.value,
+        },
+      );
 
   /// When it came out: the earliest date any site gives, else when first seen.
   DateTime get releasedAt => earliest?.value.postedAt ?? firstSeen;
@@ -171,12 +177,19 @@ class ReleaseHistory {
   }
 
   /// Releases from before [before], newest first, for the Feed's Earlier
-  /// releases. Leaves out [onFeed] (release keys still on the Feed) and
-  /// [muted] (title keys).
-  List<ReleaseEntry> earlier(DateTime before, {Set<String> onFeed = const {}, Set<String> muted = const {}}) {
+  /// releases. Leaves out [onFeed] (release keys still on the Feed),
+  /// [muted] (title keys) and [hiddenSites]: a release other sites have too
+  /// stays, with their links and dates.
+  List<ReleaseEntry> earlier(DateTime before,
+      {Set<String> onFeed = const {}, Set<String> muted = const {}, Set<String> hiddenSites = const {}}) {
     return [
-      for (final MapEntry(:key, value: e) in _entries.entries)
-        if (e.releasedAt.isBefore(before) && !onFeed.contains(key) && !muted.contains(feedTitleKey(e.title))) e,
+      for (final MapEntry(:key, :value) in _entries.entries)
+        if (value.withoutSites(hiddenSites) case final e
+            when e.sites.isNotEmpty &&
+                e.releasedAt.isBefore(before) &&
+                !onFeed.contains(key) &&
+                !muted.contains(feedTitleKey(e.title)))
+          e,
     ]..sort((a, b) => b.releasedAt.compareTo(a.releasedAt));
   }
 

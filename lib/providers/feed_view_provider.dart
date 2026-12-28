@@ -301,15 +301,38 @@ final listedFeedItemsProvider = Provider<List<RawFeedItem>>((ref) {
 });
 
 /// Releases older than the Feed's ten days, newest first, from the release
-/// history. Not affected by the Feed's search and filters.
+/// history, on the sites the filter hasn't left out and on the shelf that's
+/// open. Search and tags aren't applied: the history keeps no tags.
 final earlierReleasesProvider = Provider<List<ReleaseEntry>>((ref) {
+  final (hidden, shelf) = ref.watch(feedFilterProvider.select((f) => (f.hiddenSites, f.shelf)));
   final items = ref.watch(feedProvider.select((f) => f.items));
   final muted = ref.watch(userDataProvider.select((u) => u.muted));
-  return ref.watch(releaseHistoryProvider).history.earlier(
+  final releases = ref.watch(releaseHistoryProvider).history.earlier(
         DateTime.now().subtract(feedWindow),
-        onFeed: {for (final i in items) FeedService.releaseKey(i)},
+        onFeed: {
+          for (final i in items)
+            if (!hidden.contains(i.source)) FeedService.releaseKey(i),
+        },
         muted: muted,
+        hiddenSites: hidden,
       );
+  List<ReleaseEntry> ofKind(FeedKind kind) => [for (final e in releases) if (e.kind == kind) e];
+  switch (shelf) {
+    case FeedShelf.all:
+      return releases;
+    case FeedShelf.newGames:
+      return ofKind(FeedKind.newGame);
+    case FeedShelf.updates:
+      return ofKind(FeedKind.update);
+    case FeedShelf.complete:
+      return ofKind(FeedKind.complete);
+    case FeedShelf.myGames:
+      final matcher = ref.watch(feedMatcherProvider);
+      return [for (final e in releases) if (matcher.match(earlierItem(e)).$1 != null) e];
+    case FeedShelf.watching:
+      final watching = ref.watch(userDataProvider.select((u) => u.watching));
+      return [for (final e in releases) if (watching.contains(feedTitleKey(e.title))) e];
+  }
 });
 
 /// Finds the library's games for releases on the Feed.
@@ -441,20 +464,19 @@ final feedLibraryMatchesProvider = Provider<List<GameGroup>>((ref) {
 });
 
 /// Older releases a Feed search finds in the release history, newest first,
-/// on the sites the filter hasn't left out. The history keeps no tags, so
-/// including one leaves them out, as does another shelf.
+/// on the sites and shelf the filter shows. The history keeps no tags, so
+/// including one leaves them out.
 final feedEarlierMatchesProvider = Provider<List<ReleaseEntry>>((ref) {
   final filter = ref.watch(feedFilterProvider);
   final query = filter.query.trim();
-  if (query.isEmpty || filter.shelf != FeedShelf.all || !_feedTagsPass(const [], filter)) return const [];
+  if (query.isEmpty || !_feedTagsPass(const [], filter)) return const [];
   // A search online also adds what it finds to the history: shown once.
   final shown = {
     for (final r in ref.watch(currentSiteSearchRowsProvider)) (feedTitleKey(r.item.title), feedVersionKey(r.item)),
   };
   return [
     for (final e in ref.watch(earlierReleasesProvider))
-      if (e.sites.keys.any((s) => !filter.hiddenSites.contains(s)) &&
-          !shown.contains((feedTitleKey(e.title), e.version.toLowerCase().replaceFirst(RegExp(r'^v\.?'), '').trim())) &&
+      if (!shown.contains((feedTitleKey(e.title), e.version.toLowerCase().replaceFirst(RegExp(r'^v\.?'), '').trim())) &&
           matchesWords(query, [e.title, e.developer]))
         e,
   ];
