@@ -206,7 +206,11 @@ class _Hero extends StatelessWidget {
           SizedBox(
             width: 150,
             height: 150,
-            child: w.image != null ? Image.asset(w.image!, fit: BoxFit.contain) : const _RemotePlayArt(),
+            child: w.image != null
+                ? Image.asset(w.image!, fit: BoxFit.contain)
+                : w.icon != null
+                    ? Icon(w.icon, size: 130, color: AppColors.onArt, shadows: _glow)
+                    : const _RemotePlayArt(),
           ),
         ],
       ),
@@ -214,18 +218,19 @@ class _Hero extends StatelessWidget {
   }
 }
 
+const _glow = [Shadow(color: Color(0x88000000), blurRadius: 20, offset: Offset(0, 6))];
+
 /// A PC and a phone, drawn, for the remote play headline.
 class _RemotePlayArt extends StatelessWidget {
   const _RemotePlayArt();
 
   @override
   Widget build(BuildContext context) {
-    const glow = [Shadow(color: Color(0x88000000), blurRadius: 20, offset: Offset(0, 6))];
     return const Stack(
       children: [
-        Positioned(left: 0, top: 6, child: Icon(Icons.desktop_windows_rounded, size: 110, color: AppColors.onArt, shadows: glow)),
-        Positioned(right: 4, top: 22, child: Icon(Icons.wifi_rounded, size: 34, color: AppColors.onArtSoft, shadows: glow)),
-        Positioned(right: 0, bottom: 0, child: Icon(Icons.smartphone_rounded, size: 78, color: AppColors.onArt, shadows: glow)),
+        Positioned(left: 0, top: 6, child: Icon(Icons.desktop_windows_rounded, size: 110, color: AppColors.onArt, shadows: _glow)),
+        Positioned(right: 4, top: 22, child: Icon(Icons.wifi_rounded, size: 34, color: AppColors.onArtSoft, shadows: _glow)),
+        Positioned(right: 0, bottom: 0, child: Icon(Icons.smartphone_rounded, size: 78, color: AppColors.onArt, shadows: _glow)),
       ],
     );
   }

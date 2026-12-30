@@ -17,6 +17,9 @@ class WhatsNew {
   /// A picture for the headline, from assets. Null draws the built-in art.
   final String? image;
 
+  /// Drawn large beside the headline instead of the built-in art.
+  final IconData? icon;
+
   /// The button under the headline, if it has a place to go.
   final String? actionLabel;
   final WhatsNewAction? action;
@@ -29,6 +32,7 @@ class WhatsNew {
     required this.headline,
     required this.pitch,
     this.image,
+    this.icon,
     this.actionLabel,
     this.action,
     this.items = const [],
@@ -49,31 +53,28 @@ class WhatsNewItem {
 const currentWhatsNew = WhatsNew(
   id: '2.0.0-beta.4.2.1',
   version: 'beta.4.2.1',
-  headline: 'The Feed on your phone',
-  pitch: 'Remote play now has the Feed too: browse new releases, search online and download from '
-      'your phone. The game lands in the library on this PC, ready to play.',
-  actionLabel: 'Set up remote play',
-  action: WhatsNewAction.remotePlaySettings,
+  headline: 'Downloads that finish',
+  pitch: 'Start a download, close the page and carry on. Mega downloads now finish and unpack like any '
+      'other, and the ads a file host opens close once your file starts.',
+  icon: Icons.download_done_rounded,
   items: [
+    WhatsNewItem(Icons.style_outlined, 'One card per game',
+        'The Feed shows each game once, with its newest version, the site that had it first, and the '
+            'others that have it.'),
     WhatsNewItem(Icons.help_outline, 'Is this your game?',
         "When a newer version turns up in another thread with your game's title, the game's page "
             'asks. Say yes and the app follows that thread.'),
-    WhatsNewItem(Icons.download_outlined, 'Download from the phone',
-        "Pick the site and host, and the host's page opens on this PC and shows on the phone, so "
-            'you can get through its waits and checks there.'),
-    WhatsNewItem(Icons.article_outlined, 'Full game pages',
-        "Swipe a game's card up on the phone for its screenshots, what's new, tags and links."),
-    WhatsNewItem(Icons.menu_open_outlined, 'A menu that stays out of the way',
-        'Over a game, the phone menu tucks into a small handle. Tap it or pull it down to open '
-            'it, or hold it to move it to a corner.'),
-    WhatsNewItem(Icons.travel_explore_outlined, 'Search that finds more',
-        "The Feed's search covers your library and older releases too. Search online sources "
-            'asks the sites, only when you press it.'),
-    WhatsNewItem(Icons.history_outlined, 'Earlier releases',
-        "Releases older than ten days stay listed below the Feed's cards, by month."),
-    WhatsNewItem(Icons.sell_outlined, 'Easier tag filters',
-        "Type to find a tag. Tags on the Feed now come from the sites themselves, under the right names."),
-    WhatsNewItem(Icons.healing_outlined, 'Fewer crashes',
-        'Fixed crashes after the PC slept and when closing the app.'),
+    WhatsNewItem(Icons.history_outlined, 'Earlier releases follow your filters',
+        'Turn a site off or open a shelf, and the list of older releases shows only what matches.'),
+    WhatsNewItem(Icons.forum_outlined, 'Join the Discord',
+        'Settings, About now links to the Discord, for questions and ideas, and to a place to report '
+            'a problem.'),
+    WhatsNewItem(Icons.public_outlined, 'A new built-in browser engine',
+        'The same code the Linux and Mac versions will use. Your sign-ins carry over.'),
+    WhatsNewItem(Icons.sell_outlined, 'Fairer tag scores',
+        'A game you only watch now counts half as much as one in your library.'),
+    WhatsNewItem(Icons.smartphone_outlined, 'The Feed on your phone',
+        'New in beta.4.2: remote play has the Feed too. Browse, search and download from your phone, and '
+            'the game lands in the library on this PC.'),
   ],
 );

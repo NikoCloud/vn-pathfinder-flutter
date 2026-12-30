@@ -7,6 +7,7 @@
 [![Download](https://img.shields.io/github/v/release/NikoCloud/vn-pathfinder-flutter?label=Download&style=for-the-badge&color=4ac99b)](https://github.com/NikoCloud/vn-pathfinder-flutter/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/NikoCloud/vn-pathfinder-flutter/total?style=for-the-badge&color=f2b84b)](https://github.com/NikoCloud/vn-pathfinder-flutter/releases)
 [![Platform: Windows](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078d4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/NikoCloud/vn-pathfinder-flutter/releases/latest)
+[![Discord](https://img.shields.io/badge/Discord-Join-5865f2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/sJXSV6Y27m)
 <br>
 [![Built with Flutter](https://img.shields.io/badge/Built%20with-Flutter-02569b?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-6e7681?style=for-the-badge)](LICENSE)
@@ -16,7 +17,7 @@
 
 </div>
 
-> **Release status:** VN Pathfinder 2.0 is in beta. Download it from [Releases](https://github.com/NikoCloud/vn-pathfinder-flutter/releases). Expect rough edges, and please [report them](https://github.com/NikoCloud/vn-pathfinder-flutter/issues).
+> **Release status:** VN Pathfinder 2.0 is in beta. Download it from [Releases](https://github.com/NikoCloud/vn-pathfinder-flutter/releases). Expect rough edges, and please [report them](https://github.com/NikoCloud/vn-pathfinder-flutter/issues) or tell us on [Discord](https://discord.gg/sJXSV6Y27m).
 
 ## Why VN Pathfinder
 
@@ -199,7 +200,7 @@ Updates come from the Feed, which reads all three sites, and from F95Zone's vers
 - Search covers the Feed, your library and the older releases the app has kept. **Search online sources**, above the results, then asks the sites themselves (the ones ticked in the filters), so it finds games the app never saw. Nothing is asked until you press it. What it finds is kept: recent releases join the Feed, and all of them go into the release history
 - Watch a game to follow it before you install it, or mute it
 - LewdCorner gives the most detail when you're logged in, and labels its Plus games, which need a forum role. Logged out, you get its public Games and AI Games feeds
-- When several sites post the same version, the first one published gets the row. A different version keeps its own
+- One card per game, showing its newest version. When several sites have that version, the first to post it gets the card and the others are named on it
 - Refreshes every 6 hours, or every 12 or 24, or only when you ask
 - **Earlier releases**, below the ten days of cards, lists older ones by month, one line each and without art. **Earlier**, beside the shelves, jumps there. It follows the sites you filter by and the shelf you're on. Tags aren't kept for older releases, so it's hidden while a tag filter is on
 - After time away it reads each site back to where it left off, up to 10 days, a page at a time with a pause between pages. New cards appear as each page lands
@@ -214,7 +215,7 @@ Updates come from the Feed, which reads all three sites, and from F95Zone's vers
 
 - Download or Update from a card or a game's page
 - Pick the site, platform and file host, and the site's own page opens in the app, exactly as it is on the site, with any check, wait or ad. You finish it there. Ads that open a new tab, or try to send the page to another site, open out of sight instead, so the host's page and its countdown stay put; a note says where the page tried to go, and you can still go there if you meant to. A download that starts from one of those hidden pages is caught like any other
-- Mega downloads are caught too: the file shows in the dock and unpacks like any other
+- Mega downloads are caught too: pick your library folder when Mega asks where to save, and the file shows in the dock and unpacks like any other. You can close Mega's page while it downloads, but keep the app open
 - The file lands in your first library folder, then Pathfinder extracts it, adds it to your library and shows it as ready to play. ZIP, RAR and 7z archives are extracted for you; anything else stays in the folder for you to handle
 - The game arrives already fetched: its cover, screenshots, description, tags and thread link come with it, and update alerts work from the start
 - For an update, keep the old version, remove it, or remove it and keep its download. Saves only the old version has move to the new one first. A kept download waits in a hidden folder, and the game page's **Kept downloads** restores it
@@ -291,7 +292,7 @@ Update alerts and ratings start on their own once Lockdown Mode is off.
 - Logged out of F95Zone or LewdCorner, the public feeds only know a thread's latest reply, so an old thread can show as recent the first time it's seen.
 - Games that have a `.vnpf` folder from Game Properties or Add Game don't count as Unfetched, even if nothing was fetched.
 - Changing the View rebuilds what every game shows, which takes about half a minute on a library of a few hundred games. The library stays usable meanwhile. ([#76](https://github.com/NikoCloud/vn-pathfinder-flutter/issues/76))
-- Windows only for now. macOS and Linux need a different built-in browser.
+- Windows only for now. macOS and Linux versions are planned.
 - Windows 11's Snap Layouts menu doesn't appear when you hover the maximize button. Dragging a window to a screen edge and Win+Z still work.
 
 ## Roadmap

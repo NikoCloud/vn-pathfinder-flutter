@@ -43,7 +43,9 @@ const tutorialSteps = <TutorialStep>[
     title: "A game's page",
     body: 'Click a game to open its page: Play and Stop, how far you are (your latest save and how much you\'ve '
         'read), your screenshots, what\'s in each version, and its update history. A game that ships each chapter '
-        'as its own game lists them under Chapters.',
+        'as its own game lists them under Chapters.\n\n'
+        'If a newer version turns up in another thread, the page asks "Is this your game?". Say yes and the app '
+        'follows that thread.',
   ),
   (
     tab: AppTab.library,
@@ -79,8 +81,11 @@ const tutorialSteps = <TutorialStep>[
   (
     tab: AppTab.feed,
     title: 'Feed',
-    body: 'New releases and updates from the sites you choose, in time order. It needs to go online, so it stays '
-        'unavailable while Lockdown is on, and it starts off until you turn it on in Settings.',
+    body: 'New releases and updates from the sites you choose, in time order. Each game has one card, with its '
+        'newest version and the sites that have it. Filters narrows the list by site and tag, and releases older '
+        'than ten days are listed by month below the cards.\n\n'
+        'It needs to go online, so it stays unavailable while Lockdown is on, and it starts off until you turn it '
+        'on in Settings.',
   ),
   (
     tab: AppTab.feed,
@@ -88,7 +93,8 @@ const tutorialSteps = <TutorialStep>[
     body: "Download on a release, or on a game's page, lets you pick the site and the file host. The host's page "
         'opens in the app, as it is on the site: sign in and press its download button yourself. Ads it opens stay '
         'out of sight. The file shows in the corner, goes to your library, unpacks by itself and arrives with its '
-        'cover and details. For an update, you choose what happens to the old version.',
+        'cover and details. For an update, you choose what happens to the old version.\n\n'
+        'Once the file has started, close the page and carry on. Mega asks where to save: pick your library folder.',
   ),
   (
     tab: AppTab.stats,
@@ -102,8 +108,9 @@ const tutorialSteps = <TutorialStep>[
     title: 'Remote play',
     body: 'Play on your phone while the game runs on this PC, in the phone\'s browser with nothing to install. Turn '
         'it on in Settings, then open the Remote play tab there to pair your phone with its QR code. The phone '
-        'opens to your library: tap Play and the game starts here and shows up there. It works on your home '
-        'network, anywhere with Tailscale, and away from home through your router if it allows it.',
+        'opens to your library: tap Play and the game starts here and shows up there. It has the Feed too, so you '
+        'can find a game and download it to this PC. It works on your home network, anywhere with Tailscale, and '
+        'away from home through your router if it allows it.',
   ),
   (
     tab: AppTab.home,
@@ -117,7 +124,8 @@ const tutorialSteps = <TutorialStep>[
   (
     tab: AppTab.home,
     title: "You're ready",
-    body: 'Take this tour again any time from Help (F1).',
+    body: 'Take this tour again any time from Help (F1).\n\n'
+        'Questions, ideas or a problem? Settings, About has the Discord and a place to report it.',
   ),
 ];
 
