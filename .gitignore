@@ -11,6 +11,8 @@
 
 # Generated files
 *.g.dart
+# Bundled packages ship theirs, and the build needs them.
+!third_party/**/*.g.dart
 *.config.dart
 
 # Build directories
